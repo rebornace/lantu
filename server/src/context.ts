@@ -1,0 +1,116 @@
+import { config, type Config } from "./config";
+import { openDatabase, type Db } from "./db";
+import { createStorage, type StorageDriver } from "./storage";
+import { createAuth, type Auth } from "./services/auth";
+import { sessionsRepo, usersRepo } from "./repositories/users";
+import { projectsRepo, teamsRepo } from "./repositories/projects";
+import { commentsRepo, eventsRepo, filesRepo, sharesRepo } from "./repositories/collab";
+import { designsRepo } from "./repositories/designs";
+import { componentsRepo } from "./repositories/components";
+import { statsRepo } from "./repositories/stats";
+import { notificationsRepo } from "./repositories/notifications";
+import { tokensRepo } from "./repositories/tokens";
+import { webhooksRepo } from "./repositories/webhooks";
+import { createNotifier } from "./services/notifier";
+import { createSliceService } from "./services/slices";
+import { createRenderer } from "./services/renderer";
+import { createWebhookService } from "./services/webhooks";
+
+export interface Context {
+  config: Config;
+  db: Db;
+  auth: Auth;
+  storage: StorageDriver;
+  users: ReturnType<typeof usersRepo>;
+  sessions: ReturnType<typeof sessionsRepo>;
+  teams: ReturnType<typeof teamsRepo>;
+  projects: ReturnType<typeof projectsRepo>;
+  files: ReturnType<typeof filesRepo>;
+  designs: ReturnType<typeof designsRepo>;
+  components: ReturnType<typeof componentsRepo>;
+  comments: ReturnType<typeof commentsRepo>;
+  shares: ReturnType<typeof sharesRepo>;
+  events: ReturnType<typeof eventsRepo>;
+  stats: ReturnType<typeof statsRepo>;
+  notifications: ReturnType<typeof notificationsRepo>;
+  tokens: ReturnType<typeof tokensRepo>;
+  webhooks: ReturnType<typeof webhooksRepo>;
+  webhook: ReturnType<typeof createWebhookService>;
+  slices: ReturnType<typeof createSliceService>;
+  renderer: ReturnType<typeof createRenderer>;
+  notifier: ReturnType<typeof createNotifier>;
+  startedAt: number;
+}
+
+export async function createContext(): Promise<Context> {
+  const db = await openDatabase(config.dbPath);
+  const users = usersRepo(db);
+  const sessions = sessionsRepo(db);
+  const teams = teamsRepo(db);
+  const events = eventsRepo(db);
+  const auth = createAuth({ config, users, sessions, teams, events });
+  const notifications = notificationsRepo(db);
+  const designs = designsRepo(db);
+  const components = componentsRepo(db);
+  const renderer = createRenderer({ port: config.port });
+  const webhooks = webhooksRepo(db);
+  const projects = projectsRepo(db);
+  const notifier = createNotifier(notifications);
+  const webhook = createWebhookService({
+    repo: webhooks,
+    onFailure: async (project, failure) => {
+      const targets = new Set<string>();
+      const row = await projects.byId(project.id);
+      if (row && row.creator) targets.add(row.creator);
+      const projectMembers = await projects.projectMembers(project.id);
+      for (const member of projectMembers) {
+        if (member.role === "manager") targets.add(member.userId);
+      }
+      if (project.teamId) {
+        const teamMembers = await teams.members(project.teamId);
+        for (const member of teamMembers) {
+          if (member.role === "owner" || member.role === "admin") targets.add(member.userId);
+        }
+      }
+      await notifier.notify(Array.from(targets), {
+        kind: "webhook.failed",
+        projectId: project.id,
+        payload: {
+          projectName: project.name,
+          event: failure.event,
+          eventLabel: failure.eventLabel,
+          deliveryId: failure.deliveryId,
+          status: failure.status,
+          attempts: failure.attempts,
+          durationMs: failure.durationMs,
+          error: failure.error
+        }
+      });
+    }
+  });
+  return {
+    config,
+    db,
+    auth,
+    storage: createStorage(config.storage),
+    users,
+    sessions,
+    teams,
+    projects,
+    files: filesRepo(db),
+    designs,
+    components,
+    comments: commentsRepo(db),
+    shares: sharesRepo(db),
+    events,
+    stats: statsRepo(db),
+    notifications,
+    tokens: tokensRepo(db),
+    webhooks,
+    webhook,
+    slices: createSliceService({ designs, dataDir: config.dataDir, renderer }),
+    renderer,
+    notifier,
+    startedAt: Date.now()
+  };
+}

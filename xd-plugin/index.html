@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>云图 · Adobe XD 插件</title>
+  <style>
+    body { font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 760px; margin: 48px auto; padding: 0 24px; color: #1f2126; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 17px; margin-top: 28px; }
+    code { background: #f3f5f9; padding: 2px 6px; border-radius: 4px; }
+    li { margin: 6px 0; }
+    .card { padding: 18px 20px; border: 1px solid #eef0f3; border-radius: 12px; background: #fafbfc; }
+    a { color: #2878ff; }
+  </style>
+</head>
+<body>
+  <h1>云图 · Adobe XD 插件</h1>
+  <p>把选中的 XD 画板导出为 PNG + 文字/形状图层，发送到你的私有云图。</p>
+
+  <div class="card">
+    <h2>安装</h2>
+    <ol>
+      <li>安装 Adobe <b>UXP Developer Tool</b>，打开 XD。</li>
+      <li>在云图「项目设置 → 开发者」创建一个带 <b>写入</b> 权限的 API Token。</li>
+      <li>在 UDT 里 Add Plugin，选择本目录的 <a href="manifest.json">manifest.json</a>。</li>
+      <li>打开 XD 的「插件 → 云图」面板，填写服务器和 Token，选中画板发送。</li>
+    </ol>
+  </div>
+
+  <h2>文件</h2>
+  <ul>
+    <li><a href="README.md">README.md</a>：安装、能力范围和限制</li>
+    <li><a href="manifest.json">manifest.json</a>：XD 插件清单</li>
+    <li><a href="main.js">main.js</a>：面板和导出逻辑</li>
+    <li><a href="convert.js">convert.js</a>：图层树转换</li>
+  </ul>
+
+  <p>提示：远程使用请配置 HTTPS；Token 只保存在本机 XD 插件里，不写入设计稿。</p>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "云图 · 发送到云图",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["*"],
+    "reasoning": "把选中的画板发送到你自己的云图服务器；服务器地址由使用者在插件里填写。"
+  }
+}

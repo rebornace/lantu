@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font: 12px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--figma-color-text);
+      background: var(--figma-color-bg);
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .sub {
+      margin: 0 0 14px;
+      color: var(--figma-color-text-secondary);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      margin: 10px 0 4px;
+      color: var(--figma-color-text-secondary);
+      font-size: 11px;
+    }
+    input, select, button {
+      width: 100%;
+      min-height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--figma-color-border);
+      border-radius: 5px;
+      background: var(--figma-color-bg);
+      color: var(--figma-color-text);
+      font: inherit;
+    }
+    input:focus, select:focus {
+      outline: 2px solid var(--figma-color-border-selected);
+      outline-offset: -1px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+    .row > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .row .shrink {
+      flex: 0 0 auto;
+      width: auto;
+    }
+    button {
+      cursor: pointer;
+      background: var(--figma-color-bg-secondary);
+    }
+    button:hover {
+      background: var(--figma-color-bg-hover);
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+    button.primary {
+      border-color: var(--figma-color-border-selected);
+      background: var(--figma-color-bg-brand);
+      color: var(--figma-color-text-onbrand);
+    }
+    button.primary:hover {
+      filter: brightness(1.05);
+    }
+    .status {
+      min-height: 42px;
+      margin-top: 12px;
+      padding: 8px 10px;
+      border: 1px solid var(--figma-color-border);
+      border-radius: 6px;
+      background: var(--figma-color-bg-secondary);
+      color: var(--figma-color-text-secondary);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .status.ok {
+      border-color: var(--figma-color-border-success);
+      color: var(--figma-color-text-success);
+    }
+    .status.error {
+      border-color: var(--figma-color-border-danger);
+      color: var(--figma-color-text-danger);
+    }
+    .hint {
+      margin-top: 10px;
+      color: var(--figma-color-text-tertiary);
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .link {
+      display: inline-block;
+      margin-top: 8px;
+      color: var(--figma-color-text-brand);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>发送到云图</h1>
+  <p class="sub">把选中的 Frame / Component / Instance 导出为 PNG，并作为设计稿发送到你的云图项目。图片用于显示，文字/形状图层用于标注。</p>
+
+  <label for="server">云图服务端</label>
+  <input id="server" type="url" placeholder="https://design.example.com">
+
+  <label for="token">项目 API Token（需要「允许写入」）</label>
+  <div class="row">
+    <input id="token" type="password" placeholder="ytk_...">
+    <button id="verify" class="shrink" type="button">验证</button>
+  </div>
+  <div id="project" class="hint">还没有验证 Token。</div>
+
+  <div class="row">
+    <div>
+      <label for="scale">导出倍率</label>
+      <select id="scale">
+        <option value="1">1x</option>
+        <option value="2" selected>2x</option>
+        <option value="3">3x</option>
+      </select>
+    </div>
+    <div>
+      <label for="name">设计稿名称（可选）</label>
+      <input id="name" type="text" maxlength="120" placeholder="默认：文件名 · 画板名">
+    </div>
+  </div>
+
+  <label for="target">目标设计稿</label>
+  <select id="target">
+    <option value="">新建设计稿</option>
+  </select>
+
+  <div class="row" style="margin-top: 14px;">
+    <button id="read" type="button">读取选中画板</button>
+    <button id="send" class="primary" type="button" disabled>发送到云图</button>
+  </div>
+
+  <div id="status" class="status">请选择画板，然后点击「读取选中画板」。</div>
+  <div id="openWrap" class="hidden"><span id="open" class="link">在浏览器打开项目</span></div>
+
+  <div class="hint">Token 只保存在 Figma 本地（clientStorage），不会写入设计稿。建议使用 7/30 天有效期的写入 Token，用完可撤销。</div>
+
+  <script>
+    (function () {
+      "use strict";
+      var $ = function (id) { return document.getElementById(id); };
+      var design = null;
+      var project = null;
+      var settings = { server: "", token: "", scale: "2", name: "", target: "" };
+
+      function post(type, extra) {
+        parent.postMessage({ pluginMessage: Object.assign({ type: type }, extra || {}) }, "*");
+      }
+
+      function setStatus(text, kind) {
+        var el = $("status");
+        el.textContent = text || "";
+        el.className = "status" + (kind ? " " + kind : "");
+      }
+
+      function normalizeServer(value) {
+        var text = String(value || "").trim().replace(/\/+$/, "");
+        if (!text) return "";
+        if (!/^https?:\/\//i.test(text)) {
+          text = (/^(localhost|127\.0\.0\.1|\[::1\])(:|$)/i.test(text) ? "http://" : "https://") + text;
+        }
+        return text;
+      }
+
+      function saveSettings() {
+        settings = {
+          server: normalizeServer($("server").value),
+          token: $("token").value.trim(),
+          scale: $("scale").value,
+          name: $("name").value.trim(),
+          target: $("target").value
+        };
+        post("save-settings", { settings: settings });
+      }
+
+      function fillSettings(value) {
+        settings = Object.assign({ server: "", token: "", scale: "2", name: "", target: "" }, value || {});
+        $("server").value = settings.server || "";
+        $("token").value = settings.token || "";
+        $("scale").value = settings.scale || "2";
+        $("name").value = settings.name || "";
+      }
+
+      async function readJson(response) {
+        var text = await response.text();
+        try { return text ? JSON.parse(text) : null; } catch (error) { return null; }
+      }
+
+      var designNames = {};
+
+      async function loadDesigns() {
+        var server = normalizeServer($("server").value);
+        var token = $("token").value.trim();
+        if (!server || !token) return;
+        try {
+          var response = await fetch(server + "/api/plugin/designs", {
+            headers: { authorization: "Bearer " + token }
+          });
+          var data = await readJson(response);
+          if (!response.ok) return;
+          var rows = (data && data.designs) || [];
+          designNames = {};
+          $("target").innerHTML = '<option value="">新建设计稿</option>' + rows.map(function (row) {
+            designNames[row.id] = row.name || row.id;
+            return '<option value="' + row.id.replace(/"/g, "&quot;") + '">覆盖：' +
+              String(row.name || row.id).replace(/</g, "&lt;").replace(/"/g, "&quot;") +
+              "（" + (row.artboards || 0) + " 板）</option>";
+          }).join("");
+          var wanted = settings.target || $("target").value;
+          $("target").value = designNames[wanted] ? wanted : "";
+          settings.target = $("target").value;
+        } catch (error) {
+          /* listing is optional; a new design can still be sent */
+        }
+      }
+
+      async function verifyToken() {
+        var server = normalizeServer($("server").value);
+        var token = $("token").value.trim();
+        if (!server || !token) {
+          setStatus("请先填写服务端和 API Token。", "error");
+          return;
+        }
+        saveSettings();
+        $("verify").disabled = true;
+        setStatus("正在验证 Token…");
+        try {
+          var response = await fetch(server + "/api/plugin/token", {
+            headers: { authorization: "Bearer " + token }
+          });
+          var data = await readJson(response);
+          if (!response.ok) {
+            throw new Error((data && data.error && data.error.message) || ("HTTP " + response.status));
+          }
+          project = data.project;
+          $("project").textContent = "已连接：" + project.name + "（" + project.id + "）";
+          setStatus("Token 有效，可以读取画板。", "ok");
+          await loadDesigns();
+        } catch (error) {
+          project = null;
+          $("project").textContent = "还没有验证 Token。";
+          setStatus("验证失败：" + ((error && error.message) || error) + "\n请检查服务端地址、网络和 Token 权限。", "error");
+        } finally {
+          $("verify").disabled = false;
+        }
+      }
+
+      function readFrames() {
+        if (!$("server").value.trim() || !$("token").value.trim()) {
+          setStatus("请先填写服务端和 API Token。", "error");
+          return;
+        }
+        saveSettings();
+        design = null;
+        $("send").disabled = true;
+        $("openWrap").classList.add("hidden");
+        setStatus("正在读取选中的画板…");
+        post("export", { scale: Number($("scale").value) || 2, name: $("name").value.trim() });
+      }
+
+      async function sendDesign() {
+        if (!design) {
+          setStatus("请先读取选中的画板。", "error");
+          return;
+        }
+        var server = normalizeServer($("server").value);
+        var token = $("token").value.trim();
+        if (!server || !token) {
+          setStatus("请先填写服务端和 API Token。", "error");
+          return;
+        }
+        saveSettings();
+        $("send").disabled = true;
+        setStatus("正在发送 " + design.name + "…");
+        try {
+          var targetId = $("target").value;
+          var payload = Object.assign({}, design);
+          if (targetId) {
+            payload.id = targetId;
+            if (!$("name").value.trim()) payload.name = designNames[targetId] || design.name;
+          }
+          var response = await fetch(server + "/api/plugin/designs", {
+            method: "POST",
+            headers: {
+              authorization: "Bearer " + token,
+              "content-type": "application/json"
+            },
+            body: JSON.stringify(payload)
+          });
+          var data = await readJson(response);
+          if (!response.ok) {
+            throw new Error((data && data.error && data.error.message) || ("HTTP " + response.status));
+          }
+          var saved = data && data.design ? data.design : null;
+          setStatus("已发送：" + ((saved && saved.name) || design.name) +
+            (saved ? "（" + saved.artboards + " 板 / " + saved.layers + " 图层）" : ""), "ok");
+          $("openWrap").classList.remove("hidden");
+          if (saved && saved.id) {
+            settings.target = saved.id;
+            await loadDesigns();
+          }
+        } catch (error) {
+          setStatus("发送失败：" + ((error && error.message) || error), "error");
+        } finally {
+          $("send").disabled = !design;
+        }
+      }
+
+      window.onmessage = function (event) {
+        var msg = event.data && event.data.pluginMessage;
+        if (!msg || !msg.type) return;
+        if (msg.type === "settings") {
+          fillSettings(msg.settings);
+          loadDesigns();
+          if (typeof msg.count === "number") {
+            setStatus(msg.count ? ("当前选中 " + msg.count + " 张画板，点击「读取选中画板」。") : "请选择画板，然后点击「读取选中画板」。");
+          }
+          return;
+        }
+        if (msg.type === "selection") {
+          if (!design) {
+            setStatus(msg.count ? ("当前选中 " + msg.count + " 张画板，点击「读取选中画板」。") : "请选择画板，然后点击「读取选中画板」。");
+          }
+          return;
+        }
+        if (msg.type === "progress") {
+          setStatus("导出 " + (msg.done || 0) + "/" + (msg.total || 0) + (msg.label ? "：" + msg.label : ""));
+          return;
+        }
+        if (msg.type === "design") {
+          design = msg.design;
+          $("send").disabled = false;
+          setStatus("已读取 " + (msg.count || (design.artboards || []).length) + " 张画板，点击「发送到云图」。", "ok");
+          return;
+        }
+        if (msg.type === "error") {
+          setStatus(msg.message || "操作失败", "error");
+        }
+      };
+
+      $("verify").addEventListener("click", verifyToken);
+      $("read").addEventListener("click", readFrames);
+      $("send").addEventListener("click", sendDesign);
+      $("open").addEventListener("click", function () {
+        if (!project) return;
+        var server = normalizeServer($("server").value);
+        post("open", { url: server + "/#/item/project/stage?pid=" + encodeURIComponent(project.id) });
+      });
+      ["server", "token", "scale", "name", "target"].forEach(function (id) {
+        $(id).addEventListener("change", saveSettings);
+      });
+
+      post("load-settings");
+    })();
+  </script>
+</body>
+</html>

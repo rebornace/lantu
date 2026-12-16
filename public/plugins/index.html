@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>插件安装 - 云图</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 48px 20px;
+      background: linear-gradient(180deg, #f7faff 0%, #eef3fb 100%);
+      color: #1d2129;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    main { width: min(760px, 100%); margin: 0 auto; }
+    .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+    .brand { font-size: 20px; font-weight: 600; letter-spacing: .2px; }
+    .back { color: #2878ff; text-decoration: none; font-size: 14px; }
+    .back:hover { text-decoration: underline; }
+    .card {
+      padding: 28px 30px;
+      margin-bottom: 18px;
+      border: 1px solid #e6ebf5;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 18px 50px rgba(31, 45, 72, .08);
+    }
+    .card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .card-head h2 { margin: 0; font-size: 18px; }
+    .tag { padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #2878ff; font-size: 12px; }
+    p { margin: 0 0 12px; color: #4b5565; font-size: 14px; line-height: 1.75; }
+    ol { margin: 0 0 16px; padding-left: 20px; color: #4b5565; font-size: 14px; line-height: 1.9; }
+    code {
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #f2f4f8;
+      color: #1d2129;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+    }
+    .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .files a {
+      padding: 6px 12px;
+      border: 1px solid #dbe3f0;
+      border-radius: 8px;
+      color: #1d2129;
+      text-decoration: none;
+      font-size: 13px;
+      background: #fbfcff;
+    }
+    .files a:hover { border-color: #8fb8ff; color: #2878ff; }
+    .note { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f7f9fe; color: #5d6676; font-size: 13px; line-height: 1.7; }
+    .token { color: #1d2129; font-weight: 500; }
+    @media (max-width: 560px) {
+      body { padding: 24px 14px; }
+      .card { padding: 22px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top">
+      <span class="brand">云图插件</span>
+      <a class="back" href="/">返回云图</a>
+    </div>
+
+    <section class="card" id="figma">
+      <div class="card-head"><h2>Figma 插件</h2><span class="tag">选中画板直接发送</span></div>
+      <p>适合日常反复更新同一份设计稿：在 Figma 里选中画板，插件会把画板图片和文字/形状图层发送到项目，同名设计稿会覆盖并保留旧版本。</p>
+      <ol>
+        <li>在部署包中找到 <code>figma-plugin/</code> 文件夹；如果只拿到了单个文件，把下面的三个文件放进同一个文件夹。</li>
+        <li>打开 Figma 桌面版 → 菜单 → 插件 → 开发 → 从 manifest 导入，选择该文件夹里的 <code>manifest.json</code>。</li>
+        <li>在云图项目里打开 <span class="token">项目设置 → 开发者</span>，创建一个可写 Token。</li>
+        <li>运行插件，填写云图地址（当前站点地址）和 Token，选中画板后发送。</li>
+      </ol>
+      <div class="files">
+        <a href="/figma-plugin/manifest.json" download>manifest.json</a>
+        <a href="/figma-plugin/code.js" download>code.js</a>
+        <a href="/figma-plugin/ui.html" download>ui.html</a>
+      </div>
+      <div class="note">Figma 插件使用 <code>/api/plugin/designs</code> 接收数据，只认项目 Token，不需要登录 Cookie。</div>
+    </section>
+
+    <section class="card" id="xd">
+      <div class="card-head"><h2>Adobe XD 插件</h2><span class="tag">开发版导入</span></div>
+      <p>XD 插件会导出选中画板的 PNG 和图层树，再发送到项目。当前插件需要在 XD 的开发模式下导入，尚未上架插件市场。</p>
+      <ol>
+        <li>在部署包中找到 <code>xd-plugin/</code> 文件夹。</li>
+        <li>打开 Adobe XD → 插件 → 开发 → 导入插件，选择该文件夹里的 <code>manifest.json</code>。</li>
+        <li>在云图项目里创建可写 Token，填到插件里，选中画板后发送。</li>
+      </ol>
+      <div class="files">
+        <a href="/xd-plugin/manifest.json" download>manifest.json</a>
+        <a href="/xd-plugin/main.js" download>main.js</a>
+        <a href="/xd-plugin/convert.js" download>convert.js</a>
+        <a href="/xd-plugin/README.md" target="_blank" rel="noopener">安装说明</a>
+      </div>
+      <div class="note">目前只验证了插件代码和文件校验，还没有在真实 Adobe XD 里跑过完整导入；遇到问题请把 XD 版本和报错发给管理员。</div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>没有插件也能导入</h2></div>
+      <p>Sketch、PSD、PSB、SVG 和 PNG/JPG/WebP 图片可以直接在项目里用「上传设计稿 → 本地文件」导入；批量导入也支持同样的格式。Sketch 和 PSD 不需要安装插件。</p>
+    </section>
+  </main>
+</body>
+</html>

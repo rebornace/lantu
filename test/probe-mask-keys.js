@@ -1,0 +1,10 @@
+﻿const fs=require('fs');const {parseFig}=require('openfig-core');
+const doc=parseFig(new Uint8Array(fs.readFileSync('test/fixtures/medium-complex.fig')));
+const nodes=doc.nodes;
+const named=nodes.filter(n=>/mask|遮罩/i.test(n.name||'')||n.isMask||n.maskType);
+console.log('named masks',named.map(n=>({name:n.name,type:n.type,mask:n.mask,isMask:n.isMask,maskType:n.maskType,keys:Object.keys(n).filter(k=>/mask/i.test(k))})));
+const withMask=nodes.filter(n=>Object.keys(n).some(k=>/mask/i.test(k)));
+console.log('any mask key',withMask.length, withMask.slice(0,10).map(n=>({name:n.name,type:n.type,keys:Object.keys(n).filter(k=>/mask/i.test(k)),vals:Object.keys(n).filter(k=>/mask/i.test(k)).map(k=>n[k])})));
+console.log('node keys sample',Object.keys(nodes[20]));
+const nc=nodes.filter(n=>n.type==='BOOLEAN_OPERATION').slice(0,5);
+console.log(JSON.stringify(nc.map(n=>({name:n.name,size:n.size,fills:n.fillPaints&&n.fillPaints.map(p=>({t:p.type,c:p.color,o:p.opacity,visible:p.visible})),children:n.children,keys:Object.keys(n)})),null,1).slice(0,3500));

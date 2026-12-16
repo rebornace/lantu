@@ -1,0 +1,194 @@
+﻿# 云图 CLI / API
+
+给前端 CI、脚本和本地交付使用。只读，不会修改云端设计稿。
+
+## 1. 创建 Token
+
+打开项目 → 项目设置 → **开发者**：
+
+- 填写 Token 名称；
+- 选择是否允许下载原始文件；
+- 选择是否允许写入设计稿（导入 JSON）；
+- 选择有效期（永久 / 7 / 30 / 90 天）；
+- 创建后只显示一次，立即复制。
+
+Token 只属于当前项目；服务端只保存 SHA-256 哈希。
+
+## 2. 登录（推荐）
+
+```bash
+node cli/yuntu.js login --base https://design.example.com --token ytk_xxx
+node cli/yuntu.js whoami
+node cli/yuntu.js logout
+```
+
+`login` 会先用 Token 访问 `/api/v1/token` 验证，然后写入 `~/.yuntu/config.json`（权限 0600；Windows 下由用户目录权限保护；可用 `YUNTU_CONFIG` 改路径）。之后命令不再需要环境变量。
+
+优先级：命令行参数 > 环境变量 > 配置文件。
+
+## 3. 环境变量
+
+```bash
+export YUNTU_BASE=https://design.example.com
+export YUNTU_TOKEN=ytk_xxxxxxxx
+export YUNTU_PROJECT=<项目 id>
+```
+
+也可以每次用参数：
+
+```bash
+node cli/yuntu.js designs --base https://design.example.com --token ytk_xxx --project <pid>
+```
+
+## 4. 命令
+
+```bash
+# 当前 Token 能访问的项目
+node cli/yuntu.js projects
+
+# 设计稿列表
+node cli/yuntu.js designs --project <pid>
+
+# 评论
+node cli/yuntu.js comments --project <pid>
+
+# 项目已确认组件清单（可加 --json 导出 components.json）
+node cli/yuntu.js components --project <pid>
+
+# 导出单份设计稿 JSON
+node cli/yuntu.js export --project <pid> --design <designId> --out ./export
+
+# 导出交付用标注 JSON（画板、图层、文字、颜色、评论、文件、交付检查）
+node cli/yuntu.js delivery --project <pid> --design <designId> --out ./export
+
+# 导出交付 ZIP（design.json + delivery.json + checklist.json + components.json + components.md + manifest.json）
+node cli/yuntu.js pack --project <pid> --design <designId> --out ./export
+
+# 交付 ZIP 里再加入 data URL 图层图片 / 原始文件
+node cli/yuntu.js pack --project <pid> --design <designId> --assets --files --out ./export
+
+# 导入单份设计稿 JSON（Token 需要「允许写入」）
+node cli/yuntu.js import --project <pid> --file ./design.json
+
+# 批量导入 pull 导出的 designs 目录
+node cli/yuntu.js import --project <pid> --dir ./yuntu-export/designs
+
+# 拉取整个项目：manifest + 所有设计稿 JSON
+node cli/yuntu.js pull --project <pid> --out ./yuntu-export
+
+# 同时导出每份设计稿的交付标注 JSON
+node cli/yuntu.js pull --project <pid> --out ./yuntu-export --delivery
+
+# 连原始文件一起拉取（Token 需要「允许下载」）
+node cli/yuntu.js pull --project <pid> --out ./yuntu-export --files
+
+# 切图：自动识别图片图层（找不到时退回整板），输出 1x/2x
+node cli/yuntu.js slices --project <pid> --design <designId> --out ./slices
+
+# 只导出标注页「标记为切图」的图层，并使用每张切图自己的倍率/名称
+node cli/yuntu.js slices --project <pid> --design <designId> --marked --out ./slices
+
+# 整板切图，指定倍率
+node cli/yuntu.js slices --project <pid> --design <designId> \
+  --mode board --board 0 --scales 1,2,3 --out ./slices
+
+# 纯矢量画板：强制 Headless 浏览器重绘
+node cli/yuntu.js slices --project <pid> --design <designId> \
+  --mode board --render full --scales 1,2 --out ./slices
+
+# 手动切图（可重复 --box）
+node cli/yuntu.js slices --project <pid> --design <designId> \
+  --box 封面:24,120,327,180 --scales 1,2 --out ./slices
+```
+
+输出结构：
+
+```text
+yuntu-export/
+  manifest.json
+  designs/
+    <designId>.json
+  files/
+    <原始文件名>
+```
+
+`import` 只接受已经解析好的设计稿 JSON（和 `export` / `pull` 的输出相同），不会在服务端解析 Sketch/PSD/Figma 原文件。写入 Token 覆盖同名设计稿时会保留历史版本。
+
+## 5. v1 API
+
+所有请求带：
+
+```http
+Authorization: Bearer ytk_xxx
+```
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/token` | 当前 Token 元数据与所属项目 |
+| GET | `/api/v1/projects` | Token 所属项目 |
+| GET | `/api/v1/projects/:id` | 项目详情 |
+| GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
+| POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
+| GET | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON |
+| GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
+| GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |
+| POST | `/api/v1/projects/:id/designs/:designId/slices` | 创建切图任务（`mode=marked` 使用标记切图；`manual`/`auto`/`board` 也可） |
+| GET | `/api/v1/slice-jobs/:jobId` | 查询切图任务与 manifest |
+| GET | `/api/v1/slice-jobs/:jobId/download` | 切图 ZIP（需 download 权限） |
+| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | 单张 PNG（需 download 权限） |
+| GET | `/api/v1/projects/:id/slice-cache` | 切图缓存用量 |
+| GET | `/api/v1/projects/:id/comments` | 评论 |
+| GET | `/api/v1/projects/:id/files` | 原始文件列表 |
+| GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限） |
+
+## 6. CI 示例
+
+```bash
+YUNTU_BASE=https://design.example.com \
+YUNTU_TOKEN=$YUNTU_TOKEN \
+YUNTU_PROJECT=$PROJECT_ID \
+node cli/yuntu.js pull --out design-export --files
+
+# 后续构建直接读 design-export/designs/*.json
+```
+
+反向导入（Token 需要「允许写入」）：
+
+```bash
+node cli/yuntu.js import --project $PROJECT_ID --dir ./design-export/designs
+```
+
+Token 失效、过期或被撤销时，API 返回 401，CLI 以非 0 退出码结束。
+
+## 7. 切图
+
+Phase 1 只裁画板底板图片（蓝湖原图 / Figma 预览 / 位图导入），Phase 2 增加 Headless 重绘：
+
+```bash
+node cli/yuntu.js slices --project <pid> --design <designId> \
+  --board 0 --scales 1,2 --out ./slices
+```
+
+- `--mode auto`（默认）：找 `kind=image` 或带图片填充的图层，最多 50 个；找不到就退回整板；
+- `--mode board`：整张画板；
+- `--mode manual`：配合可重复的 `--box name:x,y,w,h`，最多 200 个；
+- `--render auto`（默认）：有底板就裁底板，没有底板就走 Headless；
+- `--render plate`：只用底板裁剪；
+- `--render full`：强制 Chrome/Edge 重绘，适合纯矢量画板；
+- `--scales 1,2,3`：最多 4 个倍率，范围 1–4；
+- `--timeout 180`：CLI 等待任务完成的秒数，超时后任务仍在后台继续；
+- 底板模式超过源图真实倍率仍会输出，但 manifest 标记 `"upscaled": true`；
+- 切图质量不会超过底板图本身；蓝湖底板是导入时保存的 q90 预览，像素尺寸正确但不是无损原图；
+- 纯矢量、没有底板图片时用 `--render full`；服务端没有可用浏览器会返回 `501 renderer_unavailable`。
+- 生产镜像默认不带 Chromium；需要 `--render full` 时用 `WITH_CHROMIUM=1` 重新构建（见 `deploy/README.md`）。
+
+ZIP 结构：
+
+```text
+manifest.json
+slices/
+  封面@1x.png
+  封面@2x.png
+```
+
+切图缓存默认 4GB，`SLICE_CACHE_BYTES` 可调；同一设计稿、同一 box、同一倍率二次请求直接命中缓存。

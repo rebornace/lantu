@@ -1,0 +1,436 @@
+#!/usr/bin/env node
+/* Read-only 云图 CLI for CI and local export.
+
+   Usage:
+     node cli/yuntu.js login --base https://design.example.com --token ytk_...
+     node cli/yuntu.js whoami
+     node cli/yuntu.js projects
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js designs --project <pid>
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js pull --project <pid> --out ./yuntu-export
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js export --project <pid> --design <designId>
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js import --project <pid> --file ./design.json
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js comments --project <pid>
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js components --project <pid> [--json]
+     YUNTU_TOKEN=ytk_... node cli/yuntu.js slices --project <pid> --design <designId> --out ./slices
+
+   Tokens are created in 项目设置 → 开发者 / API Token. The token needs
+   "download" permission when --files or slices is used. `login` stores it in
+   ~/.yuntu/config.json (override with YUNTU_CONFIG). */
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+function args(argv) {
+  const out = { files: false, delivery: false, assets: false, marked: false };
+  const words = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const value = argv[i];
+    if (value === "--files") out.files = true;
+    else if (value === "--delivery") out.delivery = true;
+    else if (value === "--assets") out.assets = true;
+    else if (value === "--marked") out.marked = true;
+    else if (value.startsWith("--")) {
+      const key = value.slice(2);
+      const next = argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[++i] : "true";
+      if (key === "box") {
+        if (!Array.isArray(out.box)) out.box = [];
+        out.box.push(next);
+      } else {
+        out[key] = next;
+      }
+    } else words.push(value);
+  }
+  out.command = words[0] || "help";
+  out.extra = words.slice(1);
+  return out;
+}
+
+function configPath() {
+  return process.env.YUNTU_CONFIG || path.join(os.homedir(), ".yuntu", "config.json");
+}
+
+function loadConfig() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(configPath(), "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveConfig(value) {
+  const file = configPath();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch (error) { /* Windows may ignore it */ }
+  return file;
+}
+
+function config(input) {
+  const saved = loadConfig();
+  const base = String(input.base || process.env.YUNTU_BASE || saved.base || "http://127.0.0.1:8790").replace(/\/+$/, "");
+  const token = String(input.token || process.env.YUNTU_TOKEN || saved.token || "").trim();
+  const project = String(input.project || process.env.YUNTU_PROJECT || saved.project || "").trim();
+  return { base, token, project };
+}
+
+async function request(cfg, pathname, options) {
+  if (!cfg.token) throw new Error("缺少 YUNTU_TOKEN（在项目设置 → 开发者里创建）");
+  const method = (options && options.method) || "GET";
+  const headers = { authorization: "Bearer " + cfg.token, accept: "application/json" };
+  let body;
+  if (options && options.body !== undefined) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
+  const response = await fetch(cfg.base + pathname, { method, headers, body });
+  const text = await response.text();
+  let payload = null;
+  try { payload = text ? JSON.parse(text) : null; } catch (error) { payload = null; }
+  if (!response.ok) {
+    const message = payload && payload.error && payload.error.message ? payload.error.message : "HTTP " + response.status;
+    throw new Error(message);
+  }
+  return payload;
+}
+
+function safeName(value) {
+  return String(value || "file").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 120);
+}
+
+async function download(cfg, pathname, file) {
+  const response = await fetch(cfg.base + pathname, {
+    headers: { authorization: "Bearer " + cfg.token }
+  });
+  if (!response.ok) throw new Error("下载失败 HTTP " + response.status + "：" + pathname);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, bytes);
+  return bytes.length;
+}
+
+async function projectId(cfg, input) {
+  if (cfg.project) return cfg.project;
+  const payload = await request(cfg, "/api/v1/projects");
+  const project = payload.projects && payload.projects[0];
+  if (!project) throw new Error("这个 Token 没有项目，或项目不存在");
+  return project.id;
+}
+
+function ensureOut(input) {
+  const dir = path.resolve(input.out || "yuntu-export");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseBox(text) {
+  const raw = String(text || "");
+  const cut = raw.indexOf(":");
+  const name = cut > -1 ? raw.slice(0, cut) : "";
+  const nums = (cut > -1 ? raw.slice(cut + 1) : raw).split(",").map((value) => Number(value.trim()));
+  if (nums.length !== 4 || nums.some((value) => !Number.isFinite(value))) {
+    throw new Error("--box 格式：name:x,y,w,h，例如 cover:20,100,374,220");
+  }
+  return { name: name || undefined, x: nums[0], y: nums[1], w: nums[2], h: nums[3] };
+}
+
+async function main() {
+  const input = args(process.argv.slice(2));
+  const cfg = config(input);
+  if (input.command === "help") {
+    console.log([
+      "云图 CLI",
+      "",
+      "环境变量：YUNTU_BASE、YUNTU_TOKEN、YUNTU_PROJECT",
+      "",
+      "  node cli/yuntu.js login --base <url> --token ytk_xxx [--project <pid>]",
+      "  node cli/yuntu.js whoami",
+      "  node cli/yuntu.js logout",
+      "  node cli/yuntu.js projects",
+      "  node cli/yuntu.js designs --project <pid>",
+      "  node cli/yuntu.js comments --project <pid>",
+      "  node cli/yuntu.js components --project <pid> [--out dir] [--json]",
+      "  node cli/yuntu.js export --project <pid> --design <designId> [--out dir]",
+      "  node cli/yuntu.js delivery --project <pid> --design <designId> [--out dir]",
+      "  node cli/yuntu.js pack --project <pid> --design <designId> [--files] [--assets] [--out dir]",
+      "  node cli/yuntu.js import --project <pid> --file <design.json> [--design <id>] [--name <name>]",
+      "  node cli/yuntu.js import --project <pid> --dir <designs 目录>",
+      "  node cli/yuntu.js slices --project <pid> --design <designId> [--board 0] [--mode auto|board|manual|marked] [--marked]",
+      "      [--render auto|plate|full] [--scales 1,2,3] [--box name:x,y,w,h ...] [--timeout 180] [--out dir]",
+      "  node cli/yuntu.js pull --project <pid> [--out dir] [--files] [--delivery]"
+    ].join("\n"));
+    return;
+  }
+
+  if (input.command === "login") {
+    const base = String(input.base || process.env.YUNTU_BASE || "http://127.0.0.1:8790").replace(/\/+$/, "");
+    const token = String(input.token || process.env.YUNTU_TOKEN || "").trim();
+    if (!token) throw new Error("请用 --token ytk_xxx 指定项目 API Token");
+    const payload = await request({ base, token, project: "" }, "/api/v1/token");
+    const first = payload.project;
+    const project = String(input.project || (first && first.id) || "");
+    const file = saveConfig({ base, token, project });
+    console.log("已登录 " + base);
+    if (first) console.log("项目 " + first.id + "\t" + first.name);
+    console.log("配置已写入 " + file);
+    return;
+  }
+
+  if (input.command === "logout") {
+    const file = configPath();
+    if (fs.existsSync(file)) fs.rmSync(file, { force: true });
+    console.log("已退出，本地 Token 已删除");
+    return;
+  }
+
+  if (input.command === "whoami") {
+    const current = config(input);
+    if (!current.token) throw new Error("还没有登录，先运行 node cli/yuntu.js login --token ytk_xxx");
+    const payload = await request(current, "/api/v1/token");
+    const project = payload.project;
+    const token = payload.token || {};
+    console.log("服务端 " + current.base);
+    console.log("Token  " + (token.name || "CLI") + " (" + current.token.slice(0, 8) + "…" + current.token.slice(-4) + ")");
+    console.log("权限   " + (token.permissions || "read") + (token.expiresAt ? " · 到期 " + String(token.expiresAt).slice(0, 10) : " · 永久"));
+    if (project) console.log("项目   " + project.id + "\t" + project.name);
+    return;
+  }
+
+  if (input.command === "projects") {
+    const payload = await request(cfg, "/api/v1/projects");
+    (payload.projects || []).forEach((project) => console.log(project.id + "\t" + project.name));
+    return;
+  }
+
+  const pid = await projectId(cfg, input);
+
+  if (input.command === "designs") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs");
+    (payload.designs || []).forEach((design) => {
+      console.log(design.id + "\t" + design.artboards + " boards\t" + design.layers + " layers\t" + design.name);
+    });
+    return;
+  }
+
+  if (input.command === "comments") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments");
+    (payload.comments || []).forEach((comment) => {
+      console.log(comment.createdAt + "\t" + (comment.userName || "成员") + "\t" + comment.body);
+    });
+    return;
+  }
+
+  if (input.command === "components") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/components");
+    const list = payload.components || [];
+    if (input.json) {
+      const out = ensureOut(input);
+      const file = path.join(out, "components.json");
+      fs.writeFileSync(file, JSON.stringify(payload, null, 2), "utf8");
+      console.log("已写入 " + file + "（" + list.length + " 个组件）");
+      return;
+    }
+    console.log("已确认组件 " + list.length + " 个");
+    list.forEach((component) => {
+      const size = component.size || {};
+      console.log(component.name + "\t" + (size.w || 0) + "×" + (size.h || 0) + "\t" +
+        component.confidence + "\t" + (component.source || "单件"));
+    });
+    return;
+  }
+
+  if (input.command === "export") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId));
+    const out = ensureOut(input);
+    const file = path.join(out, safeName(designId) + ".json");
+    fs.writeFileSync(file, JSON.stringify(payload.design, null, 2), "utf8");
+    console.log("已导出 " + file);
+    return;
+  }
+
+  if (input.command === "pack") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const out = ensureOut(input);
+    const query = [];
+    if (input.files) query.push("files=1");
+    if (input.assets) query.push("assets=1");
+    const suffix = query.length ? "?" + query.join("&") : "";
+    const file = path.join(out, safeName(designId) + "-delivery.zip");
+    const bytes = await download(cfg,
+      "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/package" + suffix,
+      file);
+    console.log("已导出交付 ZIP " + file + " (" + bytes + " bytes)");
+    return;
+  }
+
+  if (input.command === "import") {
+    const file = input.file || "";
+    const dir = input.dir || "";
+    if (!file && !dir) throw new Error("请用 --file <design.json> 或 --dir <designs 目录> 指定要导入的设计稿");
+    const files = [];
+    if (file) files.push(path.resolve(file));
+    if (dir) {
+      const target = path.resolve(dir);
+      fs.readdirSync(target)
+        .filter((name) => name.toLowerCase().endsWith(".json"))
+        .sort()
+        .forEach((name) => files.push(path.join(target, name)));
+    }
+    if (!files.length) throw new Error("目录里没有 JSON 文件");
+    const failures = [];
+    let imported = 0;
+    for (const source of files) {
+      try {
+        let record = JSON.parse(fs.readFileSync(source, "utf8"));
+        if (record && record.design && typeof record.design === "object") record = record.design;
+        if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("不是设计稿 JSON 对象");
+        const single = files.length === 1;
+        const fallback = path.basename(source, path.extname(source))
+          .replace(/[^A-Za-z0-9._:-]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "imported";
+        const designId = String((single && input.design) || record.id || fallback).slice(0, 120);
+        const name = String((single && input.name) || record.name || designId).slice(0, 200);
+        const payload = Object.assign({}, record, { id: designId, name: name });
+        const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs", {
+          method: "POST",
+          body: payload
+        });
+        imported += 1;
+        const meta = result && result.design ? result.design : null;
+        console.log("设计稿 " + designId + "\t" + name + "\t" +
+          (meta ? meta.artboards + " 板 / " + meta.layers + " 图层" : "已导入"));
+      } catch (error) {
+        failures.push(path.basename(source) + "：" + ((error && error.message) || error));
+      }
+    }
+    if (failures.length) {
+      failures.forEach((line) => console.error("失败 " + line));
+      throw new Error("导入完成 " + imported + " 个，失败 " + failures.length + " 个");
+    }
+    console.log("导入完成 " + imported + " 个设计稿");
+    return;
+  }
+
+  if (input.command === "delivery") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/delivery");
+    const out = ensureOut(input);
+    const file = path.join(out, "delivery", safeName(designId) + "-delivery.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(payload.delivery, null, 2), "utf8");
+    console.log("已导出交付 JSON " + file);
+    const checklist = payload.delivery && payload.delivery.checklist;
+    if (checklist) {
+      console.log("交付检查：" + (checklist.ok ? "可以交付" : checklist.totals.errors + " 处必须处理") +
+        " · 提醒 " + checklist.totals.warnings + " 条");
+      (checklist.global || []).concat(checklist.boards.reduce((all, board) => all.concat(board.issues || []), []))
+        .filter((issue) => issue.severity === "error")
+        .slice(0, 5)
+        .forEach((issue) => console.log("  错误 · " + (issue.layerName || "整体") + "：" + issue.message));
+    }
+    if (payload.delivery && Array.isArray(payload.delivery.components)) {
+      console.log("已确认组件：" + payload.delivery.components.length + " 个");
+    }
+    return;
+  }
+
+  if (input.command === "slices") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const boxes = Array.isArray(input.box) ? input.box.map(parseBox) : [];
+    const scales = String(input.scales || "1,2")
+      .split(",")
+      .map((value) => Number(value.trim()))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    const body = {
+      boardIndex: Number(input.board || 0),
+      mode: input.marked ? "marked" : boxes.length ? "manual" : String(input.mode || "auto"),
+      renderMode: String(input.render || "auto"),
+      scales: scales.length ? scales : [1, 2]
+    };
+    if (boxes.length) body.boxes = boxes;
+    const created = await request(cfg,
+      "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/slices",
+      { method: "POST", body });
+    const jobId = created.jobId;
+    let job = created;
+    const started = Date.now();
+    const timeoutMs = Math.max(10, Number(input.timeout || 180)) * 1000;
+    while (job.status === "pending" || job.status === "running") {
+      if (Date.now() - started > timeoutMs) throw new Error("切图超时，任务 " + jobId + " 仍在后台运行");
+      await sleep(500);
+      job = (await request(cfg, "/api/v1/slice-jobs/" + encodeURIComponent(jobId))).job;
+      if (job.status === "running") process.stdout.write("\r切图中 " + Math.round((job.progress || 0) * 100) + "%   ");
+    }
+    if (job.status !== "done") throw new Error(job.error || "切图失败");
+    const out = ensureOut(input);
+    const file = path.join(out, safeName(designId) + "-slices.zip");
+    const bytes = await download(cfg, "/api/v1/slice-jobs/" + encodeURIComponent(jobId) + "/download", file);
+    const manifest = job.manifest || { slices: [], sourceRatio: 0, renderMode: "plate" };
+    const ratioText = manifest.renderMode === "full" ? "Headless 渲染" : "源图倍率 " + manifest.sourceRatio + "x";
+    console.log((job.cached ? "命中缓存，" : "") + "切图完成：" + manifest.slices.length + " 张，" + ratioText +
+      "，ZIP " + bytes + " bytes");
+    manifest.slices.forEach((slice) => {
+      console.log(slice.path + "\t" + slice.width + "x" + slice.height + "\t" + (slice.upscaled ? "放大" : "原生"));
+    });
+    console.log("已导出 " + file);
+    return;
+  }
+
+  if (input.command === "pull") {
+    const out = ensureOut(input);
+    const designsPayload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs");
+    const commentsPayload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments");
+    const filesPayload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/files");
+    const designs = designsPayload.designs || [];
+    fs.mkdirSync(path.join(out, "designs"), { recursive: true });
+    const manifest = {
+      project: pid,
+      base: cfg.base,
+      pulledAt: new Date().toISOString(),
+      designs: designs.map((design) => ({ id: design.id, name: design.name, artboards: design.artboards, layers: design.layers })),
+      comments: commentsPayload.comments || [],
+      files: filesPayload.files || []
+    };
+    for (const design of designs) {
+      const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(design.id));
+      fs.writeFileSync(path.join(out, "designs", safeName(design.id) + ".json"), JSON.stringify(payload.design, null, 2), "utf8");
+      console.log("设计稿 " + design.name + " → designs/" + safeName(design.id) + ".json");
+      if (input.delivery) {
+        const delivery = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(design.id) + "/delivery");
+        const target = path.join(out, "delivery", safeName(design.id) + "-delivery.json");
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, JSON.stringify(delivery.delivery, null, 2), "utf8");
+        console.log("交付 JSON " + design.name + " → delivery/" + safeName(design.id) + "-delivery.json");
+      }
+    }
+    if (input.files) {
+      for (const file of manifest.files) {
+        const bytes = await download(cfg,
+          "/api/v1/projects/" + encodeURIComponent(pid) + "/files/" + encodeURIComponent(file.id) + "/content",
+          path.join(out, "files", safeName(file.name)));
+        console.log("文件 " + file.name + " → files/" + safeName(file.name) + " (" + bytes + " bytes)");
+      }
+    }
+    fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
+    console.log("已导出到 " + out);
+    return;
+  }
+
+  throw new Error("未知命令：" + input.command);
+}
+
+main().catch((error) => {
+  console.error("云图 CLI 失败：" + ((error && error.message) || error));
+  process.exitCode = 1;
+});

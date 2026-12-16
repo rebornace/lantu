@@ -1,0 +1,50 @@
+# Copy this file to .github/workflows/yuntu.yml in the frontend repo.
+#
+# Assumptions:
+# - cli/yuntu.js is vendored as scripts/yuntu.js (it only uses Node built-ins).
+# - Repository secrets: YUNTU_BASE, YUNTU_TOKEN, YUNTU_PROJECT.
+# - The Yuntu webhook goes to ci/relay-github.js, which calls
+#   repository_dispatch with event_type "yuntu-design".
+#
+# If this workflow lives in the Yuntu repo itself, use `node cli/yuntu.js`
+# instead of `node scripts/yuntu.js`.
+
+name: Yuntu design export
+
+on:
+  repository_dispatch:
+    types: [yuntu-design]
+  workflow_dispatch:
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Show dispatch
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          echo "event=${{ github.event.client_payload.event }}"
+          echo "design=${{ github.event.client_payload.name }}"
+          echo "project=${{ github.event.client_payload.project.id }}"
+
+      - name: Pull design export
+        env:
+          YUNTU_BASE: ${{ secrets.YUNTU_BASE }}
+          YUNTU_TOKEN: ${{ secrets.YUNTU_TOKEN }}
+          YUNTU_PROJECT: ${{ secrets.YUNTU_PROJECT }}
+        run: |
+          set -eu
+          node scripts/yuntu.js pull --project "$YUNTU_PROJECT" --out design-export --delivery
+          node -e "const m=require('./design-export/manifest.json'); if (!m.designs || !m.designs.length) { console.error('no designs'); process.exit(1); } console.log('designs=' + m.designs.length + ' comments=' + (m.comments||[]).length);"
+
+      - name: Upload export
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuntu-design-export
+          path: design-export

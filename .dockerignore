@@ -1,0 +1,12 @@
+node_modules
+dist
+server/build
+server/data
+backups
+test
+test/out
+.git
+.gitignore
+*.log
+.env
+.env.production

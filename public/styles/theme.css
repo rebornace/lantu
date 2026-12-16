@@ -1,0 +1,84 @@
+:root {
+  /* Colour tokens, measured from the original */
+  --color-page: #ffffff;
+  --color-panel: #216bee;
+  --color-panel-light: #347df9;
+  --color-panel-lighter: #458bff;
+  --color-brand: #2878ff;
+  --color-brand-hover: #4e95ff;
+  --color-brand-active: #1957d2;
+  --color-brand-soft: rgba(40, 120, 255, 0.4);
+  --color-brand-tint: rgba(40, 120, 255, 0.1);
+  --color-text: #1f2126;
+  --color-text-strong: #2f2e3f;
+  --color-text-muted: rgba(31, 33, 38, 0.7);
+  --color-text-soft: rgba(47, 46, 63, 0.65);
+  --color-text-faint: rgba(47, 46, 63, 0.45);
+  --color-text-invert: #ffffff;
+  --color-line: #eeeff1;
+  --color-border: #e4e4e5;
+  --color-border-soft: rgba(31, 33, 38, 0.12);
+  --color-field: #f9fafb;
+  --color-chip: #f2f4f7;
+  --color-error: #ea4f3d;
+  --color-error-bg: #fff5f5;
+  --color-wechat: #56a938;
+  --color-dingtalk: #2878ff;
+  --color-sso: #f1aa2e;
+  --color-tooltip: #1f2126;
+  --color-overlay: rgba(0, 0, 0, 0.4);
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 50px;
+
+  /* Space scale */
+  --space-1: 1px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 11px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 17px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 40px;
+  --space-11: 56px;
+  --space-12: 60px;
+
+  /* Type */
+  --font-app: Avenir, Helvetica, Arial, sans-serif;
+  --font-ui: "PingFang SC", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Helvetica, Arial, "Hiragino Sans GB", "Source Han Sans", "Noto Sans CJK Sc", "Microsoft YaHei", "Microsoft Jhenghei", sans-serif;
+  --font-medium-cn: PingFangSC-Medium;
+  --font-cn: "PingFang SC";
+  --font-regular-cn: PingFangSC-Regular;
+  --font-size-caption: 14px;
+  --font-size-body: 16px;
+  --font-size-lead: 20px;
+  --font-size-title: 32px;
+  --font-size-dialog: 18px;
+
+  /* Metrics */
+  --size-panel: 560px;
+  --size-form: 400px;
+  --size-form-min-height: 500px;
+  --size-field: 50px;
+  --size-logo-w: 108px;
+  --size-logo-h: 38px;
+  --layout-break: 1039px;
+
+  /* Workbench tokens, measured from the dashboard stylesheets */
+  --wb-top-h: 56px;
+  --wb-nav-w: 264px;
+  --wb-brand-w: 330px;
+  --wb-sider: #f9fafb;
+  --wb-border: #e4e4e5;
+  --wb-border-soft: #e9ecf1;
+  --wb-hover: #f2f4f7;
+  --wb-active: #e4e7ec;
+  --wb-text: #2f2e3f;
+  --wb-text-muted: rgba(31, 33, 38, 0.7);
+}

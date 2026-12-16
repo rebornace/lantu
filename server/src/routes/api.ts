@@ -1,0 +1,880 @@
+import path from "node:path";
+import crypto from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { bearerToken, fail, publicFile, requestMeta } from "../http";
+import { now } from "../db";
+import { buildZip, type ZipEntry } from "../services/zip";
+import { SliceError } from "../services/slices";
+import { checkDelivery } from "../services/delivery-check";
+import { mineComponentCandidates } from "../services/component-miner";
+import type { ApiTokenRow, ProjectRow } from "../types";
+import type { Context } from "../context";
+
+/* Read-only project API for the CLI and CI. Tokens are project-scoped and
+   hashed in the database; the raw token is only returned when it is created. */
+
+const MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".avif": "image/avif"
+};
+
+export function apiRoutes(app: FastifyInstance, ctx: Context) {
+  const { auth, projects, designs, comments, files, tokens, storage, slices, events, components } = ctx;
+  const lastAudit = new Map<string, number>();
+  const AUDIT_WINDOW = 60000;
+
+  function hash(raw: string) {
+    return crypto.createHash("sha256").update(raw).digest("hex");
+  }
+
+  function apiFile(row: Parameters<typeof publicFile>[0], projectId: string) {
+    return Object.assign(publicFile(row), {
+      contentPath: "/api/v1/projects/" + encodeURIComponent(projectId) + "/files/" + encodeURIComponent(row.id) + "/content"
+    });
+  }
+
+  async function auditTokenUse(req: Parameters<typeof requestMeta>[0], token: ApiTokenRow, project: ProjectRow) {
+    const at = Date.now();
+    if (at - (lastAudit.get(token.id) || 0) < AUDIT_WINDOW) return;
+    lastAudit.set(token.id, at);
+    try {
+      await events.record(token.user_id, "api.token.used", {
+        project: project.id,
+        tokenId: token.id,
+        name: token.name,
+        method: req.method,
+        path: String(req.url || "").split("?")[0]
+      }, now(), project.id, requestMeta(req));
+    } catch (error) {
+      /* An audit failure must not break the API call. */
+    }
+  }
+
+  /* A token keeps the permissions it was created with, but it must not outlive
+     the creator's access to the project. Team admins keep access; everyone else
+     needs a current project role, and write needs editor/manager. */
+  async function tokenAccess(row: ApiTokenRow, project: ProjectRow) {
+    const access = await projects.access(row.user_id, project.id);
+    if (!access) return null;
+    const admin = access.teamRole === "owner" || access.teamRole === "admin";
+    const role = access.projectRole || "";
+    const creator = access.creator === row.user_id;
+    return {
+      read: admin || Boolean(role) || creator,
+      write: admin || role === "manager" || role === "editor" || creator
+    };
+  }
+
+  async function resolve(req: Parameters<typeof bearerToken>[0]) {
+    const raw = bearerToken(req);
+    if (!raw.startsWith("ytk_")) return null;
+    const row = await tokens.byHash(hash(raw));
+    if (!row || row.revoked_at) return null;
+    if (row.expires_at && row.expires_at < now()) return null;
+    const project = await projects.byId(row.project_id);
+    if (!project || project.deleted_at) return null;
+    const access = await tokenAccess(row, project);
+    if (!access || !access.read) return null;
+    await tokens.touch(row.id, now());
+    await auditTokenUse(req, row, project);
+    return { token: row, project, access };
+  }
+
+  async function resolvePluginToken(req: Parameters<typeof requestMeta>[0]) {
+    const raw = String(req.headers.authorization || "").replace(/^bearer\s+/i, "").trim();
+    if (!raw.startsWith("ytk_")) return null;
+    const row = await tokens.byHash(hash(raw));
+    if (!row || row.revoked_at) return null;
+    if (row.expires_at && row.expires_at < now()) return null;
+    const project = await projects.byId(row.project_id);
+    if (!project || project.deleted_at) return null;
+    const access = await tokenAccess(row, project);
+    if (!access || !access.read) return null;
+    await tokens.touch(row.id, now());
+    await auditTokenUse(req, row, project);
+    return { token: row, project, access };
+  }
+
+  async function buildComponentInventory(projectId: string, projectName: string, teamId: string, designId?: string) {
+    const confirmed = await components.sharedConfirmedKeys(teamId);
+    const empty = {
+      generatedAt: now(),
+      project: { id: projectId, name: projectName },
+      designId: designId || null,
+      count: 0,
+      components: [] as any[]
+    };
+    if (!confirmed.size) return empty;
+    const loaded = await designs.loadForProjects([projectId]);
+    if (!loaded.length) return empty;
+    const mined = mineComponentCandidates(loaded.map((item) => ({
+      projectId,
+      projectName,
+      designId: item.id,
+      designName: item.name,
+      body: item.body
+    })));
+    const aiNames = await components.aiNames(teamId);
+    const sharedGroups = await components.listSharedGroups(teamId);
+    const groupByMember = new Map<string, (typeof sharedGroups)[number]>();
+    for (const group of sharedGroups) {
+      for (const member of group.members) groupByMember.set(member, group);
+    }
+    const rows = new Map<string, any>();
+    for (const candidate of mined.candidates) {
+      if (!confirmed.has(candidate.key)) continue;
+      if (designId && !(candidate.sources || []).some((source) => source.designId === designId)) continue;
+      const group = groupByMember.get(candidate.key);
+      const rowKey = group ? "group:" + group.key : "candidate:" + candidate.key;
+      let row = rows.get(rowKey);
+      if (!row) {
+        row = {
+          key: rowKey,
+          name: group ? group.name : (aiNames.get(candidate.key) || candidate.name),
+          size: candidate.size,
+          confidence: candidate.confidence,
+          source: group ? (group.source || "manual") : null,
+          members: [] as string[],
+          occurrences: 0,
+          tokens: { colors: [] as string[], fonts: [] as string[], radii: [] as string[], shadows: [] as string[] },
+          variants: [] as Array<{ colors: string[]; fonts: string[]; count: number }>,
+          sources: [] as any[]
+        };
+        rows.set(rowKey, row);
+      }
+      row.members.push(candidate.key);
+      row.occurrences += Number(candidate.occurrences || 0);
+      const rank: Record<string, number> = { high: 3, medium: 2, low: 1 };
+      if ((rank[candidate.confidence] || 0) > (rank[row.confidence] || 0)) row.confidence = candidate.confidence;
+      for (const kind of ["colors", "fonts", "radii", "shadows"] as const) {
+        for (const value of candidate.tokens[kind] || []) {
+          if (row.tokens[kind].indexOf(value) < 0) row.tokens[kind].push(value);
+        }
+      }
+      for (const variant of candidate.variants || []) {
+        const variantKey = JSON.stringify([variant.colors || [], variant.fonts || []]);
+        const existing = row.variants.find((item: any) => JSON.stringify([item.colors, item.fonts]) === variantKey);
+        if (existing) existing.count += Number(variant.count || 0);
+        else row.variants.push({ colors: variant.colors || [], fonts: variant.fonts || [], count: Number(variant.count || 0) });
+      }
+      for (const source of candidate.sources || []) {
+        if (source.projectId !== projectId) continue;
+        if (designId && source.designId !== designId) continue;
+        if (row.sources.some((item: any) => item.designId === source.designId && item.boardIndex === source.boardIndex && item.layerIndex === source.layerIndex)) continue;
+        row.sources.push({
+          designId: source.designId,
+          designName: source.designName,
+          boardIndex: source.boardIndex,
+          boardName: source.boardName,
+          layerIndex: source.layerIndex,
+          layerName: source.layerName
+        });
+      }
+    }
+    const list = [...rows.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
+    return { ...empty, count: list.length, components: list };
+  }
+
+  function componentInventoryMarkdown(inventory: { project: { name: string }; designId: string | null; count: number; components: any[] }) {
+    const cell = (value: unknown) => String(value == null ? "" : value).replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+    const lines = ["# 组件清单", "", "项目：" + inventory.project.name];
+    if (inventory.designId) lines.push("设计稿：" + inventory.designId);
+    lines.push("", "共 " + inventory.count + " 个已确认组件。", "");
+    if (!inventory.count) {
+      lines.push("当前没有已确认组件。");
+      return lines.join("\n");
+    }
+    lines.push("| 组件 | 尺寸 | 置信度 | 使用次数 | 颜色 | 字体 | 来源 |");
+    lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+    for (const component of inventory.components) {
+      const size = component.size || {};
+      const colors = (component.tokens && component.tokens.colors || []).slice(0, 4).join(" ");
+      lines.push("| " + cell(component.name) + " | " + Number(size.w || 0) + " × " + Number(size.h || 0) + " | " +
+        cell(component.confidence) + " | " + Number(component.occurrences || 0) + " | " + cell(colors) + " | " +
+        cell((component.tokens && component.tokens.fonts || []).slice(0, 2).join(" ")) + " | " +
+        Number((component.sources || []).length) + " |");
+    }
+    lines.push("");
+    for (const component of inventory.components) {
+      const tokens = component.tokens || {};
+      lines.push("## " + component.name);
+      lines.push("");
+      lines.push("- 尺寸：" + Number(component.size && component.size.w || 0) + " × " + Number(component.size && component.size.h || 0));
+      lines.push("- 置信度：" + component.confidence + (component.source ? " · " + component.source : ""));
+      if (tokens.fonts && tokens.fonts.length) lines.push("- 字体：" + tokens.fonts.slice(0, 6).join("、"));
+      if (tokens.radii && tokens.radii.length) lines.push("- 圆角：" + tokens.radii.slice(0, 6).join("、"));
+      if (tokens.shadows && tokens.shadows.length) lines.push("- 阴影：" + tokens.shadows.slice(0, 4).join("；"));
+      const sources = (component.sources || []).slice(0, 8);
+      if (sources.length) {
+        lines.push("- 来源：");
+        sources.forEach((source: any) => {
+          lines.push("  - " + cell(source.designName) + " / " + cell(source.boardName));
+        });
+      }
+      lines.push("");
+    }
+    return lines.join("\n");
+  }
+
+  async function buildDelivery(projectId: string, projectName: string, teamId: string, designId: string) {
+    const design = await designs.load(projectId, designId) as any;
+    if (!design) return null;
+    const inventory = await buildComponentInventory(projectId, projectName, teamId, designId);
+    const allComments = await comments.listByProject(projectId);
+    const allFiles = await files.listByProject(projectId);
+    const boards = (design.artboards || []).map((board: any, index: number) => ({
+      index,
+      name: board.name,
+      width: board.width,
+      height: board.height,
+      background: board.background || "",
+      layers: (board.layers || []).map((layer: any) => ({
+        name: layer.name || "",
+        kind: layer.kind || "",
+        x: layer.x,
+        y: layer.y,
+        w: layer.w,
+        h: layer.h,
+        depth: layer.depth,
+        opacity: layer.opacity == null ? 1 : layer.opacity,
+        rotate: layer.rotate || 0,
+        radius: layer.radius || 0,
+        fill: layer.fill || null,
+        gradient: layer.gradient || "",
+        border: layer.border || null,
+        shadow: layer.shadow || null,
+        text: layer.text || null,
+        slice: layer.slice || null,
+        hasImage: Boolean(layer.src)
+      }))
+    }));
+    return {
+      design,
+      delivery: {
+        generatedAt: now(),
+        project: { id: projectId, name: projectName },
+        design: {
+          id: design.id,
+          name: design.name,
+          fileName: design.fileName,
+          format: design.format,
+          parserVersion: design.parserVersion,
+          warnings: design.warnings || ""
+        },
+        checklist: checkDelivery(design),
+        boards,
+        comments: allComments.filter((row) => !row.design_id || row.design_id === designId).map((row) => ({
+          id: row.id,
+          body: row.body,
+          boardIndex: row.board_index,
+          x: row.x,
+          y: row.y,
+          parentId: row.parent_id,
+          resolvedAt: row.resolved_at,
+          userName: (row as typeof row & { user_name?: string | null }).user_name || "",
+          createdAt: row.created_at
+        })),
+        files: allFiles.map((row) => apiFile(row, projectId)),
+        components: inventory.components,
+        componentsCount: inventory.count
+      },
+      componentMarkdown: componentInventoryMarkdown(inventory)
+    };
+  }
+
+  function safeName(value: unknown) {
+    return String(value == null ? "file" : value).replace(/[\\/:*?"<>|\s]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "file";
+  }
+
+  function dataUrlBytes(src: string) {
+    const match = /^data:([^;]+);base64,(.*)$/s.exec(String(src || ""));
+    if (!match) return null;
+    const mime = match[1].toLowerCase();
+    const ext = mime.indexOf("png") > -1 ? "png" :
+      mime.indexOf("jpeg") > -1 || mime.indexOf("jpg") > -1 ? "jpg" :
+        mime.indexOf("webp") > -1 ? "webp" : mime.indexOf("gif") > -1 ? "gif" : "bin";
+    return { bytes: Buffer.from(match[2], "base64"), ext };
+  }
+
+  async function readStream(stream: NodeJS.ReadableStream): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    return Buffer.concat(chunks);
+  }
+
+  /* One builder for both the token API and the signed-in UI export, so the ZIP
+     contents stay identical whichever entry point is used. */
+  async function buildDeliveryPackage(project: ProjectRow, designId: string, wantsFiles: boolean, wantsAssets: boolean) {
+    const payload = await buildDelivery(project.id, project.name, project.team_id, designId);
+    if (!payload) return null;
+    const entries: ZipEntry[] = [
+      { name: "design.json", data: Buffer.from(JSON.stringify(payload.design, null, 2), "utf8") },
+      { name: "delivery.json", data: Buffer.from(JSON.stringify(payload.delivery, null, 2), "utf8") },
+      { name: "checklist.json", data: Buffer.from(JSON.stringify(payload.delivery.checklist, null, 2), "utf8") },
+      {
+        name: "components.json",
+        data: Buffer.from(JSON.stringify({
+          generatedAt: payload.delivery.generatedAt,
+          project: payload.delivery.project,
+          designId: payload.delivery.design.id,
+          count: payload.delivery.componentsCount,
+          components: payload.delivery.components
+        }, null, 2), "utf8")
+      },
+      { name: "components.md", data: Buffer.from(payload.componentMarkdown, "utf8") }
+    ];
+    let assets = 0;
+    if (wantsAssets) {
+      (payload.design.artboards || []).forEach((board: any, boardIndex: number) => {
+        (board.layers || []).forEach((layer: any, layerIndex: number) => {
+          const decoded = dataUrlBytes(layer.src);
+          if (!decoded) return;
+          const name = "assets/" + safeName(board.name || "board-" + boardIndex) + "-" + safeName(layer.name || "layer-" + layerIndex) + "." + decoded.ext;
+          entries.push({ name, data: decoded.bytes });
+          assets += 1;
+        });
+      });
+    }
+    let fileCount = 0;
+    if (wantsFiles) {
+      const rows = await files.listByProject(project.id);
+      for (const row of rows) {
+        const bytes = await readStream(storage.createReadStream(row.storage_key));
+        entries.push({ name: "files/" + safeName(row.name), data: bytes });
+        fileCount += 1;
+      }
+    }
+    entries.push({
+      name: "manifest.json",
+      data: Buffer.from(JSON.stringify({
+        generatedAt: now(),
+        project: payload.delivery.project,
+        design: payload.delivery.design,
+        boards: payload.delivery.boards.length,
+        comments: payload.delivery.comments.length,
+        assets,
+        files: fileCount,
+        checklist: {
+          ok: payload.delivery.checklist.ok,
+          errors: payload.delivery.checklist.totals.errors,
+          warnings: payload.delivery.checklist.totals.warnings
+        }
+      }, null, 2), "utf8")
+    });
+    return { zip: buildZip(entries), fileName: safeName(payload.delivery.design.name || "design") + "-delivery.zip" };
+  }
+
+  function designIdOf(body: unknown): string {
+    const raw = body && typeof body === "object" ? String((body as any).id || (body as any).designId || "") : "";
+    const id = raw.trim().slice(0, 120);
+    if (!/^[A-Za-z0-9._:-]{1,120}$/.test(id)) {
+      throw new SliceError(400, "设计稿 id 只能包含字母、数字、点、下划线、冒号和连字符", "bad_design");
+    }
+    return id;
+  }
+
+  function designImport(body: unknown) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new SliceError(400, "设计稿内容必须是 JSON 对象", "bad_design");
+    }
+    const record = body as Record<string, unknown>;
+    const artboards = Array.isArray(record.artboards) ? record.artboards : [];
+    if (!artboards.length) throw new SliceError(400, "设计稿至少需要一张画板", "bad_design");
+    if (artboards.length > 2000) throw new SliceError(400, "画板数量超过 2000", "bad_design");
+    let layers = 0;
+    for (const board of artboards) {
+      if (!board || typeof board !== "object" || Array.isArray(board)) {
+        throw new SliceError(400, "画板必须是 JSON 对象", "bad_design");
+      }
+      const width = Number((board as { width?: unknown }).width);
+      const height = Number((board as { height?: unknown }).height);
+      if (!(width > 0) || !(height > 0)) throw new SliceError(400, "画板尺寸无效", "bad_design");
+      const list = (board as { layers?: unknown }).layers;
+      layers += Array.isArray(list) ? list.length : 0;
+    }
+    if (layers > 200000) throw new SliceError(400, "图层数量超过 200000", "bad_design");
+    return { record, artboards, layers };
+  }
+
+  function hasPermission(token: { permissions?: string | null }, name: string) {
+    return String(token.permissions || "").split(",").map((item) => item.trim()).indexOf(name) > -1;
+  }
+
+  async function projectFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], id: string, download = false, write = false) {
+    const found = await resolve(req);
+    if (!found) {
+      fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      return null;
+    }
+    if (found.project.id !== id) {
+      fail(reply, 404, "项目不存在或 Token 不属于该项目", "not_found");
+      return null;
+    }
+    if (download && !hasPermission(found.token, "download")) {
+      fail(reply, 403, "这个 Token 没有下载权限", "forbidden");
+      return null;
+    }
+    if (write && !hasPermission(found.token, "write")) {
+      fail(reply, 403, "这个 Token 没有写入权限", "forbidden");
+      return null;
+    }
+    if (write && !found.access.write) {
+      fail(reply, 403, "Token 所属账号已经没有写入权限", "forbidden");
+      return null;
+    }
+    return found;
+  }
+
+  async function importDesignFor(
+    project: ProjectRow,
+    token: ApiTokenRow,
+    body: unknown,
+    req: Parameters<typeof requestMeta>[0],
+    reply: Parameters<typeof fail>[0],
+    by: string,
+    source: "api" | "figma" | "xd"
+  ) {
+    const designId = designIdOf(body);
+    const { record, artboards, layers } = designImport(body);
+    const meta = await designs.save(project.id, null, {
+      id: designId,
+      name: String(record.name || designId).slice(0, 200),
+      format: String(record.format || "unknown").slice(0, 24),
+      parserVersion: Number(record.parserVersion || 0) || 0,
+      artboards: artboards.length,
+      layers,
+      body: { ...record, id: designId, projectId: project.id }
+    }, now());
+    await events.record(token.user_id, "api.design.imported", {
+      project: project.id,
+      id: designId,
+      name: meta.name,
+      artboards: meta.artboards,
+      layers: meta.layers,
+      source
+    }, now(), project.id, requestMeta(req));
+    try {
+      const members = await ctx.teams.members(project.team_id);
+      await ctx.notifier.notify(members.map((member) => member.userId), {
+        kind: "design.saved",
+        projectId: project.id,
+        designId,
+        payload: { projectName: project.name, name: meta.name, layers: meta.layers, by },
+        exceptUserId: token.user_id
+      });
+    } catch (error) {
+      /* The import is already saved; a notification failure must not undo it. */
+    }
+    void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "design.saved", {
+      designId,
+      name: meta.name,
+      layers: meta.layers,
+      by,
+      source
+    });
+    return reply.code(201).send({ design: meta });
+  }
+
+  /* Internal to the headless renderer: a one-time random token exchanges for
+     the design JSON the render page draws. It is never exposed by the CLI. */
+  app.get<{ Querystring: { token?: string } }>("/api/render/design", async (req, reply) => {
+    const design = ctx.renderer.takeToken(String(req.query.token || ""));
+    if (!design) return fail(reply, 404, "渲染 token 无效或已过期", "not_found");
+    return reply.header("cache-control", "no-store").send(design);
+  });
+
+  /* Figma plugin: a dedicated, cookie-free endpoint with CORS for the plugin
+     iframe. It only accepts a Bearer token and never falls back to yt_session. */
+  app.get("/api/plugin/token", async (req, reply) => {
+    const found = await resolvePluginToken(req);
+    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    return reply.header("cache-control", "no-store").send({
+      token: {
+        name: found.token.name,
+        permissions: found.token.permissions,
+        expiresAt: found.token.expires_at
+      },
+      project: { id: found.project.id, name: found.project.name }
+    });
+  });
+
+  app.get("/api/plugin/designs", async (req, reply) => {
+    const found = await resolvePluginToken(req);
+    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    return reply.header("cache-control", "no-store").send({ designs: await designs.listMeta(found.project.id) });
+  });
+
+  app.post<{ Body: Record<string, unknown> }>(
+    "/api/plugin/designs",
+    { bodyLimit: ctx.config.maxDesignBytes },
+    async (req, reply) => {
+      const found = await resolvePluginToken(req);
+      if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      if (!hasPermission(found.token, "write")) {
+        return fail(reply, 403, "这个 Token 没有写入权限", "forbidden");
+      }
+      if (!found.access.write) {
+        return fail(reply, 403, "Token 所属账号已经没有写入权限", "forbidden");
+      }
+      try {
+        const source = String((req.body && (req.body as Record<string, unknown>).source) || "figma-plugin");
+        const xd = source === "xd-plugin";
+        return await importDesignFor(found.project, found.token, req.body, req, reply, xd ? "XD 插件" : "Figma 插件", xd ? "xd" : "figma");
+      } catch (error) {
+        if (error instanceof SliceError) return fail(reply, error.status, error.message, error.code);
+        throw error;
+      }
+    }
+  );
+
+  app.get("/api/v1/openapi.json", async (_req, reply) => {
+    return reply.header("cache-control", "public, max-age=300").send({
+      openapi: "3.0.3",
+      info: {
+        title: "云图 API",
+        version: "1.0.0",
+        description: "项目级 API Token；读取项目/设计稿/评论/文件，按需创建切图任务并下载；write Token 可导入/覆盖设计稿。"
+      },
+      servers: [{ url: "/" }],
+      security: [{ bearerAuth: [] }],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "ytk_..." }
+        }
+      },
+      paths: {
+        "/api/v1/token": { get: { summary: "当前 Token 与项目", responses: { "200": { description: "Token 元数据与项目" }, "401": { description: "Token 无效" } } } },
+        "/api/v1/projects": { get: { summary: "Token 所属项目", responses: { "200": { description: "项目" }, "401": { description: "Token 无效" } } } },
+        "/api/v1/projects/{id}": { get: { summary: "项目详情", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "项目" } } } },
+        "/api/v1/projects/{id}/components": { get: { summary: "项目已确认组件清单（名称、尺寸、token、变体、来源）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "组件清单" } } } },
+        "/api/v1/projects/{id}/designs": {
+          post: { summary: "导入/覆盖设计稿（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", description: "id、name、format、parserVersion、artboards；覆盖时自动归档旧版本" } } } }, responses: { "201": { description: "已保存" }, "400": { description: "设计稿格式无效" }, "403": { description: "没有写入权限" } } },
+          get: { summary: "设计稿列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "设计稿元数据" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}": { get: { summary: "完整设计稿 JSON", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "设计稿" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/slices": { post: { summary: "创建切图任务", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { boardIndex: { type: "integer" }, mode: { type: "string", enum: ["board", "auto", "manual", "marked"], description: "marked 使用标注页标记的切图及各自倍率" }, renderMode: { type: "string", enum: ["auto", "plate", "full"], description: "auto 有底板就裁底板，没有就走 Headless；full 强制浏览器重绘" }, boxes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" }, scales: { type: "array", items: { type: "number" } } } } }, scales: { type: "array", items: { type: "number" } } } } } } }, responses: { "200": { description: "全部命中缓存，直接返回 manifest" }, "202": { description: "任务已创建，轮询 job" }, "422": { description: "画板没有可用底板图片" }, "501": { description: "需要 Headless 渲染但没有可用浏览器" } } } },
+        "/api/v1/slice-jobs/{jobId}": { get: { summary: "查询切图任务", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "任务状态与 manifest" } } } },
+        "/api/v1/slice-jobs/{jobId}/download": { get: { summary: "下载切图 ZIP（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "slices.zip" }, "403": { description: "没有下载权限" }, "409": { description: "任务未完成" } } } },
+        "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }], responses: { "200": { description: "PNG" }, "403": { description: "没有下载权限" } } } },
+        "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件数、字节数、上限" } } } },
+        "/api/v1/projects/{id}/comments": { get: { summary: "评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论列表" } } } },
+        "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件列表" } } } },
+        "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
+      }
+    });
+  });
+
+  app.get("/api/v1/docs", async (_req, reply) => {
+    return reply.type("text/html; charset=utf-8").send(`<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>云图 API</title>
+<style>body{font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#1f2126}code{background:#f3f5f9;padding:2px 5px;border-radius:4px}a{color:#2878ff}li{margin:6px 0}</style>
+<h1>云图 API</h1><p>Token 在项目设置 → 开发者创建。OpenAPI 文件：<a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a></p>
+<ul>
+<li><code>GET /api/v1/token</code></li>
+<li><code>GET /api/v1/projects</code></li>
+<li><code>GET /api/v1/projects/:id</code></li>
+<li><code>GET /api/v1/projects/:id/designs</code></li>
+<li><code>POST /api/v1/projects/:id/designs</code>（导入/覆盖设计稿，需 write 权限）</li>
+<li><code>GET /api/v1/projects/:id/designs/:designId</code></li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/delivery</code></li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/package?files=1&amp;assets=1</code>（ZIP）</li>
+<li><code>POST /api/v1/projects/:id/designs/:designId/slices</code>（创建切图任务）</li>
+<li><code>GET /api/v1/slice-jobs/:jobId</code></li>
+<li><code>GET /api/v1/slice-jobs/:jobId/download</code>（ZIP，需 download 权限）</li>
+<li><code>GET /api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2</code>（单张 PNG，需 download 权限）</li>
+<li><code>GET /api/v1/projects/:id/comments</code></li>
+<li><code>GET /api/v1/projects/:id/files</code></li>
+<li><code>GET /api/v1/projects/:id/files/:fileId/content</code>（需 download 权限）</li>
+</ul>
+<p>切图默认优先裁底板；纯矢量画板加 <code>renderMode: "full"</code> 走 Headless 渲染。</p>
+<p>CLI 用法见项目里的 <code>CLI.md</code>。</p></html>`);
+  });
+
+  app.get("/api/v1/token", async (req, reply) => {
+    const found = await resolve(req);
+    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    return reply.header("cache-control", "no-store").send({
+      token: {
+        id: found.token.id,
+        name: found.token.name,
+        permissions: found.token.permissions,
+        expiresAt: found.token.expires_at,
+        createdAt: found.token.created_at,
+        lastUsedAt: found.token.last_used_at
+      },
+      project: { id: found.project.id, name: found.project.name, type: found.project.type }
+    });
+  });
+
+  app.get("/api/v1/projects", async (req, reply) => {
+    const found = await resolve(req);
+    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    return reply.header("cache-control", "no-store").send({
+      projects: [{ id: found.project.id, name: found.project.name, type: found.project.type, folder: found.project.folder, updatedAt: found.project.updated_at }]
+    });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({
+      project: {
+        id: found.project.id,
+        name: found.project.name,
+        type: found.project.type,
+        folder: found.project.folder,
+        createdAt: found.project.created_at,
+        updatedAt: found.project.updated_at
+      }
+    });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/components", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const inventory = await buildComponentInventory(found.project.id, found.project.name, found.project.team_id);
+    return reply.header("cache-control", "no-store").send(inventory);
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
+    "/api/v1/projects/:id/designs",
+    { bodyLimit: ctx.config.maxDesignBytes },
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id, false, true);
+      if (!found) return;
+      try {
+        return await importDesignFor(found.project, found.token, req.body, req, reply, "API", "api");
+      } catch (error) {
+        if (error instanceof SliceError) return fail(reply, error.status, error.message, error.code);
+        throw error;
+      }
+    }
+  );
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/designs", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({ designs: await designs.listMeta(found.project.id) });
+  });
+
+  app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const design = await designs.load(found.project.id, decodeURIComponent(req.params.designId));
+    if (!design) return fail(reply, 404, "设计稿不存在", "not_found");
+    return reply.header("cache-control", "no-store").send({ design });
+  });
+
+  app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId/delivery", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const payload = await buildDelivery(found.project.id, found.project.name, found.project.team_id, decodeURIComponent(req.params.designId));
+    if (!payload) return fail(reply, 404, "设计稿不存在", "not_found");
+    return reply.header("cache-control", "no-store").send({ delivery: payload.delivery });
+  });
+
+  app.get<{ Params: { id: string; designId: string }; Querystring: { files?: string; assets?: string } }>(
+    "/api/v1/projects/:id/designs/:designId/package",
+    async (req, reply) => {
+      const wantsFiles = String(req.query.files || "") === "1";
+      const wantsAssets = String(req.query.assets || "") === "1";
+      const found = await projectFor(req, reply, req.params.id, wantsFiles);
+      if (!found) return;
+      if (wantsFiles && storage.driver !== "local") {
+        return fail(reply, 400, "当前对象存储不支持服务端打包原始文件，请用 CLI + 下载 API", "unsupported_storage");
+      }
+      const pkg = await buildDeliveryPackage(found.project, decodeURIComponent(req.params.designId), wantsFiles, wantsAssets);
+      if (!pkg) return fail(reply, 404, "设计稿不存在", "not_found");
+      return reply
+        .header("content-type", "application/zip")
+        .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(pkg.fileName))
+        .header("cache-control", "no-store")
+        .send(pkg.zip);
+    }
+  );
+
+  /* The same ZIP for the signed-in web UI. The project token route stays the
+     CLI/CI path; this one accepts the normal session so people can export
+     without creating a token first. */
+  app.get<{ Params: { id: string; designId: string }; Querystring: { files?: string; assets?: string } }>(
+    "/api/projects/:id/designs/:designId/package",
+    async (req, reply) => {
+      const user = await auth.userFromToken(bearerToken(req));
+      if (!user) return fail(reply, 401, "需要登录后才能导出交付包", "unauthorized");
+      const access = await projects.access(user.id, req.params.id);
+      if (!access) return fail(reply, 404, "项目不存在或没有权限", "not_found");
+      const teamAdmin = access.teamRole === "owner" || access.teamRole === "admin";
+      if (!(teamAdmin || access.projectRole || access.creator === user.id)) {
+        return fail(reply, 403, "没有这个项目的权限", "forbidden");
+      }
+      const wantsFiles = String(req.query.files || "") === "1";
+      const wantsAssets = String(req.query.assets || "") === "1";
+      if (wantsFiles && storage.driver !== "local") {
+        return fail(reply, 400, "当前对象存储不支持服务端打包原始文件，请用 CLI + 下载 API", "unsupported_storage");
+      }
+      const pkg = await buildDeliveryPackage(access as ProjectRow, decodeURIComponent(req.params.designId), wantsFiles, wantsAssets);
+      if (!pkg) return fail(reply, 404, "设计稿不存在", "not_found");
+      return reply
+        .header("content-type", "application/zip")
+        .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(pkg.fileName))
+        .header("cache-control", "no-store")
+        .send(pkg.zip);
+    }
+  );
+
+  async function jobFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], jobId: string, download = false) {
+    const found = await resolve(req);
+    if (!found) {
+      fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      return null;
+    }
+    const job = slices.get(jobId);
+    if (!job || slices.jobProject(jobId) !== found.project.id) {
+      fail(reply, 404, "切图任务不存在或已过期", "not_found");
+      return null;
+    }
+    if (download && !hasPermission(found.token, "download")) {
+      fail(reply, 403, "这个 Token 没有下载权限", "forbidden");
+      return null;
+    }
+    return { job, token: found.token, project: found.project };
+  }
+
+  app.post<{ Params: { id: string; designId: string }; Body: Record<string, unknown> }>(
+    "/api/v1/projects/:id/designs/:designId/slices",
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id);
+      if (!found) return;
+      const body = (req.body || {}) as Record<string, unknown>;
+      const rawMode = String(body.mode || "auto");
+      const mode = rawMode === "manual" ? "manual" : rawMode === "board" ? "board" : rawMode === "marked" ? "marked" : "auto";
+      const rawRender = String(body.renderMode || "auto");
+      const renderMode = rawRender === "full" ? "full" : rawRender === "plate" ? "plate" : "auto";
+      const rawBoard = body.boardIndex == null ? 0 : Number(body.boardIndex);
+      if (!Number.isInteger(rawBoard) || rawBoard < 0) {
+        return fail(reply, 400, "boardIndex 必须是非负整数", "bad_board");
+      }
+      try {
+        const result = await slices.create({
+          projectId: found.project.id,
+          projectName: found.project.name,
+          designId: decodeURIComponent(req.params.designId),
+          boardIndex: rawBoard,
+          mode,
+          renderMode,
+          boxes: Array.isArray(body.boxes) ? (body.boxes as never[]) : null,
+          scales: Array.isArray(body.scales) ? (body.scales as number[]) : [1, 2],
+          format: "png"
+        });
+        if (result.cached) return reply.header("cache-control", "no-store").send(result.job);
+        return reply
+          .code(202)
+          .header("cache-control", "no-store")
+          .header("location", "/api/v1/slice-jobs/" + encodeURIComponent(result.job.jobId))
+          .send(result.job);
+      } catch (error) {
+        if (error instanceof SliceError) return fail(reply, error.status, error.message, error.code);
+        throw error;
+      }
+    }
+  );
+
+  app.get<{ Params: { jobId: string } }>("/api/v1/slice-jobs/:jobId", async (req, reply) => {
+    const found = await jobFor(req, reply, req.params.jobId);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({ job: found.job });
+  });
+
+  app.get<{ Params: { jobId: string } }>("/api/v1/slice-jobs/:jobId/download", async (req, reply) => {
+    const found = await jobFor(req, reply, req.params.jobId, true);
+    if (!found) return;
+    if (found.job.status !== "done") {
+      return fail(reply, 409, found.job.status === "failed" ? "切图失败：" + found.job.error : "切图还没有完成", "not_ready");
+    }
+    const zip = await slices.archive(found.job.jobId);
+    if (!zip) return fail(reply, 409, "切图文件已过期，请重新创建任务", "expired");
+    const name = safeName(found.job.manifest && found.job.manifest.designName || "design") + "-slices.zip";
+    return reply
+      .header("content-type", "application/zip")
+      .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(name))
+      .header("cache-control", "no-store")
+      .send(zip);
+  });
+
+  app.get<{ Params: { jobId: string; sliceId: string }; Querystring: { scale?: string } }>(
+    "/api/v1/slice-jobs/:jobId/slices/:sliceId",
+    async (req, reply) => {
+      const found = await jobFor(req, reply, req.params.jobId, true);
+      if (!found) return;
+      if (found.job.status !== "done") {
+        return fail(reply, 409, "切图还没有完成", "not_ready");
+      }
+      const scale = Number(req.query.scale == null ? 1 : req.query.scale);
+      if (!Number.isFinite(scale) || scale <= 0) return fail(reply, 400, "scale 无效", "bad_scale");
+      const slice = await slices.readSlice(found.job.jobId, decodeURIComponent(req.params.sliceId), scale);
+      if (!slice) return fail(reply, 404, "切图不存在或已过期", "not_found");
+      return reply
+        .header("content-type", "image/png")
+        .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent(path.basename(slice.entry.path)))
+        .header("cache-control", "private, max-age=3600")
+        .send(slice.bytes);
+    }
+  );
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/slice-cache", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({ cache: await slices.stats(found.project.id) });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/comments", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({
+      comments: (await comments.listByProject(found.project.id)).map((row) => ({
+        id: row.id,
+        body: row.body,
+        designId: row.design_id,
+        boardIndex: row.board_index,
+        x: row.x,
+        y: row.y,
+        parentId: row.parent_id,
+        resolvedAt: row.resolved_at,
+        userName: (row as typeof row & { user_name?: string | null }).user_name || "",
+        createdAt: row.created_at
+      }))
+    });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/files", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({
+      files: (await files.listByProject(found.project.id)).map((row) => apiFile(row, found.project.id))
+    });
+  });
+
+  app.get<{ Params: { id: string; fileId: string } }>("/api/v1/projects/:id/files/:fileId/content", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, true);
+    if (!found) return;
+    const row = await files.inProject(found.project.id, decodeURIComponent(req.params.fileId));
+    if (!row) return fail(reply, 404, "文件不存在", "not_found");
+    if (storage.driver === "s3") {
+      const url = await storage.url(row.storage_key);
+      return reply.header("cache-control", "no-store").redirect(url as string);
+    }
+    const ext = (path.extname(row.name) || "").toLowerCase();
+    const inlineSafe = Object.prototype.hasOwnProperty.call(MIME, ext);
+    return reply
+      .header("content-type", inlineSafe ? MIME[ext] : "application/octet-stream")
+      .header("content-disposition", (inlineSafe ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(row.name))
+      .header("cache-control", "no-store")
+      .send(storage.createReadStream(row.storage_key));
+  });
+}

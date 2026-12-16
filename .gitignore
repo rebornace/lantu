@@ -1,0 +1,29 @@
+# dependencies and build output
+node_modules/
+dist/
+server/build/
+
+# local runtime data (SQLite database, backups, uploaded blobs)
+server/data/
+
+# test artifacts
+test/out/
+
+# agent/process workspaces
+.superpowers/
+.impeccable/
+
+# local logs
+*.log
+*.err
+full-log.txt
+render-log.txt
+
+# local configuration and secrets
+.env
+.env.local
+.env.*.local
+
+# OS/editor noise
+.DS_Store
+Thumbs.db

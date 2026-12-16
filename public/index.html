@@ -1,0 +1,2664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>开始使用 - 云图</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles/theme.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/app.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/workbench.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/admin.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/project.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/project-settings.css?v=__BUILD__">
+    <link rel="stylesheet" href="styles/share-page.css?v=__BUILD__">
+  </head>
+  <body>
+    <div id="app">
+      <div id="nav">
+        <div class="app_router" style="flex: 1 1 0%;">
+          <img class="logo white" src="assets/logo-white.svg" alt="" loading="eager">
+          <img class="logo blue" src="assets/logo-blue.svg" alt="" loading="eager">
+          <div class="main-box">
+            <div class="home app_router" id="root">
+
+              <!-- sign in / register -->
+              <section class="loginView mainContent" data-view="login">
+                <div class="loginTitle">欢迎来到云图</div>
+                <div class="joinBanner" id="joinBanner" hidden></div>
+                <div class="inviteHead" id="inviteHead" hidden>
+                  <span class="inviteAvatar" id="inviteAvatar">8</span>
+                  <div class="inviteTitle"><b id="inviteName"></b> 邀请你加入</div>
+                  <div class="inviteTeam" id="inviteTeamName"></div>
+                </div>
+                <div class="passView">
+                  <div class="inputTitle">手机号/邮箱</div>
+                  <input
+                    class="phoneView"
+                    id="account"
+                    name="username"
+                    type="text"
+                    autocomplete="on"
+                    placeholder="请输入手机号或邮箱"
+                    style="margin-bottom: 4px;">
+                  <div class="inputError" id="accountError" hidden></div>
+                </div>
+                <div class="canClick loginButton registerButton" id="submitAccount" role="button" tabindex="0">登录</div>
+                <div class="agreement lanhuText" hidden>
+                  <div class="checkBox canClick" id="agreeBox" role="checkbox" aria-checked="false" aria-label="我已阅读并同意服务协议和隐私协议" tabindex="0">
+                    <img id="checkImg" src="assets/uncheck.svg" alt="">
+                  </div>
+                  <span class="lanhuParent"><span class="canClick" id="agreeLabel">我已阅读并同意</span><span class="lanhu canClick" data-doc="service">服务协议</span><span>和</span><span class="lanhu canClick" data-doc="privacy">隐私协议</span></span>
+                </div>
+                <div class="thirdLogin center" hidden>
+                  <div class="center" style="width: 100%; height: 100%;">
+                    <div class="line"></div>
+                    <div class="text center">或</div>
+                  </div>
+                </div>
+                <div class="open_wx_btn center login-btn" hidden>
+                  <div class="box wx-box center" data-third="wechat" role="button" tabindex="0" aria-label="微信登录">
+                    <div class="tips-info">微信</div>
+                    <div class="tips-arrow"></div>
+                    <img class="icon" src="assets/wechat.svg" alt="">
+                  </div>
+                  <div class="box dingding-box center" data-third="dingtalk" role="button" tabindex="0" aria-label="钉钉登录">
+                    <div class="tips-info">钉钉</div>
+                    <div class="tips-arrow"></div>
+                    <img class="icon" src="assets/dingtalk.svg" alt="">
+                  </div>
+                  <div class="box sso-box center" data-third="sso" role="button" tabindex="0" aria-label="SSO 登录">
+                    <div class="tips-info">SSO</div>
+                    <div class="tips-arrow"></div>
+                    <img class="icon" src="assets/sso.svg" alt="">
+                  </div>
+                </div>
+              </section>
+
+              <!-- password -->
+              <section class="loginView mainContent" data-view="password" hidden>
+                <div class="loginTitle with-back">
+                  <img class="back" src="assets/back.svg" alt="" id="passBack">
+                  <span>欢迎回来</span>
+                </div>
+                <div class="joinBanner" id="joinBannerPass" hidden></div>
+                <div class="accountInput">
+                  <svg class="icon-person" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.9" r="3.9" fill="#1d2939"/><path d="M5 19c0-2.8 2.2-5 5-5h4c2.8 0 5 2.2 5 5z" fill="#1d2939"/></svg><span id="passAccount"></span>
+                </div>
+                <div class="passView">
+                  <div class="inputTitle">输入密码</div>
+                  <input class="phoneView password" id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入您的密码">
+                  <span class="eye" id="eyeToggle" role="button" tabindex="0" aria-label="显示密码">
+                    <img src="assets/eye-off.svg" alt="" id="eyeIcon" width="20" height="20">
+                  </span>
+                  <div class="inputError" id="passwordError" hidden></div>
+                </div>
+                <div class="canClick loginButton" id="submitPassword" role="button" tabindex="0"> 登录 </div>
+                <div class="loginTip">
+                  <div class="blue canClick" id="loginRegister">首次部署创建管理员 / 受邀加入</div>
+                  <div>忘记密码请联系团队管理员</div>
+                </div>
+              </section>
+
+              <!-- sms / email code -->
+              <section class="phone-code-home" data-view="code" hidden>
+                <div class="loginView mainContent">
+                  <div class="loginTitle center">
+                    <img class="back" src="assets/back.svg" alt="" id="codeBack">
+                    <span id="codeTitle">输入验证码</span>
+                  </div>
+                  <div class="tophone">
+                    <span> 请输入发送至 </span><span class="fw600" id="codeAccount"></span><span> 的 6 位验证码，有效期15分钟。</span><br>
+                    <span class="code-count" id="codeCount">60 秒后尝试重新获取验证码</span>
+                    <span class="timeNum canClick" id="codeResend" hidden> 重新获取验证码 </span>
+                  </div>
+                  <div class="input-box" id="codeInputs">
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric" autocomplete="one-time-code">
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric">
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric">
+                    <div class="line-box center"><div class="line"></div></div>
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric">
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric">
+                    <input class="inputCodeView" maxlength="1" type="number" inputmode="numeric">
+                  </div>
+                  <div class="verify-box center" id="verifyBox" hidden>
+                    <div class="Verifying center" id="verifyPending" hidden><div class="blue-circle"></div> 正在验证 </div>
+                    <div class="success center" id="verifyOk" hidden>
+                      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="margin-right:4px"><circle cx="9" cy="9" r="8" fill="#0c7c4d"/><path d="M5 9.4l2.6 2.6L13 6.6" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      验证通过
+                    </div>
+                    <div class="fail center" id="verifyFail" hidden>
+                      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="margin-right:4px"><circle cx="9" cy="9" r="8" fill="#c33026"/><path d="M6 6l6 6M12 6l-6 6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+                      <span id="verifyFailText">验证码无效，请重试</span>
+                    </div>
+                  </div>
+                  <div class="mail-box center" id="mailBox" hidden>
+                    <a href="javascript:;" class="wangyi center canClick" data-mail="163">
+                      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" fill="#ea4f3d"/><path d="M3 7l9 6 9-6" stroke="#fff" stroke-width="1.6" fill="none"/></svg>
+                      打开网易 163 邮箱
+                    </a>
+                    <a href="javascript:;" class="qq center canClick" data-mail="qq">
+                      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#2878ff"/><path d="M12 6.6c2.6 0 4.4 2 4.4 4.9 0 2.9-1.8 5.4-4.4 5.4s-4.4-2.5-4.4-5.4c0-2.9 1.8-4.9 4.4-4.9z" fill="#fff"/></svg>
+                      打开 QQ 邮箱
+                    </a>
+                  </div>
+                </div>
+              </section>
+
+              <!-- wechat -->
+              <section class="loginView mainContent" data-view="wechat" hidden>
+                <div class="loginTitle with-back">
+                  <img class="back" src="assets/back.svg" alt="" data-back="login">
+                  <span>微信登录</span>
+                </div>
+                <div class="qr-card"><svg id="qrWechat" viewBox="0 0 280 280" role="img" aria-label="微信登录二维码"></svg></div>
+                <div class="qr-bottom">👉 微信扫码关注公众号进行登录</div>
+              </section>
+
+              <!-- dingtalk -->
+              <section class="loginView mainContent" data-view="dingtalk" hidden>
+                <div class="dd-toolbar" role="status">
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#2878ff"/><path d="M8 7v4M8 4.8v.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span>目前仅支持已安装“云图”应用的团队，通过钉钉扫码登录。</span>
+                </div>
+                <div class="loginTitle with-back">
+                  <img class="back" src="assets/back.svg" alt="" data-back="login">
+                  <span>钉钉登录</span>
+                </div>
+                <div class="qr-card dd-qr"><svg id="qrDingtalk" viewBox="0 0 280 280" role="img" aria-label="钉钉登录二维码"></svg></div>
+                <div class="qr-bottom">👉 钉钉扫描二维码登录</div>
+              </section>
+
+              <!-- sso -->
+              <section class="loginView mainContent" data-view="sso" hidden>
+                <div class="loginTitle with-back">
+                  <img class="back" src="assets/back.svg" alt="" data-back="login">
+                  <span>SSO 登录</span>
+                </div>
+                <div class="sso-field">
+                  <div class="inputTitle">团队标识（可向你的团队超级管理员咨询团队标识）</div>
+                  <div class="sso-combo">
+                    <span class="sso-prefix">www.lanhuapp.com/t/</span>
+                    <input class="sso-input" id="ssoTeam" type="text" placeholder="请输入团队标识" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="inputError" id="ssoError" hidden></div>
+                </div>
+                <div class="loginButton sso-next is-disabled" id="ssoGo" role="button" tabindex="0" aria-disabled="true"> 下一步 </div>
+                <div class="sso-hint" id="ssoHint" hidden></div>
+              </section>
+
+              <!-- set a new password -->
+              <section class="loginView mainContent" data-view="setpassword" hidden>
+                <div class="loginTitle with-back">
+                  <img class="back" src="assets/back.svg" alt="" data-back="login">
+                  <span>设置新密码</span>
+                </div>
+                <div class="passView">
+                  <div class="inputTitle">输入新密码</div>
+                  <input class="phoneView password" id="newPassword" type="password" autocomplete="new-password" placeholder="请输入密码">
+                </div>
+                <div class="passView" style="margin-top: 16px;">
+                  <div class="inputTitle">再次输入新密码</div>
+                  <input class="phoneView password" id="repeatPassword" type="password" autocomplete="new-password" placeholder="请再次输入密码">
+                </div>
+                <div class="inputError" id="setPasswordError" hidden></div>
+                <div class="loginButton" id="submitSetPassword" role="button" tabindex="0"> 确定 </div>
+              </section>
+
+              <!-- signed in placeholder -->
+              <section class="loginView mainContent" data-view="done" hidden>
+                <div class="loginTitle">已登录</div>
+                <div class="done-card">
+                  <strong id="doneAccount"></strong>
+                  这是重建版里登录成功后的占位页面。原站的仪表盘需要真实账号才能看到，这里用一张说明卡片代替。
+                </div>
+                <div class="loginButton" id="signOut" role="button" tabindex="0"> 退出登录 </div>
+              </section>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= workbench (signed in) ================= -->
+    <div id="workbench" class="workbench" hidden>
+      <svg class="wb-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+        <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+        <symbol id="i-resource" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+        <symbol id="i-admin" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.4 19c0-3.2 2.5-5 5.6-5s5.6 1.8 5.6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="17" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 14.2c3.1-.4 5.6 1.2 5.6 4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5.2c0-.7.5-1.2 1.2-1.2h3.6c.7 0 1.2.5 1.2 1.2V7M7.2 7l.8 12.1c.1.9.8 1.9 1.8 1.9h4.4c1 0 1.7-1 1.8-1.9L17 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-open-tab" viewBox="0 0 24 24"><path d="M13.4 4.6H19v5.6M19 4.6l-7.6 7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.4 14.2v4.2a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18.4V7.2a1.6 1.6 0 0 1 1.6-1.6h4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-folder-move" viewBox="0 0 24 24"><path d="M3.6 7.4c0-1 .8-1.8 1.8-1.8h3.8l1.8 2h6.6c1 0 1.8.8 1.8 1.8v7.8c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.4 12h5.2m-1.8-1.8L14.6 12l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-team-move" viewBox="0 0 24 24"><circle cx="9" cy="8" r="2.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.6 19v-1.4A4.6 4.6 0 0 1 8.2 13h1.6a4.6 4.6 0 0 1 4.6 4.6V19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M16.2 8.4h4m-1.6-1.6 1.6 1.6-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor"/></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4.6M11 5.6 4.6 12 11 18.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 10a5.8 5.8 0 0 1 11.6 0v3.2c0 1 .4 2 1.2 2.7l.6.5H4.4l.6-.5c.8-.7 1.2-1.7 1.2-2.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.8 19.2a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.8 9.4a2.3 2.3 0 1 1 3.4 2c-.8.5-1.2.9-1.2 1.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="16.5" r=".95" fill="currentColor"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.4M8.2 10.8 12 14.6l3.8-3.8M5 19.2h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.6 19 6v5.4c0 4.4-2.8 7.6-7 9-4.2-1.4-7-4.6-7-9V6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8.8 11.8 2.1 2.1 4.3-4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.2 19.4c0-3.2 2.6-5.2 5.8-5.2 2 0 3.6.7 4.7 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M18 12.4v5M15.5 14.9h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5c0-1 .8-1.8 1.8-1.8h4l1.8 2h7.6c1 0 1.8.8 1.8 1.8v7.7c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8z" fill="currentColor"/></symbol>
+        <symbol id="i-project" viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.6" fill="#2878ff"/><path d="M3.2 9h17.6" stroke="#fff" stroke-width="1.4" opacity=".55"/><rect x="6.2" y="11.6" width="6.2" height="4.6" rx="1" fill="#fff" opacity=".9"/><path d="M14.4 12.4h3.4M14.4 15.4h3.4" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".8"/></symbol>
+        <symbol id="i-doc" viewBox="0 0 24 24"><path d="M5 3.6h8.2L19 9.2V20a1.4 1.4 0 0 1-1.4 1.4H5A1.4 1.4 0 0 1 3.6 20V5A1.4 1.4 0 0 1 5 3.6z" fill="#7b61ff"/><path d="M13 3.8v5.6h5.6" fill="#c8bcff"/><path d="M7 13h8M7 16.4h6" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".9"/></symbol>
+        <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.2" y="4" width="17.6" height="16" rx="2.4" fill="#00b6a4"/><rect x="6" y="7.2" width="5.6" height="4" rx="1" fill="#fff" opacity=".9"/><rect x="13.4" y="7.2" width="4.6" height="7.2" rx="1" fill="#fff" opacity=".7"/><rect x="6" y="12.8" width="5.6" height="3.6" rx="1" fill="#fff" opacity=".7"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.6" y="4" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.6" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.6" y="13.6" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.4 4.2 4.2 8.8-9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+        <symbol id="i-star-fill" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-package" viewBox="0 0 16 16"><path d="m8 1.8 5.6 3.1v6.2L8 14.2 2.4 11.1V4.9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="m2.8 5 5.2 2.9L13.2 5M8 8v5.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+        <symbol id="i-ai" viewBox="0 0 30 30"><path d="M15 7.2v3.2M15 19.6v3.2M7.2 15h3.2M19.6 15h3.2M9.5 9.5l2.2 2.2M18.3 18.3l2.2 2.2M20.5 9.5l-2.2 2.2M11.7 18.3l-2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="15" cy="15" r="2.2" fill="currentColor"/></symbol>
+        <symbol id="i-caret-right-sm" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      </svg>
+
+      <header class="wb-top">
+        <button class="wb-menu-btn" id="wbMenuBtn" type="button" aria-label="打开导航菜单">
+          <svg width="24" height="24"><use href="#i-menu"/></svg>
+        </button>
+        <div class="wb-brand">
+          <a class="wb-logo" href="#/item" aria-label="云图主页">
+            <img src="assets/favicon.svg" alt="">
+          </a>
+          <button class="wb-team" id="wbTeam" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="切换团队">
+            <span class="wb-team-name" id="wbTeamName">云图团队</span>
+            <svg class="wb-team-caret" width="12" height="12" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </button>
+        </div>
+
+        <div class="wb-search-wrap">
+          <label class="wb-search">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="wbSearchInput" type="text" autocomplete="off" placeholder="搜索项目、设计稿" aria-label="搜索团队文件" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="wbSearchPanel">
+          </label>
+        </div>
+
+        <div class="wb-actions">
+          <button class="wb-icon-btn wb-search-btn" id="wbMobileSearchBtn" type="button" aria-label="搜索"><svg width="22" height="22"><use href="#i-search"/></svg></button>
+          <button class="wb-icon-btn wb-hide-sm" type="button" data-toast="邀请成员" aria-label="邀请成员"><svg width="24" height="24"><use href="#i-invite"/></svg></button>
+          <button class="wb-icon-btn" type="button" id="wbNotifyBtn" aria-label="通知"><svg width="24" height="24"><use href="#i-bell"/></svg><span class="wb-dot" id="wbNotifyDot" hidden></span></button>
+          <button class="wb-cloud-chip" id="wbCloudChip" type="button" title="服务端状态" aria-haspopup="dialog"><i></i><span>本地</span></button>
+          <button class="wb-avatar" id="wbAvatar" type="button" aria-label="账号设置" aria-haspopup="true"><span id="wbAvatarText">云</span></button>
+        </div>
+
+        <div class="wb-mobile-search" id="wbMobileSearch" hidden>
+          <label class="wb-search">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="wbMobileSearchInput" type="text" autocomplete="off" placeholder="搜索项目、设计稿" aria-label="搜索团队文件" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="wbSearchPanel">
+          </label>
+          <button type="button" class="wb-mobile-search-close" id="wbMobileSearchClose">取消</button>
+        </div>
+      </header>
+
+      <div class="wb-team-menu" id="wbTeamMenu" hidden role="menu" aria-label="切换团队">
+        <label class="wb-team-search">
+          <svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="wbTeamSearch" type="search" autocomplete="off" placeholder="搜索团队" aria-label="搜索团队">
+        </label>
+        <div class="wb-team-list" id="wbTeamList"></div>
+        <button class="wb-team-create" id="wbTeamCreate" type="button">
+          <span class="wb-team-avatar wb-team-avatar-new">+</span>
+          <span>创建新团队</span>
+        </button>
+      </div>
+
+      <div class="wb-search-panel" id="wbSearchPanel" hidden role="listbox" aria-label="搜索结果"></div>
+
+      <div class="wb-body">
+        <div class="wb-scrim" id="wbScrim" hidden></div>
+        <aside class="wb-sider" id="wbSider">
+          <nav class="wb-nav" aria-label="主导航">
+            <button class="wb-nav-item is-active" type="button" data-page="home" title="主页"><svg width="24" height="24"><use href="#i-home"/></svg><span>主页</span></button>
+            <button class="wb-nav-item" type="button" data-resource="1" title="团队资源"><svg width="24" height="24"><use href="#i-resource"/></svg><span>团队资源</span></button>
+            <button class="wb-nav-item" type="button" data-components="1" title="组件库"><svg width="24" height="24"><use href="#pj-grid"/></svg><span>组件库</span></button>
+            <button class="wb-nav-item" type="button" data-page="trash" title="回收站"><svg width="24" height="24"><use href="#i-trash"/></svg><span>回收站</span></button>
+            <button class="wb-nav-item" type="button" data-admin="1" title="团队管理"><svg width="24" height="24"><use href="#i-adm-people"/></svg><span>团队管理</span></button>
+          </nav>
+          <div class="wb-divider"></div>
+          <div class="wb-space">
+            <div class="wb-space-head">
+              <button class="wb-space-root" id="wbSpaceRoot" type="button" aria-label="选择团队空间根目录">团队空间</button>
+              <div class="wb-space-ops">
+                <button type="button" data-toast="邀请成员" aria-label="邀请成员"><svg width="20" height="20"><use href="#i-invite"/></svg></button>
+                <button type="button" id="wbSpaceAdd" aria-label="新建团队空间内容" aria-haspopup="menu" aria-expanded="false"><svg width="20" height="20"><use href="#i-add"/></svg></button>
+              </div>
+              <div class="wb-card-menu" id="wbSpaceCreateMenu" hidden role="menu">
+                <button type="button" role="menuitem" data-space-create="project"><svg width="18" height="18"><use href="#i-project"/></svg><span>新建设计项目</span></button>
+                <button type="button" role="menuitem" data-space-create="folder"><svg width="18" height="18"><use href="#i-folder"/></svg><span>新建文件夹</span></button>
+              </div>
+            </div>
+            <div class="wb-tree" id="wbTree"></div>
+          </div>
+        </aside>
+
+        <main class="wb-main" id="wbMain">
+          <div class="wb-home" id="wbHome">
+          <section class="wb-head">
+            <h1 class="wb-title">主页</h1>
+            <div class="wb-create-row">
+              <button class="wb-create wb-create-project" type="button" data-add="project"><span class="wb-create-ico wb-create-project-ico"><svg width="36" height="36"><use href="#i-project"/></svg></span><span>设计项目</span><svg class="wb-create-plus" width="24" height="24"><use href="#i-add"/></svg></button>
+              <button class="wb-create wb-create-import-btn" type="button" id="wbBulkImport"><span class="wb-create-ico wb-create-project-ico"><svg width="36" height="36"><use href="#i-project"/></svg></span><span>批量导入</span><svg class="wb-create-plus" width="24" height="24"><use href="#i-add"/></svg></button>
+              <button class="wb-create wb-create-folder-btn" type="button" data-add="folder"><span class="wb-create-ico wb-create-folder"><svg width="36" height="36"><use href="#i-folder"/></svg></span><span>新建文件夹</span><svg class="wb-create-plus" width="24" height="24"><use href="#i-add"/></svg></button>
+              <span class="wb-create-location" id="wbCreateLocation">新建到：团队空间</span>
+            </div>
+          </section>
+
+          <section class="wb-list">
+            <div class="wb-filter">
+              <div class="wb-tabs" role="tablist" aria-label="文件范围">
+                <button class="wb-tab is-active" type="button" role="tab" aria-selected="true" data-tab="all">全部</button>
+                <button class="wb-tab" type="button" role="tab" aria-selected="false" data-tab="starred">收藏</button>
+                <button class="wb-tab" type="button" role="tab" aria-selected="false" data-tab="opened">最近使用</button>
+                <button class="wb-tab" type="button" role="tab" aria-selected="false" data-tab="updated">最近更新</button>
+                <button class="wb-tab" type="button" role="tab" aria-selected="false" data-tab="joined">我参与的</button>
+              </div>
+              <div class="wb-tools">
+                <div class="wb-select" data-menu="type">
+                  <button class="wb-select-btn" type="button" aria-haspopup="listbox"><span id="wbTypeLabel">文件类型</span><svg width="18" height="18"><use href="#i-chevron-down"/></svg></button>
+                  <div class="wb-pop" role="listbox" hidden>
+                    <button type="button" class="wb-pop-item is-checked" role="option" data-type="all">全部<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                    <button type="button" class="wb-pop-item" role="option" data-type="project">设计项目<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                  </div>
+                </div>
+                <div class="wb-select" data-menu="sort">
+                  <button class="wb-select-btn" type="button" aria-haspopup="listbox"><span id="wbSortLabel">默认</span><svg width="18" height="18"><use href="#i-chevron-down"/></svg></button>
+                  <div class="wb-pop" role="listbox" hidden>
+                    <div class="wb-pop-title">排序类型</div>
+                    <button type="button" class="wb-pop-item is-checked" role="option" data-sort="default">默认排序<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                    <button type="button" class="wb-pop-item" role="option" data-sort="open">打开时间排序<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                    <button type="button" class="wb-pop-item" role="option" data-sort="created">创建时间排序<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                    <button type="button" class="wb-pop-item" role="option" data-sort="updated">更新时间排序<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                    <button type="button" class="wb-pop-item" role="option" data-sort="name">名称排序<svg width="16" height="16"><use href="#i-check"/></svg></button>
+                  </div>
+                </div>
+                <button class="wb-view-btn" id="wbViewToggle" type="button" title="切换至列表视图" aria-label="切换至列表视图">
+                  <svg width="22" height="22" id="wbViewIcon"><use href="#i-list"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="wb-list-head" id="wbListHead" hidden>
+              <span class="wb-lh-name">名称</span>
+              <span class="wb-lh-people">创建人</span>
+              <span class="wb-lh-time">更新时间</span>
+              <span class="wb-lh-more"></span>
+            </div>
+
+            <div class="wb-cards" id="wbCards"></div>
+
+            <div class="wb-empty" id="wbEmpty" hidden>
+              <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><rect x="8" y="14" width="60" height="46" rx="8" fill="#f2f4f7"/><path d="M8 24h60" stroke="#e4e7ec" stroke-width="2"/><circle cx="17" cy="19" r="2" fill="#d0d5dd"/><circle cx="24" cy="19" r="2" fill="#d0d5dd"/><rect x="20" y="32" width="26" height="6" rx="3" fill="#e4e7ec"/><rect x="20" y="43" width="38" height="6" rx="3" fill="#eef1f5"/></svg>
+              <p><b id="wbEmptyName">团队空间</b><span id="wbEmptyText">中没有内容</span></p>
+              <button type="button" class="wb-empty-btn" data-add="project">新建设计项目</button>
+            </div>
+          </section>
+          </div>
+
+          <!-- ======================= trash (recycle bin) ======================= -->
+          <section class="wb-trash" id="wbTrash" hidden>
+            <header class="trash-head">
+              <div class="trash-head-row">
+                <button class="trash-back" type="button" data-page="home" aria-label="返回主页">
+                  <svg width="20" height="20"><use href="#i-back"/></svg>
+                </button>
+                <span class="trash-divider" aria-hidden="true"></span>
+                <h2 class="trash-title">回收站</h2>
+              </div>
+              <p class="trash-sub">支持文件还原，删除的数据将保留 <span id="trashRetention">30</span> 天，超过后将永久删除</p>
+            </header>
+
+            <div class="trash-filter">
+              <div class="trash-filter-left">
+                <span class="trash-filter-label" id="trashDateLabel">删除日期</span>
+                <div class="trash-date" role="group" aria-labelledby="trashDateLabel">
+                  <span class="trash-date-field">
+                    <input type="date" id="trashFrom" aria-label="开始日期" required>
+                    <span class="trash-date-hint" aria-hidden="true">开始日期</span>
+                  </span>
+                  <span class="trash-date-sep" aria-hidden="true">-</span>
+                  <span class="trash-date-field">
+                    <input type="date" id="trashTo" aria-label="结束日期" required>
+                    <span class="trash-date-hint" aria-hidden="true">结束日期</span>
+                  </span>
+                </div>
+              </div>
+              <label class="trash-search">
+                <svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="text" id="trashSearch" placeholder="搜索..." aria-label="搜索回收站">
+              </label>
+            </div>
+
+            <div class="trash-area">
+              <div class="trash-table" role="table" aria-label="回收站文件列表">
+                <div class="trash-row trash-row-head" role="row">
+                  <div class="trash-th col-name" role="columnheader">名称</div>
+                  <div class="trash-th col-type" role="columnheader">类型</div>
+                  <div class="trash-th col-remark" role="columnheader">备注</div>
+                  <div class="trash-th col-time" role="columnheader">删除时间</div>
+                  <div class="trash-th col-count" role="columnheader">永久删除倒计时</div>
+                  <div class="trash-th col-operator" role="columnheader">操作人</div>
+                  <div class="trash-th col-actions" role="columnheader">操作</div>
+                </div>
+                <div class="trash-body" id="trashRows" role="rowgroup"></div>
+              </div>
+
+              <div class="trash-empty" id="trashEmpty" hidden>
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+                  <rect x="10" y="14" width="44" height="40" rx="7" fill="#f2f4f7"/>
+                  <path d="M10 23h44" stroke="#e4e7ec" stroke-width="2"/>
+                  <path d="M26 32h12M26 40h8" stroke="#d0d5dd" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <p>回收站是空的</p>
+                <button type="button" class="wb-empty-btn" data-page="home">返回主页</button>
+              </div>
+
+              <div class="trash-empty" id="trashOffline" hidden>
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+                  <rect x="10" y="14" width="44" height="40" rx="7" fill="#f2f4f7"/>
+                  <path d="M10 23h44" stroke="#e4e7ec" stroke-width="2"/>
+                  <circle cx="32" cy="37" r="7" fill="none" stroke="#d0d5dd" stroke-width="2"/>
+                  <path d="M32 30v7l5 3" fill="none" stroke="#d0d5dd" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <p id="trashOfflineText">回收站需要连接服务端</p>
+                <button type="button" class="wb-empty-btn" id="trashConnect">连接服务端</button>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <div class="wb-user-menu" id="wbUserMenu" hidden>
+        <div class="wb-user-head">
+          <span class="wb-user-avatar" id="wbMenuAvatar">云</span>
+          <div><strong id="wbMenuName">云图用户</strong><span id="wbMenuAccount">demo@yuntu.design</span></div>
+        </div>
+        <div class="wb-user-links">
+          <button type="button" class="wb-cloud-row" id="wbCloudRow"><i></i><span class="wb-cloud-row-text">服务端 · 本地存储</span><em>管理</em></button>
+          <button type="button" id="wbAdminRow">团队管理</button>
+          <button type="button" id="wbPasswordRow">修改密码</button>
+          <button type="button" class="wb-signout" id="wbSignOut">退出登录</button>
+        </div>
+      </div>
+
+      <div class="wb-res-modal" id="wbResourceModal" hidden>
+        <div class="wb-res-card" role="dialog" aria-modal="true" aria-label="团队资源">
+          <div class="wb-res-head">
+            <div>
+              <h2>团队资源</h2>
+              <p id="wbResSub">汇总全团队设计稿里的真实颜色、字体、圆角和阴影。</p>
+            </div>
+            <button class="wb-res-close" type="button" id="wbResClose" aria-label="返回工作台"><svg width="18" height="18"><use href="#i-back"/></svg></button>
+          </div>
+          <div class="wb-res-toolbar">
+            <div class="wb-res-summary" id="wbResSummary"></div>
+            <div class="wb-res-tools">
+              <select id="wbResProject" aria-label="按项目筛选"><option value="">全部项目</option></select>
+              <input id="wbResSearch" type="text" autocomplete="off" placeholder="搜索颜色、字体或项目">
+              <button type="button" id="wbResCopyCss">复制 CSS 变量</button>
+              <button type="button" class="is-quiet" id="wbResExportJson">导出 JSON</button>
+              <button type="button" class="is-quiet" id="wbResExportScss">导出 SCSS</button>
+            </div>
+          </div>
+          <div class="wb-res-body" id="wbResBody"></div>
+          <div class="wb-res-empty" id="wbResEmpty" hidden>还没有可汇总的设计稿。</div>
+        </div>
+      </div>
+
+      <div class="wb-res-modal" id="wbComponentModal" hidden>
+        <div class="wb-res-card" role="dialog" aria-modal="true" aria-label="组件库">
+          <div class="wb-res-head">
+            <div>
+              <h2>组件库</h2>
+              <p id="wbComponentSub">从现有设计稿的解析结果自动挖掘组件候选，不重新上传。</p>
+            </div>
+            <button class="wb-res-close" type="button" id="wbComponentClose" aria-label="返回工作台"><svg width="18" height="18"><use href="#i-back"/></svg></button>
+          </div>
+          <div class="wb-res-toolbar">
+            <div class="wb-res-summary" id="wbComponentSummary"></div>
+            <div class="wb-res-tools">
+              <select id="wbComponentProject" aria-label="按项目筛选"><option value="">全部项目</option></select>
+              <select id="wbComponentConfidence" aria-label="按置信度筛选">
+                <option value="high">高置信</option>
+                <option value="medium">高 + 中置信</option>
+                <option value="all">全部候选</option>
+              </select>
+              <label class="wb-comp-check"><input id="wbComponentConfirmedOnly" type="checkbox">只看已确认</label>
+              <label class="wb-comp-check"><input id="wbComponentHideNested" type="checkbox">隐藏嵌套</label>
+              <label class="wb-comp-check"><input id="wbComponentShowIgnored" type="checkbox">显示已忽略</label>
+              <input id="wbComponentSearch" type="search" autocomplete="off" aria-label="搜索组件名或路径" placeholder="搜索组件名或路径">
+              <span class="wb-comp-export">
+                <button type="button" class="wb-comp-action" id="wbComponentExportCodeMap">导出 Code Connect</button>
+                <button type="button" class="wb-comp-action" id="wbComponentApplySuggested">应用建议合并</button>
+                <button type="button" class="wb-comp-action" id="wbComponentAiNames" hidden>AI 命名</button>
+                <button type="button" class="wb-comp-action" id="wbComponentExportJson">导出 JSON</button>
+                <button type="button" class="wb-comp-action" id="wbComponentExportMd">导出 Markdown</button>
+              </span>
+            </div>
+          </div>
+          <div class="wb-comp-mergebar" id="wbComponentMergeBar" hidden>
+            <span id="wbComponentSelectionCount">已选 0 个候选</span>
+            <input id="wbComponentMergeName" type="text" maxlength="80" autocomplete="off" aria-label="合并后的组件名" placeholder="合并后的组件名（可选）">
+            <button type="button" class="wb-comp-action is-primary" id="wbComponentMerge">保存为组件</button>
+            <button type="button" class="wb-comp-action" id="wbComponentMergeClear">取消选择</button>
+          </div>
+          <div class="wb-res-body" id="wbComponentBody"></div>
+          <div class="wb-res-empty" id="wbComponentEmpty" hidden>还没有可用的组件候选。</div>
+        </div>
+      </div>
+
+      <div class="wb-comp-detail" id="wbComponentDetail" hidden>
+        <div class="wb-comp-detail-card" role="dialog" aria-modal="true" aria-label="组件候选详情">
+          <div class="wb-comp-detail-head">
+            <div>
+              <h2 id="wbComponentDetailTitle">组件候选</h2>
+              <p id="wbComponentDetailSub"></p>
+            </div>
+            <button class="wb-res-close" type="button" id="wbComponentDetailClose" aria-label="关闭"><svg width="18" height="18"><use href="#i-close"/></svg></button>
+          </div>
+          <div class="wb-comp-detail-body" id="wbComponentDetailBody"></div>
+        </div>
+      </div>
+
+      <div class="wb-toast" id="wbToast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <!-- ================= project detail (stage canvas) ================= -->
+    <div class="pj" id="projectPage" hidden>
+      <svg class="pj-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+        <symbol id="pj-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-chevron-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-chevron-up" viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-chevron-right" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="pj-minus" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="pj-bell" viewBox="0 0 24 24"><path d="M6.2 10a5.8 5.8 0 0 1 11.6 0v3.2c0 1 .4 2 1.2 2.7l.6.5H4.4l.6-.5c.8-.7 1.2-1.7 1.2-2.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.8 19.2a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor"/></symbol>
+        <symbol id="pj-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.8 9.4a2.3 2.3 0 1 1 3.4 2c-.8.5-1.2.9-1.2 1.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="16.5" r=".95" fill="currentColor"/></symbol>
+        <symbol id="pj-page-add" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v8M8 12h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8.5" cy="9.5" r="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m5 17 4.8-4.8 3.3 3.2 2.4-2.4L20 17.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-text" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M8.5 19h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-link" viewBox="0 0 24 24"><circle cx="6" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m7.8 15.2 8.4-6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="pj-doc" viewBox="0 0 24 24"><path d="M5 3.6h8.2L19 9.2V20a1.4 1.4 0 0 1-1.4 1.4H5A1.4 1.4 0 0 1 3.6 20V5A1.4 1.4 0 0 1 5 3.6z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 3.8v5.6h5.6M7 13h8M7 16.4h6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+        <symbol id="pj-board" viewBox="0 0 24 24"><rect x="3.8" y="4.6" width="6.4" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13.8" y="4.6" width="6.4" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3.8" y="14" width="6.4" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13.8" y="14" width="6.4" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+        <symbol id="pj-cardlink" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 12h3M13 12h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="m10.2 10.6-1.1 1.4 1.1 1.4M13.8 10.6l1.1 1.4-1.1 1.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-comment" viewBox="0 0 24 24"><path d="M4.2 6.6c0-1.1.9-2 2-2h11.6c1.1 0 2 .9 2 2v7.6c0 1.1-.9 2-2 2H10l-4.2 3.2v-3.2h.4c-1.1 0-2-.9-2-2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.4 9h7.2M8.4 12h4.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+        <symbol id="pj-full" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-layers" viewBox="0 0 24 24"><path d="m12 4 8.4 4.4L12 12.8 3.6 8.4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="m3.6 12.5 8.4 4.4 8.4-4.4M3.6 16.6l8.4 4.4 8.4-4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-sort" viewBox="0 0 24 24"><path d="M7 5v14M4 16l3 3 3-3M13 6h7M13 11h5M13 16h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-folder" viewBox="0 0 24 24"><path d="M3.5 7.4c0-1 .8-1.8 1.8-1.8h4l1.8 2h7.6c1 0 1.8.8 1.8 1.8v7.8c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-check" viewBox="0 0 24 24"><path d="m5.5 12.4 4.2 4.2 8.8-9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="pj-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.8 20c0-3.7 3-5.9 7.2-5.9s7.2 2.2 7.2 5.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13.6" y="4" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="4" y="13.6" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="13.6" y="13.6" width="6.4" height="6.4" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+        <symbol id="pj-undo" viewBox="0 0 24 24"><path d="M8 7 4.5 10.5 8 14M5 10.5h8.5a5 5 0 0 1 0 10H10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3.8v2M12 18.2v2M3.8 12h2M18.2 12h2M6.2 6.2l1.4 1.4M16.4 16.4l1.4 1.4M17.8 6.2l-1.4 1.4M7.6 16.4l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="pj-eye" viewBox="0 0 24 24"><path d="M2.8 12s3.4-6.2 9.2-6.2S21.2 12 21.2 12s-3.4 6.2-9.2 6.2S2.8 12 2.8 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+        <symbol id="pj-pencil" viewBox="0 0 24 24"><path d="m14.6 5.1 4.3 4.3-9.7 9.7-5 .7.7-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m13.2 6.5 4.3 4.3M4.9 19.1l5.1-.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="pj-prototype" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-13h-7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-chevron-left" viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+        <symbol id="pj-demo-undo" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-demo-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="pj-demo-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-home" viewBox="0 0 24 24"><path d="M4 11.2l8-6.8 8 6.8V19a1 1 0 0 1-1 1h-5v-5.6h-4V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 10h.01M11 10h.01M15 10h.01M18 10h.01M7 14h.01M10 14h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="pj-eyedropper" viewBox="0 0 24 24"><path d="M15 3l6 6M14 4l6 6-3 3-6-6zM11 7l6 6-7 7H4v-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 20l-1 1M16 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-knife" viewBox="0 0 24 24"><path d="M4 20l4-4M14 3l7 7-3 3-7-7zM11 6l7 7-8 8H5v-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 21l3-1-2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-ruler" viewBox="0 0 24 24"><path d="M3.9 15.2 15.1 4a1.8 1.8 0 0 1 2.5 0l2.4 2.4a1.8 1.8 0 0 1 0 2.5L8.8 20.1a1.8 1.8 0 0 1-2.5 0L3.9 17.7a1.8 1.8 0 0 1 0-2.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m7.2 12.1 1.9 1.9M10 9.3l1.1 1.1M12.7 6.6l1.9 1.9M15.5 3.8l.9.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+        <symbol id="pj-spec-layers" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M14.4 14.2h4.2v4.2h-4.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 1.7"/></symbol>
+        <symbol id="pj-spec-code" viewBox="0 0 24 24"><path d="m8.4 7.4-5 4.6 5 4.6M15.6 7.4l5 4.6-5 4.6M13.4 4.6l-2.8 14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-spec-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+        <symbol id="pj-download" viewBox="0 0 24 24"><path d="M12 4v11M7.6 10.6 12 15l4.4-4.4M5 19.4h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.4V12l3 1.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-bolt" viewBox="0 0 24 24"><path d="M13.4 3 5.5 13.2h5.1L9.8 21l8.4-10.7h-5.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-connector" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="6" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 17.5c5.5 0 1-11 7.5-11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-pipette" viewBox="0 0 24 24"><path d="m14.8 5.2 4 4-7.9 7.9-4-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m12 7.9 4.1 4.1M9.7 15.9l-2.8 2.8M4.8 19.2 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-phone" viewBox="0 0 24 24"><rect x="6.4" y="3.4" width="11.2" height="17.2" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.2 17.4h3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m15.2 15.2 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="pj-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="m7.6 12.2 2.9 2.9 5.9-6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-share-arrow" viewBox="0 0 24 24"><path d="M4 11.4v7.2c0 .8.6 1.4 1.4 1.4h13.2c.8 0 1.4-.6 1.4-1.4v-7.2M12 15V3.6M8.4 7.2 12 3.6l3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="pj-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15 4.5v15" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+        <symbol id="pj-notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.6v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1" fill="currentColor"/></symbol>
+        <symbol id="pj-kind-shape" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+      </svg>
+
+      <header class="pj-sp-head" id="pjSpHead" hidden>
+        <div class="pj-sp-head-left">
+          <button class="pj-sp-icon pj-sp-exit" id="pjSpExit" type="button" aria-label="关闭"><svg width="24" height="24"><use href="#pj-close"/></svg></button>
+          <span class="pj-sp-title" id="pjSpTitle">设计图标注</span>
+          <div class="pj-sp-tabs" role="tablist" aria-label="查看方式">
+            <button class="pj-sp-tab is-active" type="button" role="tab" aria-selected="true" data-sp-tab="mark">标注</button>
+            <button class="pj-sp-tab" type="button" role="tab" aria-selected="false" data-sp-tab="code">代码</button>
+          </div>
+          <div class="pj-sp-code-pop" id="pjSpCodePop" hidden>
+            <div class="pj-sp-code-art" aria-hidden="true">
+              <span class="pj-sp-code-art-card"><i></i><i></i><i></i></span>
+              <span class="pj-sp-code-art-page"></span>
+            </div>
+            <b>这张设计图只有图片，没有图层</b>
+            <p>整页代码需要图层数据。请用带图层的文件（Figma / Sketch / PSD）或蓝湖链接重新导入。</p>
+          </div>
+        </div>
+        <div class="pj-sp-tools" role="toolbar" aria-label="标注工具">
+          <button class="pj-sp-icon" type="button" data-sp-tool="history" aria-label="历史版本"><svg width="24" height="24"><use href="#pj-clock"/></svg></button>
+          <span class="pj-sp-vline"></span>
+          <button class="pj-sp-icon" type="button" data-sp-tool="layers" aria-label="图层"><svg width="24" height="24"><use href="#pj-layers"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="comment" aria-label="评论"><svg width="24" height="24"><use href="#pj-comment"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="add-comment" aria-label="添加评论"><svg width="24" height="24"><use href="#pj-comment"/></svg></button>
+          <button class="pj-sp-icon is-active" type="button" data-sp-tool="show-comments" aria-label="显示评论" aria-pressed="true"><svg width="24" height="24"><use href="#pj-eye"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="measure" aria-label="标注"><svg width="24" height="24"><use href="#pj-ruler"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="slice" aria-label="下载切图"><svg width="24" height="24"><use href="#pj-knife"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="eyedropper" aria-label="吸管取色"><svg width="24" height="24"><use href="#pj-eyedropper"/></svg></button>
+          <span class="pj-sp-vline pj-sp-vline-zoom"></span>
+          <div class="pj-sp-zoomgroup">
+            <button class="pj-sp-icon" type="button" data-sp-zoom="out" aria-label="缩小"><svg width="22" height="22"><use href="#pj-minus"/></svg></button>
+            <button class="pj-sp-zoom" id="pjSpZoom" type="button" aria-haspopup="true"><span id="pjSpZoomNum">100%</span></button>
+        <span class="pj-sp-quality" id="pjSpQuality" hidden>原图</span>
+        <span class="pj-sp-quality" id="pjSpTextMode" hidden>矢量文字</span>
+            <button class="pj-sp-icon" type="button" data-sp-zoom="in" aria-label="放大"><svg width="22" height="22"><use href="#pj-plus"/></svg></button>
+          </div>
+        </div>
+        <div class="pj-sp-head-right">
+          <div class="pj-sp-presence" id="pjSpPresence" hidden></div>
+          <button class="pj-sp-icon" type="button" data-sp-tool="more" aria-label="更多"><svg width="24" height="24"><use href="#pj-more"/></svg></button>
+          <button class="pj-sp-icon" type="button" data-sp-tool="prototype" aria-label="交互原型"><svg width="24" height="24"><use href="#pj-prototype"/></svg></button>
+          <button class="pj-sp-share" id="pjSpShare" type="button">分享</button>
+          <button class="pj-sp-icon pj-sp-helpbtn" type="button" data-sp-tool="help" aria-label="帮助"><svg width="24" height="24"><use href="#pj-help"/></svg></button>
+        </div>
+      </header>
+
+      <header class="pj-head" id="pjHead">
+        <div class="pj-head-left">
+          <button class="pj-back" id="pjBack" type="button" aria-label="返回项目列表"><svg width="24" height="24"><use href="#pj-back"/></svg></button>
+          <div class="pj-name-wrap">
+            <button class="pj-name-btn" id="pjNameBtn" type="button" aria-haspopup="true" aria-expanded="false">
+              <span class="pj-name" id="pjName">演示项目</span>
+              <svg class="pj-name-caret" width="24" height="24"><use href="#pj-chevron-down"/></svg>
+            </button>
+            <div class="pj-project-menu" id="pjProjectMenu" hidden role="menu" aria-label="切换项目">
+              <div class="pj-menu-title" id="pjMenuFolderTitle">团队项目</div>
+              <div id="pjMenuProjects"></div>
+              <div class="pj-menu-divider"></div>
+              <div class="pj-menu-title">最近使用</div>
+              <div id="pjMenuRecent"></div>
+            </div>
+          </div>
+          <!-- design-only project: product/doc tabs are not part of this deployment -->
+        </div>
+
+        <div class="pj-toolstrip" id="pjToolstrip" role="toolbar" aria-label="画布工具">
+          <button class="pj-tool" type="button" data-tool="image" data-tip="新增 / 上传设计稿"><svg width="32" height="32"><use href="#pj-page-add"/></svg></button>
+          <button class="pj-tool" type="button" data-tool="text" data-tip="文字卡片（T）"><svg width="32" height="32"><use href="#pj-text"/></svg></button>
+          <button class="pj-tool" type="button" data-tool="connector" data-tip="连线"><svg width="32" height="32"><use href="#pj-connector"/></svg></button>
+          <button class="pj-tool" type="button" data-tool="link" data-tip="链接卡片"><svg width="32" height="32"><use href="#pj-link"/></svg></button>
+          <button class="pj-tool" type="button" data-tool="comment" data-tip="添加评论（N）" aria-pressed="false"><svg width="32" height="32"><use href="#pj-comment"/></svg></button>
+          <button class="pj-tool" type="button" data-tool="eye" data-tip="显示 / 隐藏评论" aria-pressed="true"><svg width="32" height="32"><use href="#pj-eye"/></svg></button>
+        </div>
+
+        <div class="pj-head-actions">
+          <div class="pj-presence" id="pjPresence" hidden>
+            <div class="pj-presence-stack" id="pjPresenceStack"></div>
+            <button class="pj-presence-label" id="pjPresenceBtn" type="button" aria-label="实时协作"><i class="pj-presence-dot"></i><span id="pjPresenceText">协作中</span></button>
+            <div class="pj-presence-pop" id="pjPresencePop" hidden></div>
+          </div>
+          <button class="pj-iconbtn" id="pjSearchBtn" type="button" aria-label="搜索设计稿" title="搜索设计稿"><svg width="22" height="22"><use href="#pj-search"/></svg></button>
+          <button class="pj-iconbtn pj-hide-sm" type="button" data-pj-action="notify" aria-label="消息通知"><svg width="22" height="22"><use href="#pj-bell"/></svg><span class="pj-dot"></span></button>
+          <button class="pj-iconbtn pj-hide-sm" id="pjDeliveryBtn" type="button" aria-label="交付看板" title="交付看板"><svg width="22" height="22"><use href="#pj-check"/></svg></button>
+          <button class="pj-spec-btn" id="pjSpecBtn" type="button" aria-pressed="false" title="标注模式（I）"><svg width="17" height="17"><use href="#pj-ruler"/></svg><span>标注</span></button>
+          <button class="pj-iconbtn" id="pjMoreBtn" type="button" aria-label="更多操作" aria-haspopup="true"><svg width="22" height="22"><use href="#pj-more"/></svg></button>
+          <button class="pj-share" id="pjShare" type="button">分享</button>
+          <button class="pj-avatar" id="pjAvatar" type="button" aria-label="账号">D</button>
+        </div>
+      </header>
+
+      <!-- Standalone prototype editor, laid out like Lanhu protoDetach/edit:
+           48px top bar | 264px page list | one board at a time in the middle. -->
+      <section class="pj-proto" id="pjProtoEditor" hidden aria-label="交互原型">
+        <!-- Same header as the annotation page (.pj-sp-head): 24px icon in a 36px button, 16px title, 12px gaps -->
+        <header class="pj-proto-top pj-sp-head">
+          <div class="pj-sp-head-left">
+            <button class="pj-sp-icon pj-sp-exit" type="button" id="pjProtoClose" aria-label="关闭"><svg width="24" height="24"><use href="#pj-close"/></svg></button>
+            <span class="pj-sp-title" id="pjProtoTitle">交互原型</span>
+          </div>
+          <div class="pj-proto-top-center">
+            <button class="pj-sp-icon" type="button" id="pjProtoHomeBtn" data-proto-action="set-home" title="首页" aria-label="首页"><svg width="24" height="24"><use href="#pj-home"/></svg></button>
+            <button class="pj-sp-icon" type="button" id="pjProtoPrevBtn" data-proto-action="prev-board" title="编辑上一页" aria-label="编辑上一页"><svg width="24" height="24"><use href="#pj-chevron-left"/></svg></button>
+            <button class="pj-sp-icon" type="button" id="pjProtoMarkBtn" data-proto-action="inspect" title="标注" aria-label="标注"><svg width="24" height="24"><use href="#pj-ruler"/></svg></button>
+          </div>
+          <button class="pj-proto-play" type="button" id="pjProtoPlayBtn" data-proto-action="demo" title="演示" aria-label="演示"><svg width="20" height="20"><use href="#pj-play"/></svg></button>
+        </header>
+        <div class="pj-proto-body">
+          <aside class="pj-proto-side" id="pjProtoSide">
+            <div class="pj-proto-search">
+              <svg width="16" height="16"><use href="#pj-search"/></svg>
+              <input type="search" id="pjProtoSearch" placeholder="搜索" autocomplete="off" aria-label="搜索页面">
+            </div>
+            <div class="pj-proto-pages">
+              <div class="pj-proto-return" id="pjProtoReturn" data-proto-return="1" title="返回来源页面">
+                <svg width="16" height="16"><use href="#pj-undo"/></svg><span class="text">返回来源页面</span>
+                <span class="pj-proto-help" title="链接到来源页：当多个页面连接到当前页时，从哪个页面进入，就返回到哪个页面">?</span>
+              </div>
+              <div class="pj-proto-list" id="pjProtoList"></div>
+            </div>
+          </aside>
+          <div class="pj-proto-canvas" id="pjProtoCanvas">
+            <div class="pj-proto-world" id="pjProtoWorld">
+              <div class="pj-proto-stage" id="pjProtoStage">
+                <div class="pj-proto-name" id="pjProtoName"></div>
+                <div class="pj-proto-board-wrap" id="pjProtoBoardWrap">
+                  <div class="pj-proto-board" id="pjProtoBoard"></div>
+                  <div class="pj-proto-fixed is-top" id="pjProtoFixedTop" data-proto-fixed="top" title="滚动时顶部固定区域的高度"><span class="pj-proto-fixed-tag">顶部固定 <input type="number" min="0" max="5000" id="pjProtoFixedTopInput" aria-label="滚动时顶部固定区域的高度"> px</span></div>
+                  <div class="pj-proto-fixed is-bottom" id="pjProtoFixedBottom" data-proto-fixed="bottom" title="滚动时底部固定区域的高度"><span class="pj-proto-fixed-tag">底部固定 <input type="number" min="0" max="5000" id="pjProtoFixedBottomInput" aria-label="滚动时底部固定区域的高度"> px</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="pj-proto-tip" id="pjProtoTip">按住鼠标左键拖拽，即可绘制一个点击热区</div>
+            <div class="pj-proto-zoombar">
+              <button type="button" data-proto-zoom="out" aria-label="缩小">−</button>
+              <button type="button" class="pj-proto-zoomnum" data-proto-zoom="fit" id="pjProtoZoomNum" aria-label="缩放到合适大小">100%</button>
+              <button type="button" data-proto-zoom="in" aria-label="放大">+</button>
+              <button type="button" data-proto-zoom="fit" aria-label="全览"><svg width="18" height="18"><use href="#pj-fit"/></svg></button>
+            </div>
+          </div>
+          <aside class="pj-proto-panel" id="pjProtoPanel" hidden aria-label="热区属性">
+            <div class="pj-proto-panel-head"><b>热区属性</b><button type="button" data-proto-action="close-panel" aria-label="关闭">×</button></div>
+            <div class="pj-proto-panel-body" id="pjProtoPanelBody"></div>
+          </aside>
+        </div>
+      </section>
+
+      <div class="pj-body">
+        <aside class="pj-sp-drawer" id="pjSpDrawer" hidden aria-label="标注图层">
+          <div class="pj-sp-drawer-head">
+            <b>图层</b>
+            <button type="button" id="pjSpDrawerClose" aria-label="关闭图层"><svg width="18" height="18"><use href="#pj-close"/></svg></button>
+          </div>
+          <label class="pj-sp-search"><svg width="16" height="16"><use href="#pj-search"/></svg><input id="pjSpLayerSearch" type="search" placeholder="搜索图层" autocomplete="off"></label>
+          <div class="pj-sp-drawer-body" id="pjSpLayerList"></div>
+        </aside>
+        <aside class="pj-tree" id="pjTree" aria-label="页面列表">
+          <div class="pj-tree-mini" id="pjTreeMini" hidden>
+            <button class="pj-tree-mini-btn" id="pjTreeExpand" type="button">
+              <span class="pj-tree-mini-name">全部</span>
+              <span class="pj-tree-mini-count" id="pjTreeMiniCount">12</span>
+              <svg width="20" height="20"><use href="#pj-chevron-down"/></svg>
+            </button>
+          </div>
+          <div class="pj-tree-panel" id="pjTreePanel">
+            <div class="pj-tree-top">
+              <div class="pj-tree-all-row">
+                <button class="pj-tree-all" id="pjTreeAll" type="button">
+                  <span class="pj-tree-all-caret" id="pjTreeAllCaret" role="button" aria-label="收起页面列表"><svg width="16" height="16"><use href="#pj-chevron-up"/></svg></span>
+                  <span class="pj-tree-all-name">全部</span>
+                  <span class="pj-tree-all-count" id="pjTreeCount">12</span>
+                </button>
+                <button class="pj-tree-sort" id="pjTreeSortBtn" type="button" aria-label="排序设计图"><svg width="18" height="18"><use href="#pj-sort"/></svg></button>
+                <button class="pj-tree-more-btn" id="pjTreeMoreBtn" type="button" aria-label="页面列表更多操作" aria-haspopup="menu" aria-expanded="false"><svg width="18" height="18"><use href="#pj-more"/></svg></button>
+              </div>
+              <div class="pj-tree-sort-popover" id="pjTreeSortPopover" hidden>
+                <div class="pj-tree-popover-title"><span>排序</span><button type="button" id="pjTreeSortClose" aria-label="关闭排序"><svg width="16" height="16"><use href="#pj-close"/></svg></button></div>
+                <button type="button" role="menuitem" data-tree-sort="custom">自定义拖拽排序</button>
+                <button type="button" role="menuitem" data-tree-sort="name">按名称自动排序 (A-Z, 0-9)</button>
+                <button type="button" role="menuitem" data-tree-sort="position">按位置调整排序 (左上-右下)</button>
+                <div class="pj-tree-sort-note">排序设置仅当前项目生效</div>
+              </div>
+              <div class="pj-tree-more-menu" id="pjTreeMoreMenu" hidden role="menu">
+                <button type="button" role="menuitem" data-tree-action="download-all"><svg width="16" height="16"><use href="#pj-download"/></svg><span>下载图片</span></button>
+                <button type="button" role="menuitem" data-tree-action="select-all"><svg width="16" height="16"><use href="#pj-check"/></svg><span>全选设计图</span></button>
+                <button type="button" role="menuitem" data-tree-action="share"><svg width="16" height="16"><use href="#pj-share-arrow"/></svg><span>分享设计稿</span></button>
+              </div>
+              <div class="pj-sp-bl-searchbox" id="pjSpBlSearchBox" hidden>
+                <svg width="16" height="16"><use href="#pj-search"/></svg>
+                <input id="pjSpBlSearch" type="search" placeholder="搜索画板、图层文字或颜色" autocomplete="off" title="支持画板名、设计稿名、图层文字、颜色值（如 #2878ff）">
+              </div>
+              <div class="pj-tree-line"></div>
+              <button class="pj-tree-new" id="pjTreeNewGroup" type="button"><svg width="16" height="16"><use href="#i-add"/></svg><span>新建分组</span><kbd>Shift + N</kbd></button>
+                    <button class="pj-stale" id="pjStale" type="button" hidden><span id="pjStaleText">有设计稿来自旧版解析</span><b>重新上传更新</b></button>
+            </div>
+            <div class="pj-tree-scroll" id="pjTreeScroll"></div>
+          </div>
+        </aside>
+        <div class="pj-scrim" id="pjScrim" hidden></div>
+        <button class="pj-tree-fab" id="pjTreeFab" type="button" aria-label="打开页面列表"><svg width="18" height="18"><use href="#pj-layers"/></svg><span>页面</span></button>
+
+        <main class="pj-canvas" id="pjCanvas">
+          <div class="pj-world" id="pjWorld"><div class="pj-zoom" id="pjZoom"></div></div>
+          <div class="pj-cursors" id="pjCursors" aria-hidden="true"></div>
+          <div class="pj-loading" id="pjLoading" hidden role="status" aria-live="polite">
+            <span class="pj-loading-spinner" aria-hidden="true"></span>
+            <b>正在载入设计稿…</b>
+            <p>首次打开会同步云端最新版本</p>
+          </div>
+          <div class="pj-sp-crumb" id="pjSpCrumb" hidden>
+            <button type="button" class="pj-sp-crumb-more" id="pjSpCrumbMore" aria-label="打开图层"><svg width="18" height="18"><use href="#pj-more"/></svg></button>
+            <span id="pjSpCrumbText">画板 · 版本1</span>
+          </div>
+          <button type="button" class="pj-sp-help" id="pjSpHelp" hidden aria-label="帮助"><svg width="20" height="20"><use href="#pj-help"/></svg></button>
+          <button type="button" class="pj-sp-side-toggle" id="pjSpSideToggle" hidden aria-label="展开图层"><svg width="20" height="20"><use href="#pj-chevron-right"/></svg></button>
+          <div class="pj-empty" id="pjEmpty" hidden>
+            <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true"><rect x="10" y="18" width="64" height="48" rx="8" fill="#ffffff" stroke="#e4e4e5"/><path d="M10 28h64" stroke="#eeeff1"/><path d="m22 56 13-13 8 8 7-7 12 12" fill="none" stroke="#c9ced6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="38" r="4" fill="#e4e7ec"/></svg>
+            <h2>上传设计稿，开始交付</h2>
+            <p>粘贴 Figma 文件链接、拖入 `.fig` 文件，或安装 Figma 插件直接发送选中画板。解析后会生成可标注、可切图、可复制的画板。也支持 Sketch、PSD 和常见图片格式。</p>
+            <button class="pj-empty-upload" id="pjEmptyUpload" type="button"><svg width="16" height="16"><use href="#pj-download"/></svg>上传设计稿</button>
+            <button class="pj-empty-cloud" id="pjEmptyCloud" type="button" hidden>从云端载入</button>
+            <span class="pj-empty-note">也可以先<button type="button" id="pjEmptySample">看一个示例设计稿</button></span>
+          </div>
+          <div class="pj-alt" id="pjAlt" hidden></div>
+          <div class="pj-zoombar" id="pjZoombar">
+            <button class="pj-zoom-btn" type="button" data-zoom="out" aria-label="缩小"><svg width="20" height="20"><use href="#pj-minus"/></svg></button>
+            <button class="pj-zoom-num" id="pjZoomNum" type="button" aria-haspopup="true">100%</button>
+            <button class="pj-zoom-btn" type="button" data-zoom="in" aria-label="放大"><svg width="20" height="20"><use href="#pj-plus"/></svg></button>
+            <span class="pj-zoom-sep"></span>
+            <button class="pj-zoom-btn" id="pjFullBtn" type="button" data-zoom="full" aria-label="演示模式"><svg width="20" height="20"><use href="#pj-full"/></svg></button>
+          </div>
+          <div class="pj-zoom-menu" id="pjZoomMenu" hidden>
+            <button type="button" data-setzoom="fit">适应画布</button>
+            <button type="button" data-setzoom="0.5">50%</button>
+            <button type="button" data-setzoom="1">100%</button>
+            <button type="button" data-setzoom="2">200%</button>
+          </div>
+          <button class="pj-exit-full" id="pjExitFull" type="button" hidden>退出演示</button>
+          <div class="pj-fileover" id="pjFileOver" hidden>
+            <div class="pj-fileover-card">
+              <svg width="26" height="26"><use href="#pj-download"/></svg>
+              <b>松开即可上传设计稿</b>
+              <span>Sketch、PSD、Figma、SVG、PNG、JPG、WebP</span>
+            </div>
+          </div>
+          <div class="pj-shift-tip" id="pjShiftTip" role="status" hidden>
+            <svg class="pj-shift-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#2878ff"/><path d="M10 8.6v5.1" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="5.7" r="1.1" fill="#fff"/></svg>
+            <span class="pj-shift-text">按住 shift 可选择多个设计图，或使用鼠标右键框选多个图</span>
+            <button class="pj-shift-dismiss" id="pjShiftTipDismiss" type="button">不再提醒</button>
+          </div>
+          <div class="pj-selbar" id="pjSelBar" role="toolbar" aria-label="批量操作" hidden>
+            <b id="pjSelCount">已选 0 张设计图</b>
+            <span class="pj-selbar-sep" aria-hidden="true"></span>
+            <button type="button" data-sel-act="download">下载设计图</button>
+            <button type="button" data-sel-act="slices">下载切图</button>
+            <button type="button" data-sel-act="move">移动至分组</button>
+            <button type="button" data-sel-act="copy">复制</button>
+            <button type="button" data-sel-act="delete" class="is-danger">删除</button>
+            <button type="button" data-sel-act="clear" class="pj-selbar-clear" aria-label="取消选择">取消选择</button>
+          </div>
+        </main>
+
+        <section class="pj-code-stage" id="pjCodeStage" hidden aria-label="代码">
+          <header class="pj-code-head">
+            <div class="pj-code-nav">
+              <button type="button" class="pj-code-iconbtn" id="pjCodeTreeBtn" aria-label="页面列表" aria-expanded="false" aria-controls="pjTree" title="页面列表"><svg width="18" height="18"><use href="#pj-layers"/></svg></button>
+              <button type="button" class="pj-code-iconbtn" id="pjCodePrev" aria-label="上一张设计图" title="上一张设计图"><svg width="18" height="18"><use href="#pj-chevron-left"/></svg></button>
+              <button type="button" class="pj-code-board" id="pjCodeBoardBtn" aria-haspopup="true" aria-expanded="false" title="打开页面列表"><span class="pj-code-board-name" id="pjCodeBoardName"></span><span class="pj-code-board-pos" id="pjCodeBoardPos"></span></button>
+              <button type="button" class="pj-code-iconbtn" id="pjCodeNext" aria-label="下一张设计图" title="下一张设计图"><svg width="18" height="18"><use href="#pj-chevron-right"/></svg></button>
+            </div>
+            <div class="pj-code-segs">
+              <span class="pj-seg pj-code-seg" role="group" aria-label="代码范围">
+                <button type="button" data-code-mode="page" class="is-active" aria-pressed="true">整页</button>
+                <button type="button" data-code-mode="layer" aria-pressed="false">图层</button>
+              </span>
+              <button type="button" class="pj-code-chip pj-code-langbtn" id="pjCodeLangBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pjCodeLangPop" title="代码语言"><span class="pj-code-chip-label">语言</span><span id="pjCodeLangText">HTML</span><svg width="16" height="16"><use href="#pj-chevron-down"/></svg></button>
+              <span class="pj-seg pj-code-seg" id="pjCodeStyleSeg" role="group" aria-label="样式">
+                <button type="button" data-code-style="css" class="is-active" aria-pressed="true">CSS</button>
+                <button type="button" data-code-style="tailwind" aria-pressed="false">Tailwind</button>
+              </span>
+            </div>
+            <button type="button" class="pj-code-iconbtn pj-code-panebtn" id="pjCodeRefBtn" aria-label="设计图" aria-pressed="false" title="显示或隐藏设计图"><svg width="18" height="18"><use href="#pj-board"/></svg></button>
+            <button type="button" class="pj-code-iconbtn pj-code-panebtn" id="pjCodeSideBtn" aria-label="概览" aria-pressed="false" title="显示或隐藏概览"><svg width="18" height="18"><use href="#pj-sidebar"/></svg></button>
+            <div class="pj-code-opt">
+              <button type="button" class="pj-code-chip" id="pjCodeOptBtn" aria-haspopup="true" aria-expanded="false" aria-controls="pjCodeOptPop" title="单位、布局与换行"><span id="pjCodeOptText">px · 自动布局</span><svg width="16" height="16"><use href="#pj-chevron-down"/></svg></button>
+              <div class="pj-code-pop" id="pjCodeOptPop" hidden>
+                <div class="pj-code-pop-row"><span class="pj-code-pop-label">单位</span><span class="pj-seg pj-code-seg" role="group" aria-label="单位" id="pjCodeUnitSeg"></span></div>
+                <div class="pj-code-pop-row"><span class="pj-code-pop-label">布局</span><span class="pj-seg pj-code-seg" role="group" aria-label="布局" id="pjCodeLayoutSeg"></span></div>
+                <div class="pj-code-pop-row"><span class="pj-code-pop-label">换行</span><span class="pj-seg pj-code-seg" role="group" aria-label="换行" id="pjCodeWrapSeg"></span></div>
+                <p class="pj-code-pop-note" id="pjCodeOptNote">单位、布局和换行记在这个浏览器里，下次打开沿用。</p>
+              </div>
+            </div>
+            <div class="pj-code-actions">
+              <button type="button" class="pj-code-btn" id="pjCodeCopyAll"><svg width="14" height="14"><use href="#pj-copy"/></svg>复制</button>
+              <button type="button" class="pj-code-btn is-primary" id="pjCodeDownload"><svg width="14" height="14"><use href="#pj-download"/></svg><span id="pjCodeDownloadText">下载代码包</span></button>
+            </div>
+          </header>
+          <div class="pj-code-menu" id="pjCodeLangPop" role="menu" aria-label="代码语言" hidden></div>
+          <div class="pj-code-body">
+            <div class="pj-code-ref">
+              <div class="pj-code-ref-head"><b>设计图</b><span id="pjCodeRefSize"></span></div>
+              <div class="pj-code-ref-foot" id="pjCodeRefHint">点击图层，在代码里找到它</div>
+            </div>
+            <div class="pj-code-main">
+              <div class="pj-code-tabs" id="pjCodeTabs" role="tablist" aria-label="代码文件"></div>
+              <pre class="pj-code-pre" id="pjCodeBody" role="tabpanel" tabindex="0"></pre>
+              <div class="pj-code-mapbody" id="pjCodeCardMapBody" role="tabpanel" tabindex="0" hidden></div>
+              <div class="pj-code-bar">
+                <span class="pj-code-bar-file" id="pjCodeFileInfo"></span>
+                <span class="pj-code-bar-sel" id="pjCodeSel" hidden></span>
+                <span class="pj-code-bar-status" id="pjCodeStatus" role="status" aria-live="polite"></span>
+              </div>
+            </div>
+            <aside class="pj-code-side" id="pjCodeSide" aria-label="概览"></aside>
+          </div>
+          <div class="pj-code-empty" id="pjCodeEmpty" hidden></div>
+        </section>
+
+        <button class="pj-spec-fab" id="pjSpecFab" type="button" aria-pressed="false"><svg width="16" height="16"><use href="#pj-ruler"/></svg><span>标注</span></button>
+
+        <aside class="pj-history" id="pjHistory" aria-label="历史版本" hidden>
+          <div class="pj-history-head">
+            <b>历史版本</b>
+            <button class="pj-history-x" id="pjHistoryClose" type="button" aria-label="关闭历史版本"><svg width="18" height="18"><use href="#pj-spec-close"/></svg></button>
+          </div>
+          <div class="pj-history-body" id="pjHistoryBody"></div>
+          <div class="pj-history-compare" id="pjHistoryCompare" hidden></div>
+          <div class="pj-history-foot" id="pjHistoryFoot">重新上传同一份设计稿时，上一版会留在这里</div>
+        </aside>
+
+        <aside class="pj-spec" id="pjSpec" aria-label="标注面板" hidden>
+          <button class="pj-spec-grab" id="pjSpecGrab" type="button" aria-label="收起或展开标注面板"></button>
+          <button class="pj-spec-x" id="pjSpecClose" type="button" aria-label="关闭标注"><svg width="18" height="18"><use href="#pj-spec-close"/></svg></button>
+          <div class="pj-spec-device" id="pjSpecDeviceBar">
+            <span class="pj-sp-device-glyph"><svg width="20" height="20"><use href="#pj-phone"/></svg></span>
+            <b class="pj-spec-device-name" id="pjSpecDevice">iOS</b>
+            <span class="pj-spec-device-size" id="pjSpecDeviceSize">750 × 1334 pt</span>
+            <button class="pj-sp-devchev" type="button" aria-label="切换单位"><svg width="18" height="18"><use href="#pj-chevron-down"/></svg></button>
+            <span class="pj-spec-device-tag" id="pjSpecBoard" hidden>画板</span>
+          </div>
+          <div class="pj-spec-body" id="pjSpecBody"></div>
+          <div class="pj-sp-quick" id="pjSpecQuick">
+            <button type="button" data-spec-tab-switch="layers"><svg width="14" height="14"><use href="#pj-spec-layers"/></svg>图层<span class="pj-spec-count" id="pjSpecLayerCount">0</span></button>
+            <button type="button" data-spec-tab-switch="code"><svg width="14" height="14"><use href="#pj-spec-code"/></svg>代码</button>
+            <button type="button" data-spec-tab-switch="handoff"><svg width="14" height="14"><use href="#pj-download"/></svg>交付</button>
+          </div>
+          <div class="pj-spec-foot" id="pjSpecFoot">
+            <span class="pj-spec-unit" id="pjSpecUnit">单击数值即可复制 · 单位 1x</span>
+            <button class="pj-spec-copyall" id="pjSpecCopyAll" type="button" hidden><svg width="14" height="14"><use href="#pj-copy"/></svg>复制 CSS</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="pj-eyedropper-loupe" id="pjEyedropperLoupe" hidden aria-hidden="true">
+        <canvas id="pjEyedropperCanvas" width="96" height="96"></canvas>
+        <span class="pj-eyedropper-cross"></span>
+        <div class="pj-eyedropper-readout"><span id="pjEyedropperLoupeRgb">RGB 40, 120, 255</span><strong id="pjEyedropperLoupeHex">#2878FF</strong></div>
+      </div>
+
+      <div class="pj-slice-pop pj-eyedropper-pop" id="pjEyedropperPop" hidden role="dialog" aria-labelledby="pjEyedropperTitle">
+        <div class="pj-slice-head"><span class="pj-slice-title" id="pjEyedropperTitle">提取颜色</span></div>
+        <div class="pj-slice-body">
+          <div class="pj-eyedropper-row"><i id="pjEyedropperSwatch"></i><div><strong id="pjEyedropperHex">#2878FF</strong><span id="pjEyedropperRgb">RGB 40, 120, 255</span></div></div>
+          <div class="pj-eyedropper-actions"><button class="pj-slice-download" type="button" id="pjEyedropperCopyHex">复制 HEX</button><button class="pj-slice-download" type="button" id="pjEyedropperCopyRgb">复制 RGB</button></div>
+        </div>
+      </div>
+
+      <div class="pj-menu pj-sp-more-menu" id="pjSpMoreMenu" hidden role="menu">
+        <button type="button" data-sp-more="shortcuts"><svg width="18" height="18"><use href="#pj-keyboard"/></svg><span>快捷键</span></button>
+        <button type="button" data-sp-more="settings"><svg width="18" height="18"><use href="#pj-settings"/></svg><span>设置</span></button>
+      </div>
+
+      <div class="pj-slice-pop pj-spec-shortcuts-pop" id="pjShortcutsPop" hidden role="dialog" aria-labelledby="pjShortcutsTitle">
+        <div class="pj-slice-head"><span class="pj-slice-title" id="pjShortcutsTitle">快捷键</span></div>
+        <div class="pj-slice-body pj-shortcuts-list">
+          <div><span>移动画布</span><kbd>Ctrl + 空格</kbd></div>
+          <div><span>缩放画布</span><kbd>Ctrl + 滚轮</kbd></div>
+          <div><span>全览当前分组</span><kbd>F</kbd></div>
+          <div><span>撤销</span><kbd>Ctrl + Z</kbd></div>
+          <div><span>删除设计稿</span><kbd>Delete</kbd></div>
+          <div><span>返回 / 关闭</span><kbd>Esc</kbd></div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-settings-dialog" id="pjSpecSettingsPop" hidden>
+        <div class="pj-dialog-card pj-settings-card" role="dialog" aria-modal="true" aria-labelledby="pjSpecSettingsTitle">
+          <div class="pj-dialog-head">
+            <h2 id="pjSpecSettingsTitle">设置</h2>
+            <button class="pj-dialog-close" type="button" id="pjSpecSettingsClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-settings-body">
+            <section class="pj-settings-group">
+              <h3 class="pj-settings-group-title">标注</h3>
+              <label class="pj-setting-row">
+                <span class="pj-setting-text"><strong>数值保留小数</strong><em>标注内的数值保留 1 位小数</em></span>
+                <span class="pj-setting-switch"><input type="checkbox" id="pjSpecKeepDecimals"><span class="pj-setting-track"></span></span>
+              </label>
+              <label class="pj-setting-row">
+                <span class="pj-setting-text"><strong>隐藏切图虚线框</strong><em>隐藏切图的虚线框</em></span>
+                <span class="pj-setting-switch"><input type="checkbox" id="pjSpecHideSliceGuides"><span class="pj-setting-track"></span></span>
+              </label>
+              <div class="pj-setting-row">
+                <span class="pj-setting-text"><strong>颜色显示</strong><em>标注内颜色的默认显示格式</em></span>
+                <select id="pjSpecColorMode" aria-label="颜色显示"><option value="rgba">RGBA</option><option value="rgb">RGB</option><option value="hex">HEX</option></select>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-menu" id="pjMoreMenu" hidden role="menu">
+        <button type="button" data-pj-menu="resource"><svg width="18" height="18"><use href="#pj-grid"/></svg><span>资源库</span></button>
+        <div class="pj-menu-divider"></div>
+        <button type="button" data-pj-menu="delivery"><svg width="18" height="18"><use href="#pj-check"/></svg><span>交付看板</span></button>
+        <button type="button" data-pj-menu="copy"><svg width="18" height="18"><use href="#pj-copy"/></svg><span>复制项目</span></button>
+        <button type="button" data-pj-menu="settings"><svg width="18" height="18"><use href="#pj-settings"/></svg><span>项目设置</span></button>
+      </div>
+
+      <div class="pj-context" id="pjContext" hidden role="menu" aria-label="设计图操作">
+        <div class="pj-context-body" id="pjContextBody"></div>
+      </div>
+
+      <div class="pj-context is-group" id="pjGroupContext" hidden role="menu" aria-label="文件夹操作">
+        <div class="pj-context-body" id="pjGroupContextBody"></div>
+      </div>
+
+      <div class="pj-user-menu" id="pjUserMenu" hidden>
+        <div class="pj-user-head"><span class="pj-user-avatar" id="pjUserAvatar">D</span><div><strong id="pjUserName">云图用户</strong><span id="pjUserAccount">demo@yuntu.design</span></div></div>
+        <button type="button" class="pj-user-out" data-pj-user="out">退出登录</button>
+      </div>
+
+      <div class="pj-comment-pop" id="pjCommentPop" hidden>
+        <div class="pj-comment-head">
+          <span id="pjCommentIndex">评论</span>
+          <div class="pj-comment-head-actions">
+            <button class="pj-comment-resolve" type="button" id="pjCommentResolve" hidden>解决</button>
+            <button type="button" id="pjCommentClose" aria-label="关闭"><svg width="16" height="16"><use href="#pj-close"/></svg></button>
+          </div>
+        </div>
+        <div class="pj-comment-thread" id="pjCommentThread"></div>
+        <div class="pj-comment-review" id="pjCommentReview">
+          <label for="pjCommentReviewer">验收人</label>
+          <select id="pjCommentReviewer" aria-label="验收人"></select>
+          <button type="button" id="pjCommentApprove" hidden>通过</button>
+        </div>
+        <div class="pj-comment-context" id="pjCommentContext" hidden><span id="pjCommentContextText"></span><button type="button" id="pjCommentContextClear">取消</button></div>
+        <textarea id="pjCommentText" maxlength="1000" placeholder="写下你的想法…"></textarea>
+        <div class="pj-comment-mentions" id="pjCommentMentions" hidden></div>
+        <div class="pj-comment-foot"><span id="pjCommentHint">仅项目成员可见</span><button type="button" id="pjCommentSend">发布</button></div>
+      </div>
+
+      <div class="pj-notify-pop" id="pjNotifyPop" hidden>
+        <div class="pj-notify-head">
+          <b>通知</b>
+          <button type="button" id="pjNotifyClose" aria-label="关闭"><svg width="16" height="16"><use href="#pj-close"/></svg></button>
+        </div>
+        <div class="pj-notify-tools">
+          <div class="pj-notify-tabs">
+            <button type="button" class="is-active" data-notify-filter="all">全部</button>
+            <button type="button" data-notify-filter="unread">未读</button>
+          </div>
+          <select id="pjNotifyProject" aria-label="按项目筛选"><option value="">全部项目</option></select>
+          <button type="button" class="pj-notify-readall" id="pjNotifyReadAll">全部已读</button>
+        </div>
+        <div class="pj-notify-list" id="pjNotifyList"></div>
+      </div>
+
+      <div class="pj-share-layer" id="pjShareDialog" hidden>
+        <section class="pj-share-popover" role="dialog" aria-modal="false" aria-labelledby="pjShareTitle">
+          <div class="pj-share-head">
+            <h2 id="pjShareTitle">分享项目</h2>
+            <span class="pj-share-avatar" id="pjShareAvatar" aria-hidden="true">云</span>
+          </div>
+          <div class="pj-share-body">
+            <p class="pj-share-lock" id="pjShareLock" hidden>只有项目管理员可以修改分享设置，你仍可以复制链接。</p>
+            <section class="pj-share-group">
+              <p class="pj-share-label">通过链接邀请</p>
+              <div class="pj-link-row">
+                <button class="pj-link-select" id="pjSharePerm" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span id="pjSharePermText">获得链接的人可查看该项目</span>
+                  <svg viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2.2 3.8 2.8 2.7 2.8-2.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="pj-copy-link" type="button" id="pjCopyLink">复制链接</button>
+              </div>
+              <div class="pj-share-perm-menu" id="pjSharePermMenu" role="listbox" hidden>
+                <button type="button" data-share-perm="view">获得链接的人可查看该项目</button>
+                <button type="button" data-share-perm="download">获得链接的人可查看并下载原始文件</button>
+              </div>
+              <div class="pj-seg pj-share-mode" id="pjShareMode" role="tablist" aria-label="链接类型">
+                <button type="button" role="tab" aria-selected="true" data-share-mode="project">项目链接</button>
+                <button type="button" role="tab" aria-selected="false" data-share-mode="prototype">原型演示链接</button>
+              </div>
+              <input id="pjShareLink" class="pj-share-url" type="text" readonly value="">
+              <div class="pj-link-card">
+                <label class="pj-expiry" for="pjShareExpiry">
+                  链接有效期：
+                  <select id="pjShareExpiry">
+                    <option value="0">永久</option>
+                    <option value="7">7 天</option>
+                    <option value="14" selected>14 天</option>
+                    <option value="30">30 天</option>
+                  </select>
+                </label>
+                <p class="pj-link-hint">到期后项目内成员仍可以通过此链接访问，不在项目内的成员无法加入</p>
+                <div class="pj-share-meta">
+                  <span id="pjShareVisits">还没有人访问</span>
+                  <span class="pj-share-pass">
+                    <input id="pjSharePassword" type="text" maxlength="40" placeholder="访问密码（可选）" autocomplete="off">
+                    <button type="button" id="pjSharePasswordSave">保存</button>
+                  </span>
+                </div>
+                <div class="pj-share-checks">
+                  <label class="pj-share-check"><input type="checkbox" id="pjShareVersions"><span>允许访客查看历史版本</span></label>
+                  <label class="pj-share-check"><input type="checkbox" id="pjShareWatermark"><span>画布叠加水印</span></label>
+                </div>
+              </div>
+            </section>
+
+            <section class="pj-share-group">
+              <p class="pj-share-label">通过账号邀请</p>
+              <div class="pj-invite-field">
+                <input id="pjShareInviteInput" type="text" placeholder="输入邮箱或手机号，邀请对方加入项目" aria-label="邀请项目成员">
+                <button type="button" id="pjShareInviteBtn">邀请</button>
+              </div>
+              <div class="pj-invite-tip" id="pjShareTip">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.7" stroke="currentColor" stroke-width="1.2"/><path d="M8 7.1v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.7" r=".85" fill="currentColor"/></svg>
+                <p>邀请加入项目后，为其分配该项目下的角色，<br>不同项目角色互相独立</p>
+                <button class="pj-tip-close" type="button" id="pjShareTipClose" aria-label="关闭提示"><svg viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2.2 2.2 5.6 5.6M7.8 2.2 2.2 7.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+              </div>
+            </section>
+
+          </div>
+        </section>
+      </div>
+
+      <div class="pj-dialog pj-download-dialog" id="pjComboDialog" hidden>
+        <div class="pj-download-card" role="dialog" aria-modal="true" aria-labelledby="pjComboTitle">
+          <div class="pj-download-head">
+            <h2 id="pjComboTitle">下载组合图</h2>
+            <button class="pj-download-close" type="button" data-combo-close="1" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-combo-preview is-transparent" id="pjComboPreview"><span class="pj-combo-loading">正在生成预览…</span></div>
+          <div class="pj-combo-footer">
+            <div class="pj-combo-controls">
+              <span class="pj-combo-label">清晰度</span>
+              <label class="pj-radio"><input type="radio" name="pjComboQuality" value="normal" checked><i></i>标清</label>
+              <label class="pj-radio"><input type="radio" name="pjComboQuality" value="high"><i></i>高清</label>
+              <span class="pj-combo-split">|</span>
+              <span class="pj-combo-label">下载格式</span>
+              <label class="pj-radio"><input type="radio" name="pjComboType" value="jpeg"><i></i>JPEG</label>
+              <label class="pj-radio"><input type="radio" name="pjComboType" value="png" checked><i></i>PNG</label>
+            </div>
+            <button class="pj-combo-download" type="button" id="pjComboDownload">下载组合图</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-compare-dialog" id="pjCompareDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjCompareTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjCompareTitle">版本对比</b>
+              <p class="pj-dialog-sub" id="pjCompareSub"></p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjCompareClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-compare-toolbar">
+            <div class="pj-compare-tabs">
+              <button type="button" data-compare-mode="side" class="is-active">并排</button>
+              <button type="button" data-compare-mode="overlay">叠加</button>
+              <button type="button" data-compare-mode="diff">差异清单</button>
+            </div>
+            <div class="pj-compare-nav">
+              <button type="button" id="pjComparePrev">上一张</button>
+              <span id="pjCompareBoardName"></span>
+              <button type="button" id="pjCompareNext">下一张</button>
+            </div>
+          </div>
+          <div class="pj-compare-stage" id="pjCompareStage">
+            <div class="pj-compare-side" id="pjCompareSide"></div>
+            <div class="pj-compare-overlay-wrap" id="pjCompareOverlay" hidden>
+              <div class="pj-compare-overlay" id="pjCompareOverlayStage"></div>
+              <input type="range" id="pjCompareSlider" min="0" max="100" value="50" aria-label="叠加比例">
+            </div>
+            <div class="pj-compare-diff" id="pjCompareDiff" hidden></div>
+          </div>
+          <div class="pj-compare-foot">
+            <span id="pjCompareHint"></span>
+            <button class="pj-history-restore" type="button" id="pjCompareRestore">恢复到这个版本</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-check-dialog" id="pjDeliveryCheck" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjCheckTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjCheckTitle">交付检查</b>
+              <p class="pj-dialog-sub" id="pjCheckSub"></p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjCheckClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-check-summary" id="pjCheckSummary"></div>
+          <div class="pj-check-body" id="pjCheckBody"></div>
+          <div class="pj-check-foot">
+            <span id="pjCheckFoot"></span>
+            <div class="pj-check-actions">
+              <button type="button" id="pjCheckFix" class="is-primary">整理可修复项</button>
+              <button type="button" id="pjCheckCopy">复制清单</button>
+              <button type="button" id="pjCheckAgain">重新检查</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-fix-dialog" id="pjDeliveryFix" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjFixTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjFixTitle">整理交付提醒</b>
+              <p class="pj-dialog-sub" id="pjFixSub"></p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjFixClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-fix-summary" id="pjFixSummary"></div>
+          <div class="pj-fix-body" id="pjFixBody"></div>
+          <div class="pj-fix-foot">
+            <span>只改图层名称、切图重名和能从本稿推导的文字样式；不改尺寸和内容。</span>
+            <div class="pj-fix-actions">
+              <button type="button" id="pjFixCancel">取消</button>
+              <button type="button" id="pjFixApply" class="is-primary">应用整理</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-res-dialog" id="pjResourceDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjResTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjResTitle">项目资源库</b>
+              <p class="pj-dialog-sub" id="pjResSub"></p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjResClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-res-toolbar">
+            <div class="pj-res-summary" id="pjResSummary"></div>
+            <div class="pj-res-tools">
+              <input type="search" id="pjResSearch" placeholder="搜索颜色、字体、数值" aria-label="搜索资源">
+              <button type="button" id="pjResCopyCss">复制 CSS 变量</button>
+            </div>
+          </div>
+          <div class="pj-res-body" id="pjResBody"></div>
+          <div class="pj-res-foot" id="pjResFoot"></div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-board-dialog" id="pjDeliveryBoard" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjBoardTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjBoardTitle">交付看板</b>
+              <p class="pj-dialog-sub" id="pjBoardSub"></p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjBoardClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-board-summary" id="pjBoardSummary"></div>
+          <div class="pj-board-tools">
+            <div class="pj-board-filters" id="pjBoardFilters">
+              <button type="button" data-board-filter="all" class="is-active">全部</button>
+              <button type="button" data-board-filter="blocked">必须处理</button>
+              <button type="button" data-board-filter="ready">可交付</button>
+              <button type="button" data-board-filter="comments">有未处理评论</button>
+            </div>
+            <input type="search" id="pjBoardSearch" placeholder="搜索设计稿" aria-label="搜索设计稿">
+          </div>
+          <div class="pj-board-body" id="pjBoardBody"></div>
+          <div class="pj-board-foot">
+            <span>错误阻塞交付；提醒确认后可交付。评论状态来自当前项目评论。</span>
+            <div class="pj-board-actions">
+              <button type="button" id="pjBoardCopyAll">复制全部清单</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-slice-pop" id="pjSlicePop" hidden role="dialog" aria-labelledby="pjSliceTitle">
+        <div class="pj-slice-head"><span class="pj-slice-title" id="pjSliceTitle">切图</span></div>
+        <div class="pj-slice-body">
+          <div class="pj-slice-name-row">
+            <span class="pj-slice-name-label">切图名称</span>
+            <input class="pj-slice-name" id="pjSliceName" type="text" value="">
+          </div>
+          <div class="pj-slice-cols">
+            <div class="pj-slice-col">
+              <span class="pj-slice-label">下载切图样式</span>
+              <div class="pj-slice-select">
+                <select id="pjSliceStyle" aria-label="下载切图样式"><option value="png">PNG</option></select>
+                <svg width="12" height="12" aria-hidden="true"><use href="#pj-chevron-down"/></svg>
+              </div>
+            </div>
+            <div class="pj-slice-col">
+              <span class="pj-slice-label">切图使用平台</span>
+              <div class="pj-slice-select">
+                <select id="pjSlicePlatform" aria-label="切图使用平台">
+                  <option value="ios">iOS</option>
+                  <option value="android">Android</option>
+                  <option value="web">Web</option>
+                </select>
+                <svg width="12" height="12" aria-hidden="true"><use href="#pj-chevron-down"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="pj-slice-scales">
+            <label class="pj-check"><input type="checkbox" value="1"><span class="pj-check-box"></span>标准点 @1x</label>
+            <label class="pj-check"><input type="checkbox" value="2"><span class="pj-check-box"></span>视网膜 @2x</label>
+            <label class="pj-check"><input type="checkbox" value="3" checked><span class="pj-check-box"></span>高清视网膜 @3x</label>
+          </div>
+          <p class="pj-slice-source" id="pjSliceSourceNote" hidden></p>
+          <div class="pj-slice-compress">
+            <span class="pj-slice-label">PNG 图片压缩</span>
+            <div class="pj-slice-select small">
+              <select id="pjSliceCompress" aria-label="PNG 图片压缩">
+                <option value="none">不压缩</option>
+                <option value="normal">普通压缩</option>
+                <option value="strong">深度压缩</option>
+              </select>
+              <svg width="12" height="12" aria-hidden="true"><use href="#pj-chevron-down"/></svg>
+            </div>
+          </div>
+          <button class="pj-slice-download" type="button" id="pjSliceDownload">下载选中页面全部切图</button>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-upload-dialog" id="pjUploadDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjUploadTitle">
+          <div class="pj-dialog-head">
+            <h2 id="pjUploadTitle">导入设计稿</h2>
+            <button class="pj-dialog-close" type="button" data-upload-close="1" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+
+          <p class="pj-dialog-sub" id="pjUploadSub">粘贴 Figma 文件链接、打开 `.fig` 文件，或使用 Figma / Adobe XD 插件直接发送选中画板。</p>
+
+          <div class="pj-upload-modes" role="tablist" aria-label="导入方式">
+            <button type="button" data-import-mode="link" class="is-active" role="tab" aria-selected="true" aria-controls="pjLinkPanel">Figma 链接</button>
+            <button type="button" data-import-mode="lanhu" role="tab" aria-selected="false" aria-controls="pjLanhuPanel">蓝湖链接</button>
+            <button type="button" data-import-mode="file" role="tab" aria-selected="false" aria-controls="pjFilePanel">本地文件</button>
+            <button type="button" data-import-mode="plugin" role="tab" aria-selected="false" aria-controls="pjPluginPanel">插件上传</button>
+          </div>
+
+          <div class="pj-import-link" id="pjLinkPanel" role="tabpanel">
+            <label class="pj-link-label" for="pjFigmaUrl">Figma 文件链接</label>
+            <div class="pj-link-row">
+              <input id="pjFigmaUrl" class="pj-link-input" type="url" spellcheck="false" autocomplete="off" placeholder="https://www.figma.com/design/…">
+              <button class="pj-link-paste" id="pjLinkPaste" type="button">粘贴</button>
+            </div>
+            <p class="pj-link-hint" id="pjLinkHint">支持整个文件的链接；链接里带 node-id 时只导入那一张画板。</p>
+
+            <div class="pj-token">
+              <div class="pj-token-head">
+                <label for="pjFigmaToken">Figma 访问令牌</label>
+                <span class="pj-token-badge" id="pjTokenBadge" hidden>已记住</span>
+                <button type="button" class="pj-token-clear" id="pjTokenClear" hidden>清除</button>
+              </div>
+              <div class="pj-link-row">
+                <input id="pjFigmaToken" class="pj-link-input" type="password" spellcheck="false" autocomplete="off" placeholder="figd_…（只保存在这台电脑）">
+              </div>
+              <p class="pj-link-hint">Figma 不允许匿名读取图层数据，需要填写一次个人访问令牌；令牌只存在本机浏览器，不会上传。</p>
+            </div>
+
+            <div class="pj-upload-features">
+              <span><i>1</i>链接 / .fig / 插件均可</span>
+              <span><i>2</i>画板与图层可标注</span>
+              <span><i>3</i>上传后可切图分享</span>
+            </div>
+            <p class="pj-link-hint">Figma 桌面版也可以安装 <code>figma-plugin/</code> 插件，选中画板后直接「发送到云图」，适合日常反复更新同一份设计稿。</p>
+
+            <div class="pj-upload-help">
+              <button class="pj-upload-help-toggle" type="button" id="pjFigHelp" aria-expanded="false" aria-controls="pjFigHelpBody">
+                <span>怎么获取 Figma 访问令牌？</span>
+                <svg width="12" height="12" aria-hidden="true"><use href="#pj-chevron-down"/></svg>
+              </button>
+              <div class="pj-upload-help-body" id="pjFigHelpBody" hidden>
+                <ol>
+                  <li><span>1</span><div><b>打开 Figma 的个人设置</b><em>右上角头像 → Settings → Security → Personal access tokens。</em></div></li>
+                  <li><span>2</span><div><b>生成一个只读令牌</b><em>File content 选 Read only，复制以 figd_ 开头的令牌。</em></div></li>
+                  <li><span>3</span><div><b>粘贴到上面并导入</b><em>之后打开任何有权限的 Figma 链接都不用再填。</em></div></li>
+                </ol>
+                <p>复制链接：在 Figma 里右键文件 → Copy link to file，或直接复制浏览器地址。整个文件会按 Figma 页面分组导入，带 node-id 的链接只导入那张画板。</p>
+                <a class="pj-link-external" href="https://www.figma.com/settings" target="_blank" rel="noopener">打开 Figma 设置 ↗</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="pj-import-link" id="pjLanhuPanel" role="tabpanel" hidden>
+            <label class="pj-link-label" for="pjLanhuUrl">蓝湖项目链接</label>
+            <div class="pj-link-row">
+              <input id="pjLanhuUrl" class="pj-link-input" type="url" spellcheck="false" autocomplete="off" placeholder="https://lanhuapp.com/web/#/item/project/stage?tid=…&pid=…">
+              <button class="pj-link-paste" id="pjLanhuPaste" type="button">粘贴</button>
+            </div>
+            <p class="pj-link-hint">打开蓝湖项目后复制浏览器地址；会导入这个项目里的整组设计图。</p>
+
+            <div class="pj-token">
+              <div class="pj-token-head">
+                <label for="pjLanhuCookie">蓝湖 Cookie</label>
+                <span class="pj-token-badge" id="pjLanhuBadge" hidden>已记住</span>
+                <button type="button" class="pj-token-clear" id="pjLanhuClear" hidden>清除</button>
+              </div>
+              <div class="pj-link-row">
+                <input id="pjLanhuCookie" class="pj-link-input" type="password" spellcheck="false" autocomplete="off" placeholder="从开发者工具 Network 里复制整段 Cookie">
+              </div>
+              <p class="pj-link-hint">Cookie 只存在本机浏览器，导入时由本机服务端转发给蓝湖，不写入项目、不上传。登录过期后重新复制一次即可。</p>
+            </div>
+
+            <div class="pj-link-row" style="margin-top:10px">
+              <button class="pj-link-paste" type="button" id="pjLanhuCheck">测试连接</button>
+              <button class="pj-link-paste" type="button" id="pjLanhuDiffBtn">检查差异</button>
+              <span class="pj-link-hint" id="pjLanhuCheckState" style="margin:0;align-self:center"></span>
+            </div>
+            <p class="pj-link-hint">复制的是 Request Headers 里的整段 Cookie（形如 <code>a=…; b=…</code>），不要带 <code>Cookie:</code> 前缀，也不要复制 Response 里的 Set-Cookie。</p>
+
+            <div class="pj-lanhu-diff" id="pjLanhuDiff" hidden>
+              <div class="pj-lanhu-diff-summary" id="pjLanhuDiffSummary"></div>
+              <div class="pj-lanhu-diff-list" id="pjLanhuDiffList"></div>
+              <div class="pj-lanhu-hint">未变 = 名称、尺寸和蓝湖更新时间都未变；需要强制刷新时勾选「未变」再导入。</div>
+            </div>
+
+            <div class="pj-upload-features">
+              <span><i>1</i>整组设计图一次导入</span>
+              <span><i>2</i>保留图层与文字</span>
+              <span><i>3</i>图片可直接标注</span>
+            </div>
+          </div>
+
+          <div class="pj-import-file" id="pjFilePanel" role="tabpanel" hidden>
+            <label class="pj-drop" id="pjDrop">
+              <input id="pjFileInput" type="file" multiple accept=".fig,.sketch,.psd,.psb,.svg,.png,.jpg,.jpeg,.webp">
+              <span class="pj-drop-art"><svg width="30" height="30"><use href="#pj-download"/></svg></span>
+              <b>把 Figma / Sketch / PSD / 图片拖到这里，或点击选择文件</b>
+              <span>支持 Figma `.fig` 本地文件；也可以用上面的「Figma 链接」或 Figma 插件 · 单个文件 1GB 以内</span>
+            </label>
+            <p class="pj-link-hint">本地文件先保存在浏览器；连接云端后会同步到自己的服务器，换电脑也能打开。</p>
+          </div>
+
+          <div class="pj-import-link" id="pjPluginPanel" role="tabpanel" hidden>
+            <p class="pj-link-hint">插件会把选中的画板直接发送到当前项目，不会经过浏览器解析。先在项目设置 → 开发者创建一个可写 Token，再填到插件里。</p>
+            <div class="pj-upload-features">
+              <span><i>1</i>选中画板直接发送</span>
+              <span><i>2</i>自动带上文字和形状图层</span>
+              <span><i>3</i>同名设计稿覆盖并保留版本</span>
+            </div>
+            <div class="pj-link-row" style="margin-top:12px">
+              <button class="pj-link-paste" type="button" data-plugin-page="figma">Figma 插件安装说明</button>
+              <button class="pj-link-paste" type="button" data-plugin-page="xd">Adobe XD 插件安装说明</button>
+            </div>
+            <p class="pj-link-hint">Figma：在 Figma 中选中画板 → 插件 → 发送到云图。XD：选中画板 → 插件 → 发送。Sketch 和 PSD 用「本地文件」导入，不需要插件。</p>
+          </div>
+
+          <div class="pj-upload-list" id="pjUploadList" hidden></div>
+          <div class="pj-upload-progress" id="pjUploadProgress" hidden>
+            <div class="pj-upload-bar"><i id="pjUploadBar"></i></div>
+            <span id="pjUploadStatus">正在解析…</span>
+          </div>
+          <div class="pj-upload-error" id="pjUploadError" role="alert" aria-live="polite" hidden></div>
+
+          <div class="pj-upload-tip">
+            <b>导入后会得到什么</b>
+            <span>画板尺寸与图层、颜色与字体、间距与圆角、每个图层的 CSS / iOS / Android 代码，以及可导出的切图。</span>
+          </div>
+
+          <div class="pj-dialog-foot pj-upload-foot" id="pjFileFoot">
+            <button class="pj-btn pj-btn-ghost pj-upload-sample" type="button" id="pjUploadSample" hidden>使用示例设计稿</button>
+            <span class="pj-upload-spacer"></span>
+            <button class="pj-btn pj-btn-ghost" type="button" id="pjUploadCancel" data-upload-close="1">取消</button>
+            <button class="pj-btn pj-btn-primary" type="button" id="pjUploadStart" disabled>从链接导入</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-delete-design-dialog" id="pjDeleteDesignDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjDeleteDesignTitle">
+          <div class="pj-dialog-head">
+            <h2 id="pjDeleteDesignTitle">删除设计稿</h2>
+            <button class="pj-dialog-close" type="button" id="pjDeleteDesignClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <p class="pj-dialog-sub" id="pjDeleteDesignText"></p>
+          <div class="pj-dialog-foot">
+            <button class="pj-btn pj-btn-ghost" type="button" id="pjDeleteDesignCancel">取消</button>
+            <button class="pj-btn pj-btn-danger" type="button" id="pjDeleteDesignConfirm">删除</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-dialog" id="pjGroupDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjGroupDialogTitle">
+          <div class="pj-dialog-head">
+            <h2 id="pjGroupDialogTitle">新建分组</h2>
+            <button class="pj-dialog-close" type="button" id="pjGroupDialogClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <p class="pj-dialog-sub" id="pjGroupDialogSub"></p>
+          <div id="pjGroupNameWrap">
+            <label class="pj-share-label" for="pjGroupName">分组名称</label>
+            <input class="pj-group-dialog-input" id="pjGroupName" type="text" maxlength="40" autocomplete="off">
+          </div>
+          <div id="pjGroupParentWrap" hidden>
+            <label class="pj-share-label" for="pjGroupParent">移动到</label>
+            <select class="pj-group-dialog-input" id="pjGroupParent"></select>
+          </div>
+          <p class="pj-dialog-sub" id="pjGroupDeleteText" hidden></p>
+          <div class="pj-dialog-foot">
+            <button class="pj-btn pj-btn-ghost" type="button" id="pjGroupCancel">取消</button>
+            <button class="pj-btn pj-btn-primary" type="button" id="pjGroupConfirm">创建</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-prototype-demo" id="pjPrototypeDemo" hidden role="dialog" aria-modal="true" aria-label="原型演示">
+        <!-- Top bar laid out like Lanhu's prototype demo: close + title | 从首页开始演示 · 上一页 | 设备型号 · 旋转 | 分享 -->
+        <header class="pj-demo-top">
+          <div class="pj-demo-top-left">
+            <button class="pj-demo-icon" type="button" data-prototype-action="demo-close" aria-label="关闭" title="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+            <span class="pj-demo-title">原型演示</span>
+          </div>
+          <div class="pj-demo-top-center">
+            <button class="pj-demo-tool" type="button" data-prototype-action="demo-restart" aria-label="从首页开始演示" title="从首页开始演示"><svg width="20" height="20"><use href="#pj-home"/></svg></button>
+            <button class="pj-demo-tool" type="button" data-prototype-action="demo-back" aria-label="上一页" title="上一页"><svg width="20" height="20"><use href="#pj-demo-undo"/></svg></button>
+            <span class="pj-demo-divider" aria-hidden="true"></span>
+            <div class="pj-demo-device-wrap">
+              <button class="pj-demo-tool" type="button" data-prototype-action="demo-device" id="pjPrototypeDemoDevice" aria-haspopup="true" aria-label="设备型号" title="设备型号"><svg width="20" height="20"><use href="#pj-demo-copy"/></svg></button>
+              <div class="pj-proto-device-menu" id="pjProtoDeviceMenu" hidden role="menu" aria-label="设备型号"></div>
+            </div>
+            <button class="pj-demo-tool" type="button" data-prototype-action="demo-rotate" id="pjPrototypeDemoRotate" aria-label="旋转" title="旋转"><svg width="20" height="20"><use href="#pj-demo-redo"/></svg></button>
+          </div>
+          <div class="pj-demo-top-right">
+            <button class="pj-demo-share" type="button" data-prototype-action="demo-share"><svg width="16" height="16"><use href="#pj-share-arrow"/></svg><span>分享</span></button>
+          </div>
+        </header>
+        <div class="pj-demo-stage">
+          <div class="pj-demo-caption" id="pjPrototypeDemoCaption"></div>
+          <div class="pj-prototype-device" id="pjPrototypeDevice"><div id="pjPrototypeDemoScreen"></div><span class="pj-proto-home-btn" hidden aria-hidden="true"></span></div>
+        </div>
+      </div>
+
+      <div class="pj-dialog" id="pjElementDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjElementDialogTitle">
+          <div class="pj-dialog-head">
+            <h2 id="pjElementDialogTitle">文字卡片</h2>
+            <button class="pj-dialog-close" type="button" id="pjElementDialogClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <p class="pj-dialog-sub" id="pjElementDialogSub"></p>
+          <label class="pj-share-label" for="pjElementInput" id="pjElementInputLabel">文字内容</label>
+          <input class="pj-group-dialog-input" id="pjElementInput" type="text" maxlength="2000" autocomplete="off">
+          <div class="pj-dialog-foot">
+            <button class="pj-btn pj-btn-ghost" type="button" id="pjElementCancel">取消</button>
+            <button class="pj-btn pj-btn-primary" type="button" id="pjElementConfirm">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pj-toast" id="pjToast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <div class="wb-modal" id="wbCreateModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbCreateTitle">
+      <div class="wb-modal-card">
+        <div class="wb-modal-head">
+          <h2 id="wbCreateTitle">新建设计项目</h2>
+          <button type="button" class="wb-modal-close" data-close="create" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <label class="wb-field-label" for="wbCreateName">名称</label>
+          <input class="wb-input" id="wbCreateName" type="text" maxlength="50" placeholder="输入项目名称">
+          <div class="wb-field-error" id="wbCreateError" hidden>名称不能为空</div>
+          <p class="wb-modal-note" data-project-only>项目创建后，团队成员可以在团队空间中查看和协作。</p>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" data-close="create">取消</button>
+          <button type="button" class="wb-btn wb-btn-primary" id="wbCreateConfirm">确定</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbImportModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbImportTitle">
+      <div class="wb-modal-card wb-import-card">
+        <div class="wb-modal-head">
+          <h2 id="wbImportTitle">批量导入</h2>
+          <button type="button" class="wb-modal-close" id="wbImportClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <div class="wb-import-tabs">
+            <button type="button" class="wb-chip is-active" data-import-tab="lanhu">蓝湖项目</button>
+            <button type="button" class="wb-chip" data-import-tab="figma">Figma 项目</button>
+            <button type="button" class="wb-chip" data-import-tab="files">本地文件</button>
+            <button type="button" class="wb-chip" data-import-tab="plugin">插件</button>
+          </div>
+          <div id="wbImportLanhu">
+            <label class="wb-field-label" for="wbImportCookie">蓝湖 Cookie</label>
+            <textarea class="wb-input wb-import-textarea" id="wbImportCookie" rows="2" placeholder="从 lanhuapp.com 请求头复制整段 Cookie"></textarea>
+            <!-- Two independent sources, each with its own 加入 button, so importing one
+                 project never drags in the checked projects of the team list. -->
+            <p class="wb-import-subhead">导入单个项目</p>
+            <label class="wb-field-label" for="wbImportUrls">项目链接（每行一个）</label>
+            <div class="wb-import-row wb-import-row-start">
+              <textarea class="wb-input wb-import-textarea" id="wbImportUrls" rows="3" placeholder="https://lanhuapp.com/web/#/item/project/stage?tid=...&pid=..."></textarea>
+              <button type="button" class="wb-btn wb-btn-primary" id="wbImportUrlAdd">加入队列</button>
+            </div>
+            <p class="wb-import-hint" id="wbImportUrlHint">打开蓝湖项目后复制浏览器地址；按回车即可加入队列，Shift + 回车换行。</p>
+            <p class="wb-import-subhead">或按团队目录导入整个团队 / 文件夹</p>
+            <label class="wb-field-label" for="wbImportTeamUrl">蓝湖团队目录链接</label>
+            <div class="wb-import-row">
+              <input class="wb-input" id="wbImportTeamUrl" type="text" autocomplete="off" placeholder="https://lanhuapp.com/dashboard/#/item?fid=all&tid=...">
+              <button type="button" class="wb-btn wb-btn-primary" id="wbImportTeamUrlLoad">解析团队目录</button>
+            </div>
+            <p class="wb-import-hint">支持团队根目录和具体文件夹链接，会递归读取子文件夹中的设计项目；也可以读取团队后逐个挑选。</p>
+            <div class="wb-import-row">
+              <button type="button" class="wb-btn" id="wbImportTeams">读取团队</button>
+              <select class="wb-input" id="wbImportTeam" hidden aria-label="蓝湖团队"></select>
+              <button type="button" class="wb-btn" id="wbImportProjects" hidden>读取项目</button>
+            </div>
+            <div class="wb-import-list" id="wbImportProjectList"></div>
+          </div>
+          <div id="wbImportFigma" hidden>
+            <label class="wb-field-label" for="wbFigmaToken">Figma Personal Access Token</label>
+            <input class="wb-input" id="wbFigmaToken" type="password" autocomplete="off" placeholder="figd_...">
+            <label class="wb-field-label" for="wbFigmaUrl">Figma 团队或项目链接</label>
+            <input class="wb-input" id="wbFigmaUrl" type="text" autocomplete="off" placeholder="https://www.figma.com/files/team/... 或 /files/project/...">
+            <div class="wb-import-row">
+              <button type="button" class="wb-btn" id="wbFigmaLoad">读取文件</button>
+            </div>
+            <p class="wb-import-hint" id="wbFigmaHint">令牌至少需要 file_content:read、projects:read 权限。Figma API 不提供账号下的团队列表，请粘贴团队或项目链接；团队链接会展开该团队下的项目和文件。</p>
+            <div class="wb-import-list" id="wbFigmaFileList"></div>
+          </div>
+          <div id="wbImportFiles" hidden>
+            <label class="wb-field-label" for="wbImportFile">选择 Figma / Sketch / PSD / SVG / 图片文件（可多选）</label>
+            <input class="wb-input" id="wbImportFile" type="file" multiple accept=".fig,.sketch,.psd,.psb,.svg,.png,.jpg,.jpeg,.webp">
+            <p class="wb-import-hint">每个文件创建一个项目；Figma、Sketch、PSD 会解析画板和图层，图片按单张画板导入。</p>
+          </div>
+          <div id="wbImportPlugin" hidden>
+            <p class="wb-import-hint">插件上传需要项目 Token：先在项目设置 → 开发者创建 Token，再在插件里填写云图地址和 Token。插件会把选中的画板直接发送到项目，适合日常反复更新。</p>
+            <div class="wb-import-row">
+              <button type="button" class="wb-btn" data-plugin-page="figma">Figma 插件安装说明</button>
+              <button type="button" class="wb-btn" data-plugin-page="xd">Adobe XD 插件安装说明</button>
+            </div>
+            <p class="wb-import-hint">Figma：在插件中选中画板 → 发送到云图。XD：选中画板 → 插件 → 发送。Sketch / Photoshop 用上面的本地文件导入。</p>
+          </div>
+          <div class="wb-import-queue-head"><b>导入队列</b><span id="wbImportCount">0 项</span></div>
+          <div class="wb-import-queue" id="wbImportQueue"></div>
+          <div class="wb-field-error" id="wbImportError" hidden></div>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" id="wbImportClear">清空队列</button>
+          <button type="button" class="wb-btn wb-btn-primary" id="wbImportStart">开始导入</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbInviteModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbInviteTitle">
+      <div class="wb-modal-card">
+        <div class="wb-modal-head">
+          <h2 id="wbInviteTitle">邀请成员</h2>
+          <button type="button" class="wb-modal-close" data-close="invite" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <div class="wb-invite-avatars"><span>云</span><span>图</span><span>设</span><span>计</span></div>
+          <p class="wb-invite-copy">邀请链接有效期 14 天，获得链接的人可加入云图设计团队。</p>
+          <div class="wb-copy-row">
+            <input class="wb-input" id="wbInviteLink" readonly value="https://yuntu.design/invite/team-demo">
+            <button type="button" class="wb-btn wb-btn-primary" id="wbCopyLink">复制链接</button>
+          </div>
+          <div class="wb-invite-role">成员加入后默认角色：<b>可编辑</b></div>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" data-close="invite">取消</button>
+          <button type="button" class="wb-btn wb-btn-primary" data-close="invite">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbPasswordModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbPasswordTitle">
+      <div class="wb-modal-card">
+        <div class="wb-modal-head">
+          <h2 id="wbPasswordTitle">修改密码</h2>
+          <button type="button" class="wb-modal-close" id="wbPasswordClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <label class="wb-field-label" for="wbPasswordCurrent">当前密码</label>
+          <input class="wb-input" id="wbPasswordCurrent" type="password" autocomplete="current-password">
+          <label class="wb-field-label" for="wbPasswordNext">新密码</label>
+          <input class="wb-input" id="wbPasswordNext" type="password" autocomplete="new-password">
+          <label class="wb-field-label" for="wbPasswordRepeat">再次输入新密码</label>
+          <input class="wb-input" id="wbPasswordRepeat" type="password" autocomplete="new-password">
+          <div class="wb-field-error" id="wbPasswordError" hidden></div>
+          <p class="wb-modal-note">修改后其他设备上的登录会失效，当前设备保持登录。</p>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" id="wbPasswordCancel">取消</button>
+          <button type="button" class="wb-btn wb-btn-primary" id="wbPasswordSave">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbNotifyModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbNotifyTitle">
+      <div class="wb-modal-card wb-notify-card">
+        <div class="wb-modal-head">
+          <h2 id="wbNotifyTitle">通知</h2>
+          <button type="button" class="wb-modal-close" id="wbNotifyClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <div class="wb-notify-toolbar">
+            <span id="wbNotifySummary">0 条通知</span>
+            <button type="button" class="wb-btn wb-btn-ghost" id="wbNotifyReadAll">全部标为已读</button>
+          </div>
+          <div class="wb-notify-list" id="wbNotifyList"></div>
+          <p class="wb-notify-empty" id="wbNotifyEmpty" hidden>还没有通知</p>
+          <p class="wb-notify-error" id="wbNotifyError" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbCloudModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbCloudTitle">
+      <div class="wb-modal-card wb-cloud-card">
+        <div class="wb-modal-head">
+          <h2 id="wbCloudTitle">服务端</h2>
+          <button type="button" class="wb-modal-close" data-close="cloud" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <div class="wb-cloud-state" id="wbCloudState">
+            <i></i>
+            <div><strong id="wbCloudStateTitle">本地模式</strong><span id="wbCloudStateText">账号、项目和设计稿只保存在这台电脑的浏览器里。</span></div>
+          </div>
+          <label class="wb-field-label" for="wbCloudUrl">服务端地址</label>
+          <div class="wb-copy-row">
+            <input class="wb-input" id="wbCloudUrl" type="text" spellcheck="false" placeholder="http://127.0.0.1:8787">
+            <button class="wb-btn wb-btn-primary" type="button" id="wbCloudConnect">连接</button>
+          </div>
+          <div class="wb-cloud-account">
+            <div>
+              <label class="wb-field-label" for="wbCloudAccount">账号</label>
+              <input class="wb-input" id="wbCloudAccount" type="text" spellcheck="false" autocomplete="username" placeholder="you@example.com">
+            </div>
+            <div>
+              <label class="wb-field-label" for="wbCloudPassword">密码</label>
+              <input class="wb-input" id="wbCloudPassword" type="password" autocomplete="current-password" placeholder="至少 8 位">
+            </div>
+          </div>
+          <button class="wb-cloud-register" type="button" id="wbCloudRegister" hidden>这台服务器还没有账号，用上面的账号和密码创建第一个</button>
+          <p class="wb-modal-note">连接后，账号、项目、原始设计文件、评论和分享链接会写进服务端的 SQLite 数据库；上传的文件按内容哈希存到本机磁盘或 OSS / S3 桶里。</p>
+          <div class="wb-cloud-facts" id="wbCloudFacts" hidden>
+            <div><span>数据库</span><b id="wbCloudDb">-</b></div>
+            <div><span>文件存储</span><b id="wbCloudStorage">-</b></div>
+            <div><span>云端项目</span><b id="wbCloudProjects">-</b></div>
+            <div><span>已上传文件</span><b id="wbCloudFiles">-</b></div>
+          </div>
+          <div class="wb-cloud-actions">
+            <button class="wb-btn wb-btn-ghost" type="button" id="wbCloudSync">从云端同步项目</button>
+            <button class="wb-btn wb-btn-ghost" type="button" id="wbCloudForget" hidden>断开连接</button>
+          </div>
+          <p class="wb-field-error" id="wbCloudError" hidden></p>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" data-close="cloud">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= dialogs ================= -->
+    <div class="dialogContent" id="agreeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="agreeTitle">
+      <div class="dialog">
+        <div class="title"><span id="agreeTitle">提示</span><img class="close" src="assets/close.svg" alt="" data-close="agree"></div>
+        <div class="content lanhuText">
+          <span class="lanhuParent"><span>点击确定表示您已阅读并同意</span><span class="lanhu" data-doc="service">服务协议</span><span>和</span><span class="lanhu" data-doc="privacy">隐私协议</span></span>
+        </div>
+        <div class="butttonContent">
+          <div class="cancle" data-close="agree">取消</div>
+          <div class="sure" id="agreeOk">同意</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialogContent" id="docDialog" hidden role="dialog" aria-modal="true" aria-labelledby="docTitle">
+      <div class="dialog" style="width: 520px;">
+        <div class="title"><span id="docTitle">服务协议</span><span class="close" data-close="doc">✕</span></div>
+        <div class="content" id="docContent"></div>
+        <div class="butttonContent">
+          <div class="sure" data-close="doc" style="width: 88px;">我知道了</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== public share page ===================== -->
+    <div class="share-page" id="sharePage" hidden>
+      <header class="shp-top">
+        <a class="shp-brand" href="#/main/home" aria-label="云图首页">
+          <span class="shp-logo" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="20" height="20"><rect width="20" height="20" rx="6" fill="#2878ff"/><path d="M5.6 7.2h8.8M5.6 10h8.8M5.6 12.8h5.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </span>
+          <span>云图</span>
+        </a>
+        <span class="shp-divider" aria-hidden="true"></span>
+        <strong class="shp-project-name" id="shpProjectName">分享项目</strong>
+        <a class="shp-open" href="#/main/home">打开云图</a>
+      </header>
+
+      <main class="shp-main">
+        <div class="shp-card shp-loading" id="shpLoading">正在打开分享…</div>
+
+        <div class="shp-card shp-gate" id="shpGate" hidden>
+          <h1>这个分享需要密码</h1>
+          <p>请输入分享者提供的访问密码。</p>
+          <div class="shp-gate-row">
+            <input type="password" id="shpPassword" autocomplete="current-password" placeholder="访问密码" aria-label="访问密码">
+            <button type="button" id="shpUnlock">查看</button>
+          </div>
+          <p class="shp-error" id="shpGateError" hidden></p>
+        </div>
+
+        <div class="shp-content" id="shpContent" hidden>
+          <section class="shp-hero">
+            <span class="shp-hero-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26"><rect x="3.4" y="4.4" width="17.2" height="15.2" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.6 9h16.8M8 12.6h5.2M8 16h8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </span>
+            <div class="shp-hero-text">
+              <h1 id="shpTitle">分享项目</h1>
+              <p id="shpMeta"></p>
+            </div>
+            <span class="shp-badge">只读分享</span>
+          </section>
+
+          <section class="shp-section">
+            <h2>设计稿 <span id="shpDesignCount"></span></h2>
+            <div class="shp-designs" id="shpDesigns"></div>
+            <p class="shp-empty" id="shpDesignEmpty" hidden>这个项目还没有设计稿。</p>
+          </section>
+
+          <section class="shp-section">
+            <h2>文件 <span id="shpFileCount"></span></h2>
+            <div class="shp-files" id="shpFiles"></div>
+            <p class="shp-empty" id="shpFileEmpty" hidden>这个项目没有原始文件。</p>
+          </section>
+
+          <section class="shp-section">
+            <h2>评论 <span id="shpCommentCount"></span></h2>
+            <div class="shp-comments" id="shpComments"></div>
+            <p class="shp-empty" id="shpCommentEmpty" hidden>还没有评论。</p>
+          </section>
+
+          <footer class="shp-foot" id="shpFoot"></footer>
+        </div>
+
+        <div class="shp-card shp-gate" id="shpError" hidden>
+          <h1 id="shpErrorTitle">分享链接不可用</h1>
+          <p id="shpErrorText"></p>
+          <a class="shp-btn" href="#/main/home">打开云图</a>
+        </div>
+      </main>
+
+      <div class="shp-prototype" id="shpPrototype" hidden>
+        <!-- Same top bar as the editor's demo. Public page: no project share button, "copy link" instead. -->
+        <header class="pj-demo-top">
+          <div class="pj-demo-top-left">
+            <button class="pj-demo-icon" type="button" id="shpProtoClose" aria-label="关闭" title="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+            <span class="pj-demo-title">原型演示</span>
+          </div>
+          <div class="pj-demo-top-center">
+            <button class="pj-demo-tool" type="button" id="shpProtoRestart" aria-label="从首页开始演示" title="从首页开始演示"><svg width="20" height="20"><use href="#pj-home"/></svg></button>
+            <button class="pj-demo-tool" type="button" id="shpProtoBack" aria-label="上一页" title="上一页"><svg width="20" height="20"><use href="#pj-demo-undo"/></svg></button>
+            <span class="pj-demo-divider" aria-hidden="true"></span>
+            <span class="pj-demo-tool pj-demo-tool-static" aria-label="设备型号" title="设备型号"><svg width="20" height="20"><use href="#pj-demo-copy"/></svg><span class="pj-demo-tool-label" id="shpProtoDeviceLabel">自适应</span></span>
+            <button class="pj-demo-tool" type="button" id="shpProtoRotate" aria-label="旋转" title="旋转"><svg width="20" height="20"><use href="#pj-demo-redo"/></svg></button>
+          </div>
+          <div class="pj-demo-top-right">
+            <button class="pj-demo-share" type="button" id="shpProtoShare"><svg width="16" height="16"><use href="#pj-share-arrow"/></svg><span>复制链接</span></button>
+          </div>
+        </header>
+        <div class="pj-demo-stage">
+          <div class="pj-demo-caption" id="shpProtoCaption"></div>
+          <div class="shp-proto-device" id="shpProtoDevice"><div id="shpProtoScreen"></div><span class="pj-proto-home-btn" hidden aria-hidden="true"></span></div>
+          <p class="shp-proto-empty" id="shpProtoEmpty" hidden>尚未设置原型首页</p>
+        </div>
+      </div>
+
+      <div class="shp-viewer" id="shpViewer" hidden>
+        <header class="shpv-bar">
+          <button class="shpv-back" type="button" id="shpvBack" aria-label="返回分享页">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.2 2.8 5 8l5.2 5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <strong class="shpv-title" id="shpvTitle">设计稿</strong>
+          <span class="shpv-meta" id="shpvMeta"></span>
+          <select class="shpv-version" id="shpvVersion" aria-label="查看版本" hidden></select>
+          <span class="shpv-version-badge" id="shpvVersionBadge" hidden></span>
+          <span class="shpv-hint">点击图层查看标注</span>
+          <div class="shpv-tools">
+            <button type="button" id="shpvZoomOut" aria-label="缩小">−</button>
+            <span id="shpvZoom">100%</span>
+            <button type="button" id="shpvZoomIn" aria-label="放大">+</button>
+            <button type="button" id="shpvFit">适应</button>
+          </div>
+          <button class="shpv-close" type="button" id="shpvClose" aria-label="关闭画布">×</button>
+        </header>
+        <div class="shpv-body">
+          <aside class="shpv-list" id="shpvList" aria-label="画板列表"></aside>
+          <div class="shpv-canvas" id="shpvCanvas">
+            <div class="shpv-stage" id="shpvStage"></div>
+            <p class="shpv-empty" id="shpvEmpty" hidden>正在读取设计稿…</p>
+          </div>
+          <aside class="shpv-inspector" id="shpvInspector" hidden aria-label="图层标注">
+            <div class="shpvi-head">
+              <strong id="shpviName">图层</strong>
+              <span id="shpviKind"></span>
+              <button type="button" id="shpviClose" aria-label="关闭标注">×</button>
+            </div>
+            <div class="shpvi-body" id="shpviBody"></div>
+          </aside>
+        </div>
+        <div class="shpv-toast" id="shpvToast" role="status" aria-live="polite" hidden></div>
+      </div>
+    </div>
+
+    <!-- ===================== project settings ===================== -->
+    <div class="ps" id="projectSettings" hidden>
+      <header class="ps-bar">
+        <button class="ps-back" type="button" id="psBack" aria-label="返回项目">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.2 2.8 5 8l5.2 5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <h1>项目设置</h1>
+      </header>
+
+      <main class="ps-main">
+        <div class="ps-wrap">
+          <nav class="ps-tabs" aria-label="项目设置分类">
+            <button type="button" data-ps-tab="members" class="is-active" aria-current="page">成员设置</button>
+            <button type="button" data-ps-tab="other">其他设置</button>
+            <button type="button" data-ps-tab="audit" hidden>访问审计</button>
+            <button type="button" data-ps-tab="developer" hidden>开发者</button>
+            <button type="button" data-ps-tab="integrations" hidden>集成</button>
+          </nav>
+
+          <div class="ps-notice" role="note">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.7" stroke="currentColor" stroke-width="1.2"/><path d="M8 7.1v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.7" r=".85" fill="currentColor"/></svg>
+            <p>您的团队正在使用全新权限控制模式，您可以为该项目成员分配独立的项目权限</p>
+          </div>
+
+          <section data-ps-view="members">
+            <div class="ps-toolbar">
+              <span class="ps-count" id="psMemberCount">0 名项目成员</span>
+              <span class="ps-role-hint">项目成员角色
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.7" stroke="currentColor" stroke-width="1.1"/><path d="M8 7.1v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="4.7" r=".8" fill="currentColor"/></svg>
+              </span>
+              <div class="ps-toolbar-actions">
+                <label class="ps-search" id="psSearchWrap" hidden>
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.1" cy="7.1" r="4.4" stroke="currentColor" stroke-width="1.3"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                  <input type="search" id="psMemberSearch" placeholder="搜索项目成员" aria-label="搜索项目成员">
+                </label>
+                <button class="ps-search-btn" type="button" id="psSearchBtn" aria-label="搜索项目成员">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.1" cy="7.1" r="4.4" stroke="currentColor" stroke-width="1.3"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                </button>
+                <button class="ps-batch" type="button" id="psBatchAdd">批量添加</button>
+                <button class="ps-batch is-danger" type="button" id="psBatchRemove">批量移出</button>
+                <button class="ps-add" type="button" id="psAddMember">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.8v10.4M2.8 8h10.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                  添加项目成员
+                </button>
+              </div>
+            </div>
+
+            <div class="ps-table" role="table" aria-label="项目成员列表">
+              <div class="ps-row ps-head" role="row">
+                <div class="ps-check" role="columnheader"><input type="checkbox" id="psSelectAll" aria-label="全选项目成员"></div>
+                <div role="columnheader">成员</div>
+                <div role="columnheader">邮箱</div>
+                <div role="columnheader">项目角色</div>
+                <div role="columnheader">操作</div>
+              </div>
+              <div id="psMemberRows" role="rowgroup"></div>
+            </div>
+            <div class="ps-empty" id="psMemberEmpty" hidden>还没有项目成员，点右上角「添加项目成员」。</div>
+          </section>
+
+          <section data-ps-view="other" hidden>
+            <div class="ps-other">
+              <section class="ps-setting">
+                <h2>项目名称</h2>
+                <div class="ps-project-value">
+                  <span id="psProjectName">-</span>
+                  <button class="ps-edit" type="button" id="psRenameProject" aria-label="修改项目名称">
+                    <svg viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="m8.7 1.9 3.4 3.4M2 12l.6-3 6.9-6.9a1.2 1.2 0 0 1 1.7 0l.7.7a1.2 1.2 0 0 1 0 1.7L5 11.4l-3 .6Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
+              </section>
+
+              <section class="ps-setting">
+                <h2>项目分类</h2>
+                <div class="ps-radios">
+                  <label><input type="radio" name="ps-category" value="mobile"><span class="ps-radio" aria-hidden="true"></span>手机项目</label>
+                  <label><input type="radio" name="ps-category" value="web"><span class="ps-radio" aria-hidden="true"></span>网页项目</label>
+                </div>
+              </section>
+
+              <section class="ps-setting">
+                <h2>评论验收</h2>
+                <p>关闭时只保留评论和解决状态；打开后可以指定验收人、通过评论，并记录审批通知和审计。</p>
+                <label class="ps-toggle"><input type="checkbox" id="psApprovalEnabled"><span>启用评论验收（验收人 / 通过）</span></label>
+              </section>
+
+              <section class="ps-setting">
+                <h2>项目封面</h2>
+                <p>在设计图上单击右键即可进行设置</p>
+              </section>
+
+              <section class="ps-setting">
+                <h2>第三方消息通知</h2>
+                <p id="psWebhookSummary">未配置 Webhook</p>
+                <button class="ps-row-action blue" type="button" id="psWebhook">关联</button>
+              </section>
+
+              <section class="ps-setting">
+                <h2>删除项目</h2>
+                <p>所有内容将无法找回，请谨慎操作</p>
+                <button class="ps-row-action red" type="button" id="psDeleteProject">删除</button>
+              </section>
+
+              <section class="ps-setting">
+                <h2>退出项目</h2>
+                <p>退出后，这个项目不会再出现在你的列表里（团队管理员仍可加入）。</p>
+                <button class="ps-row-action red" type="button" id="psLeaveProject">退出</button>
+              </section>
+            </div>
+          </section>
+
+          <section data-ps-view="audit" hidden>
+            <div class="ps-audit-toolbar">
+              <select id="psAuditActor" aria-label="按成员筛选"><option value="">全部成员</option></select>
+              <label class="ps-audit-date">从 <input type="date" id="psAuditFrom" aria-label="开始日期"></label>
+              <label class="ps-audit-date">到 <input type="date" id="psAuditTo" aria-label="结束日期"></label>
+              <select id="psAuditKind" aria-label="按操作筛选">
+                <option value="">全部操作</option>
+                <option value="project.view">查看项目</option>
+                <option value="file.downloaded">下载文件</option>
+                <option value="share.created">创建分享</option>
+                <option value="share.updated">修改分享</option>
+                <option value="share.visited">访问分享</option>
+                <option value="comment.created">发表评论</option>
+                <option value="comment.approved">通过评论</option>
+                <option value="comment.resolved">解决评论</option>
+                <option value="comment.reopened">重新打开评论</option>
+                <option value="comment.reviewer">指定评论验收人</option>
+                <option value="design.saved">上传/更新设计稿</option>
+                <option value="design.deleted">删除设计稿</option>
+                <option value="design.restored">恢复版本</option>
+                <option value="file.uploaded">上传文件</option>
+                <option value="project.member.added">添加成员</option>
+                <option value="project.member.removed">移除成员</option>
+                <option value="project.member.role">调整角色</option>
+                <option value="project.created">创建项目</option>
+                <option value="project.deleted">删除项目</option>
+                <option value="api.token.created">创建 API Token</option>
+                <option value="api.token.revoked">撤销 API Token</option>
+                <option value="api.token.used">使用 API Token</option>
+                <option value="api.design.imported">API 导入设计稿</option>
+                <option value="webhook.updated">修改 Webhook</option>
+                <option value="webhook.removed">删除 Webhook</option>
+                <option value="webhook.tested">测试 Webhook</option>
+                <option value="webhook.resent">重发 Webhook</option>
+                <option value="webhook.cleared">清空 Webhook 投递记录</option>
+              </select>
+              <div class="ps-audit-actions">
+                <button class="ps-row-action" type="button" id="psAuditExport">导出 CSV</button>
+                <button class="ps-row-action blue" type="button" id="psAuditRefresh">刷新</button>
+              </div>
+            </div>
+            <div class="ps-audit-list" id="psAuditList"></div>
+            <div class="ps-audit-foot" id="psAuditFoot" hidden>
+              <span id="psAuditSummary"></span>
+              <button class="ps-row-action blue" type="button" id="psAuditLoadMore">加载更多</button>
+            </div>
+            <div class="ps-empty" id="psAuditEmpty" hidden>还没有访问记录。</div>
+          </section>
+
+          <section data-ps-view="developer" hidden>
+            <div class="ps-dev-intro">
+              <h2>API Token</h2>
+              <p>给 CLI / CI 使用。Token 只属于这个项目；勾选「允许下载」后可通过 API 拉取原始文件；勾选「允许写入」后可以导入/覆盖设计稿，覆盖前会保留历史版本。</p>
+            </div>
+            <div class="ps-dev-form">
+              <input id="psTokenName" type="text" maxlength="60" placeholder="Token 名称，例如 前端 CI">
+              <label class="ps-dev-check"><input type="checkbox" id="psTokenDownload"> 允许下载原始文件</label>
+              <label class="ps-dev-check"><input type="checkbox" id="psTokenWrite"> 允许写入设计稿（导入 JSON）</label>
+              <select id="psTokenExpiry" aria-label="有效期">
+                <option value="0">永久有效</option>
+                <option value="7">7 天</option>
+                <option value="30">30 天</option>
+                <option value="90">90 天</option>
+              </select>
+              <button class="ps-row-action blue" type="button" id="psTokenCreate">创建 Token</button>
+            </div>
+            <div class="ps-token-new" id="psTokenNew" hidden>
+              <strong>新 Token（只显示这一次）</strong>
+              <code id="psTokenValue"></code>
+              <button type="button" id="psTokenCopy">复制</button>
+            </div>
+            <div class="ps-token-list" id="psTokenList"></div>
+            <div class="ps-empty" id="psTokenEmpty" hidden>还没有 API Token。</div>
+            <div class="ps-dev-intro" style="margin-top:28px">
+              <h2>接口文档</h2>
+              <p>CLI / CI 可以直接使用项目 Token 调用接口；OpenAPI 文件和接口清单由服务端提供。</p>
+              <a class="ps-row-action blue" href="/api/v1/docs" target="_blank" rel="noopener">打开 API 文档</a>
+              <a class="ps-row-action" href="/api/v1/openapi.json" target="_blank" rel="noopener">OpenAPI JSON</a>
+            </div>
+            <div class="ps-dev-intro" style="margin-top:28px">
+              <h2>交付包</h2>
+              <p>把设计稿结构、交付清单、组件清单、评论和可选素材打包成 ZIP，交给前端或归档。原始文件只在本地存储时才能一起打包。</p>
+            </div>
+            <div class="ps-dev-form">
+              <select id="psPackageDesign" aria-label="选择要导出的设计稿"></select>
+              <label class="ps-dev-check"><input type="checkbox" id="psPackageAssets" checked> 包含内嵌图片素材</label>
+              <label class="ps-dev-check"><input type="checkbox" id="psPackageFiles"> 包含项目原始上传文件</label>
+              <button class="ps-row-action blue" type="button" id="psPackageDownload">下载 ZIP</button>
+            </div>
+            <div class="ps-hook-status" id="psPackageStatus">正在读取设计稿…</div>
+          </section>
+
+          <section data-ps-view="integrations" hidden>
+            <div class="ps-dev-intro">
+              <h2>Webhook</h2>
+              <p>评论、设计稿更新、版本恢复或文件上传时，向外部地址 POST 一条消息。支持飞书 / 企业微信 / 钉钉机器人，也支持通用 JSON + HMAC 签名。</p>
+            </div>
+            <div class="ps-dev-form">
+              <input id="psHookUrl" type="url" maxlength="500" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+              <select id="psHookFormat" aria-label="推送格式">
+                <option value="generic">通用 JSON</option>
+                <option value="feishu">飞书机器人</option>
+                <option value="wecom">企业微信机器人</option>
+                <option value="dingtalk">钉钉机器人</option>
+              </select>
+              <label class="ps-dev-check"><input type="checkbox" id="psHookEnabled"> 启用</label>
+              <label class="ps-dev-check"><input type="checkbox" id="psHookNotifyFailures" checked> 连续失败时通知项目管理员</label>
+              <button class="ps-row-action blue" type="button" id="psHookSave">保存</button>
+              <button class="ps-row-action" type="button" id="psHookTest">发送测试</button>
+              <button class="ps-row-action red" type="button" id="psHookDelete" hidden>删除</button>
+            </div>
+            <div class="ps-hook-secret">
+              <input id="psHookSecret" type="text" maxlength="200" placeholder="签名密钥（通用 JSON 用，可留空）">
+              <button class="ps-row-action" type="button" id="psHookSecretGen">生成</button>
+            </div>
+            <div class="ps-hook-events" id="psHookEvents">
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="comment.created"> 评论</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="comment.approved"> 评论通过</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="comment.resolved"> 评论解决</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="comment.reopened"> 评论重新打开</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="design.saved"> 设计稿更新</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="design.restored"> 版本恢复</label>
+              <label class="ps-dev-check"><input type="checkbox" data-hook-event="file.uploaded"> 文件上传</label>
+            </div>
+            <div class="ps-hook-status" id="psHookStatus"></div>
+            <div class="ps-hook-history">
+              <div class="ps-hook-history-head">
+                <strong>最近投递</strong>
+                <button class="ps-row-action" type="button" id="psHookDeliveryRefresh">刷新</button>
+              </div>
+              <div class="ps-hook-delivery-tools">
+                <select id="psHookDeliveryEvent" aria-label="按事件筛选">
+                  <option value="">全部事件</option>
+                  <option value="comment.created">新评论</option>
+                  <option value="comment.approved">评论通过</option>
+                  <option value="comment.resolved">评论解决</option>
+                  <option value="comment.reopened">评论重新打开</option>
+                  <option value="design.saved">设计稿更新</option>
+                  <option value="design.restored">版本恢复</option>
+                  <option value="file.uploaded">文件上传</option>
+                  <option value="webhook.test">测试消息</option>
+                </select>
+                <select id="psHookDeliveryStatus" aria-label="按状态筛选">
+                  <option value="">全部状态</option>
+                  <option value="0">只看失败</option>
+                  <option value="1">只看成功</option>
+                </select>
+                <button class="ps-row-action red" type="button" id="psHookDeliveryClear">清空</button>
+              </div>
+              <div id="psHookDeliveryList"></div>
+              <div class="ps-empty" id="psHookDeliveryEmpty" hidden>还没有投递记录。</div>
+            </div>
+            <div class="ps-hook-hint">通用 JSON 会带 <code>X-Yuntu-Signature: sha256=...</code>；飞书/企微/钉钉使用纯文本消息。内网地址默认禁止，需要时设置 <code>WEBHOOK_ALLOW_PRIVATE=1</code>。</div>
+          </section>
+
+          <div class="ps-empty" id="psOffline" hidden>项目设置需要连接服务端并登录。</div>
+        </div>
+      </main>
+
+      <div class="ps-dialog-layer" id="psDialog" hidden></div>
+      <div class="ps-toast" id="psToast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <!-- ===================== team admin ===================== -->
+    <div class="adm" id="adminPage" hidden>
+      <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+        <symbol id="i-adm-back" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-adm-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.2 19v-1.6A4.4 4.4 0 0 1 8.6 13h.8a4.4 4.4 0 0 1 4.4 4.4V19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="16.7" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M15.5 13.2h.7a3.6 3.6 0 0 1 3.6 3.6V18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 20v-1.4A5.6 5.6 0 0 1 11.6 13h.8A5.6 5.6 0 0 1 18 18.6V20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-chevron" viewBox="0 0 12 8"><path d="m1 1.5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-adm-search" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m13.2 13.2 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-plus" viewBox="0 0 16 16"><path d="M8 2.5v11M2.5 8h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-collapse" viewBox="0 0 18 18"><path d="m8 4-5 5 5 5m7-10-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-adm-filter" viewBox="0 0 18 18"><path d="M2.4 3.2h13.2l-5 5.9v4.7l-3.2 1.8V9.1L2.4 3.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+        <symbol id="i-adm-sort" viewBox="0 0 10 16"><path d="M5 2 2.4 5.4h5.2L5 2Zm0 12 2.6-3.4H2.4L5 14Z" fill="currentColor"/></symbol>
+        <symbol id="i-adm-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 6.9v4.2M8 4.6v.1" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-info-line" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 7.1v4M8 4.9v.1" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+        <symbol id="i-adm-pencil" viewBox="0 0 20 20"><path d="m13.7 3.7 2.6 2.6M4 16l.8-4.2 8.2-8.2a1.8 1.8 0 0 1 2.6 0l1.6 1.6a1.8 1.8 0 0 1 0 2.6l-8.2 8.2L4 16Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-adm-dots" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="15.5" cy="10" r="1.2" fill="currentColor"/></symbol>
+      </svg>
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="back-btn" type="button" id="admBack" aria-label="返回工作台">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-adm-back"/></svg>
+          </button>
+          <button class="team-chip" type="button" id="admTeamChip" aria-label="返回工作台">
+            <span class="team-logo">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-people"/></svg>
+            </span>
+            <span class="team-name" id="admTeamName">云图团队</span>
+            <svg class="team-caret" width="10" height="7" aria-hidden="true"><use href="#i-adm-chevron"/></svg>
+          </button>
+        </div>
+        <button class="avatar" type="button" id="admAvatar" aria-label="账户菜单">云</button>
+      </header>
+
+      <div class="layout">
+        <aside class="sidebar">
+          <div class="sidebar-title">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-adm-people"/></svg>
+            <span>团队管理</span>
+          </div>
+          <nav class="nav" aria-label="团队管理导航">
+            <button class="nav-item" type="button" data-admin-page="members">成员管理</button>
+            <button class="nav-item" type="button" data-admin-page="groups">用户组管理</button>
+            <button class="nav-item" type="button" data-admin-page="seats">席位管理</button>
+            <button class="nav-item" type="button" data-admin-page="approvals">成员加入审批</button>
+            <button class="nav-item" type="button" data-admin-page="settings">团队设置</button>
+            <button class="nav-item" type="button" data-admin-page="access">项目访问</button>
+            <button class="nav-item" type="button" data-admin-page="audit">系统审计</button>
+            <button class="nav-item" type="button" data-admin-page="metrics">运行监控</button>
+          </nav>
+        </aside>
+
+        <main class="content" id="admContent">
+          <div class="admin-loading" id="admLoading">正在读取团队信息…</div>
+
+          <!-- members -->
+          <section class="members-page" data-admin-view="members" hidden>
+            <div class="page-header">
+              <h1 class="page-title">成员管理</h1>
+              <div class="page-actions">
+                <button class="btn btn-outline" type="button" data-adm-action="bulk-groups">添加至用户组</button>
+                <button class="btn btn-outline" type="button" data-adm-action="bulk-role">批量修改团队角色</button>
+                <button class="btn btn-outline" type="button" data-adm-action="invite-link">邀请链接</button>
+                <button class="btn btn-primary" type="button" data-adm-action="invite">邀请成员</button>
+              </div>
+            </div>
+
+            <div class="members-toolbar">
+              <div class="m-tabs" role="tablist" aria-label="成员视图">
+                <button class="tab is-active" type="button" role="tab" aria-selected="true">用户组</button>
+                <button class="m-collapse" type="button" aria-label="收起用户组栏" data-adm-action="collapse-groups">
+                  <svg width="18" height="18" aria-hidden="true"><use href="#i-adm-collapse"/></svg>
+                </button>
+              </div>
+              <div class="m-view" id="admViewLabel">当前视图：全部成员</div>
+              <label class="search m-search">
+                <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-search"/></svg>
+                <input type="search" id="admMemberSearch" placeholder="搜索成员" aria-label="搜索成员">
+              </label>
+              <button class="filter-btn" type="button" data-adm-action="member-filter">
+                <svg width="18" height="18" aria-hidden="true"><use href="#i-adm-filter"/></svg>
+                <span id="admFilterLabel">筛选</span>
+              </button>
+            </div>
+
+            <div class="invite-strip" id="admInviteStrip" hidden>
+              <div class="invite-strip-title">
+                <span>待接受的邀请 <span id="admInviteCount"></span></span>
+              </div>
+              <div id="admInviteRows"></div>
+            </div>
+
+            <div class="invite-strip" id="admLinkStrip" hidden>
+              <div class="invite-strip-title">
+                <span>邀请链接 <span id="admLinkCount"></span></span>
+              </div>
+              <div id="admLinkRows"></div>
+            </div>
+
+            <div class="members-body" id="admMembersBody">
+              <aside class="group-panel" aria-label="用户组">
+                <button class="new-group" type="button" data-adm-action="new-group">
+                  <svg width="14" height="14" aria-hidden="true"><use href="#i-adm-plus"/></svg>
+                  <span>新建用户组</span>
+                </button>
+                <div class="group-list" id="admGroupList"></div>
+              </aside>
+
+              <section class="table-col" aria-label="成员列表">
+                <div class="table-wrap members-table-wrap">
+                  <table class="data-table members-table">
+                    <colgroup>
+                      <col class="col-check">
+                      <col class="col-name">
+                      <col class="col-group">
+                      <col class="col-time">
+                      <col class="col-role">
+                      <col class="col-actions">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col" class="col-check">
+                          <div class="th-inner">
+                            <label class="check">
+                              <input type="checkbox" id="admSelectAll" aria-label="全选成员">
+                              <span></span>
+                            </label>
+                          </div>
+                        </th>
+                        <th scope="col">
+                          <div class="th-inner">
+                            <span>姓名</span>
+                            <svg class="sort-icon" width="8" height="13" aria-hidden="true"><use href="#i-adm-sort"/></svg>
+                          </div>
+                        </th>
+                        <th scope="col" class="col-group"><div class="th-inner">所属用户组</div></th>
+                        <th scope="col" class="col-time">
+                          <div class="th-inner">
+                            <span>最后操作时间</span>
+                            <svg class="sort-icon" width="8" height="13" aria-hidden="true"><use href="#i-adm-sort"/></svg>
+                          </div>
+                        </th>
+                        <th scope="col" class="col-role">
+                          <div class="th-inner">
+                            <span>角色</span>
+                            <svg class="role-info" width="16" height="16" aria-label="角色说明" role="img"><use href="#i-adm-info-line"/></svg>
+                          </div>
+                        </th>
+                        <th scope="col" class="col-actions"><div class="th-inner">操作</div></th>
+                      </tr>
+                    </thead>
+                    <tbody id="admMemberRows"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <div class="table-footer members-footer">
+              <span class="result-count" id="admMemberCount">当前显示 0 条数据</span>
+              <div class="pager" id="admMemberPager"></div>
+            </div>
+          </section>
+
+          <!-- groups -->
+          <section class="groups-page" data-admin-view="groups" hidden>
+            <div class="page-header">
+              <h1 class="page-title">用户组管理</h1>
+              <div class="page-actions">
+                <button class="btn btn-primary" type="button" data-adm-action="new-group">新建用户组</button>
+              </div>
+            </div>
+            <label class="search groups-search">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-search"/></svg>
+              <input type="search" id="admGroupSearch" placeholder="搜索用户组" aria-label="搜索用户组">
+            </label>
+            <div id="admGroupTable"></div>
+          </section>
+
+          <!-- seats -->
+          <section class="seats-page" data-admin-view="seats" hidden>
+            <h1 class="sr-only">席位管理</h1>
+            <div class="seats-toolbar">
+              <div class="tabs" role="tablist" aria-label="席位视图">
+                <button class="tab is-active" type="button" role="tab" aria-selected="true" data-adm-seat-tab="all">全部成员</button>
+                <button class="tab" type="button" role="tab" aria-selected="false" data-adm-seat-tab="free">未分配</button>
+                <button class="tab" type="button" role="tab" aria-selected="false" data-adm-seat-tab="collab">协作席位</button>
+              </div>
+            </div>
+
+            <div class="seats-info">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-info"/></svg>
+              <span id="admSeatInfo">正在读取席位…</span>
+              <a href="#seat-help" data-adm-action="seat-help">详细说明</a>
+            </div>
+
+            <label class="search seats-search">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-search"/></svg>
+              <input type="search" id="admSeatSearch" placeholder="搜索成员" aria-label="搜索成员">
+            </label>
+
+            <section class="seats-table-block" aria-label="席位列表">
+              <div class="table-wrap">
+                <table class="data-table seats-table">
+                  <colgroup>
+                    <col class="col-name">
+                    <col class="col-role">
+                    <col class="col-group">
+                    <col class="col-time">
+                    <col class="col-seat">
+                    <col class="col-actions">
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col"><div class="th-inner">姓名</div></th>
+                      <th scope="col" class="col-role"><div class="th-inner">角色</div></th>
+                      <th scope="col" class="col-group"><div class="th-inner">所属用户组</div></th>
+                      <th scope="col" class="col-time"><div class="th-inner"><span>最后操作时间</span><svg class="sort-icon" width="8" height="13" aria-hidden="true"><use href="#i-adm-sort"/></svg></div></th>
+                      <th scope="col" class="col-seat"><div class="th-inner">席位</div></th>
+                      <th scope="col" class="col-actions"><div class="th-inner">操作</div></th>
+                    </tr>
+                  </thead>
+                  <tbody id="admSeatRows"></tbody>
+                </table>
+              </div>
+              <div class="table-footer">
+                <span class="result-count" id="admSeatCount">当前显示 0 条数据</span>
+                <div class="pager" id="admSeatPager"></div>
+              </div>
+            </section>
+          </section>
+
+          <!-- approvals -->
+          <section class="approvals-page" data-admin-view="approvals" hidden>
+            <h1 class="sr-only">成员加入审批</h1>
+            <div class="approvals-toolbar">
+              <div class="tabs" role="tablist" aria-label="审批状态">
+                <button class="tab is-active" type="button" role="tab" aria-selected="true" data-adm-approval-tab="pending">等待管理员审批<span class="tab-count" id="admPendingCount"></span></button>
+                <button class="tab" type="button" role="tab" aria-selected="false" data-adm-approval-tab="consent">等待用户同意</button>
+                <button class="tab" type="button" role="tab" aria-selected="false" data-adm-approval-tab="approved">已加入</button>
+              </div>
+              <div class="page-actions approvals-actions">
+                <button class="btn btn-danger" type="button" data-adm-action="reject-selected" disabled>批量拒绝</button>
+                <button class="btn btn-primary" type="button" data-adm-action="approve-selected" disabled>批量同意</button>
+              </div>
+            </div>
+
+            <label class="search approvals-search">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-search"/></svg>
+              <input type="search" id="admApprovalSearch" placeholder="搜索成员" aria-label="搜索成员">
+            </label>
+
+            <div id="admApprovalList"></div>
+          </section>
+
+          <!-- settings -->
+          <section class="settings-page" data-admin-view="settings" hidden>
+            <div class="page-header">
+              <h1 class="page-title">团队设置</h1>
+            </div>
+
+            <div class="team-block">
+              <span class="team-avatar" aria-hidden="true">
+                <svg width="22" height="22"><use href="#i-adm-person"/></svg>
+              </span>
+              <h2 id="admSettingsName">云图团队</h2>
+              <button class="team-edit" type="button" aria-label="修改团队名称" data-adm-action="rename-team">
+                <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-pencil"/></svg>
+              </button>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title">加入审核</div>
+                  <p class="setting-desc">开启后，成员加入团队需要团队管理员或超管审核</p>
+                </div>
+                <div class="setting-control">
+                  <span class="switch-label" id="admJoinLabel">已关闭</span>
+                  <label class="switch">
+                    <input type="checkbox" id="admJoinToggle" aria-labelledby="admJoinLabel" aria-label="加入审核开关">
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title">Figma 缓存</div>
+                  <p class="setting-desc" id="admFigmaCacheText">正在读取缓存占用…</p>
+                </div>
+                <div class="setting-control">
+                  <button class="btn btn-outline" type="button" id="admFigmaCacheClear">清理缓存</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title">服务端状态</div>
+                  <p class="setting-desc" id="admServerText">正在读取服务端状态…</p>
+                </div>
+                <div class="setting-control">
+                  <button class="btn btn-outline" type="button" id="admServerRefresh">刷新</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title">接口文档</div>
+                  <p class="setting-desc">CLI / CI 使用的 OpenAPI 与接口清单</p>
+                </div>
+                <div class="setting-control">
+                  <a class="btn btn-outline" href="/api/v1/docs" target="_blank" rel="noopener">打开文档</a>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-copy">
+                  <div class="setting-title">移交团队</div>
+                  <p class="setting-desc">每个团队只有 1 位所有者，移交后你将变为管理员</p>
+                </div>
+                <div class="setting-control">
+                  <button class="btn btn-outline" type="button" data-adm-action="transfer">移交</button>
+                </div>
+              </div>
+
+            </div>
+          </section>
+
+          <!-- project access audit -->
+          <section class="access-page" data-admin-view="access" hidden>
+            <div class="page-header">
+              <h1 class="page-title">项目访问</h1>
+              <div class="page-actions">
+                <span class="adm-access-summary" id="admAccessSummary"></span>
+                <select class="adm-access-filter" id="admAccessRoleFilter" aria-label="按项目角色筛选">
+                  <option value="all">全部角色</option>
+                  <option value="manager">可管理</option>
+                  <option value="editor">可编辑</option>
+                  <option value="viewer">可查看</option>
+                  <option value="none">未加入任何项目</option>
+                </select>
+                <button class="btn btn-outline" type="button" id="admAccessBatchToggle">批量调整</button>
+                <button class="btn btn-outline" type="button" id="admAccessExport">导出 CSV</button>
+              </div>
+            </div>
+            <p class="adm-access-note">团队所有者和管理员可以访问全部项目；下表是其他成员在每个项目里的角色。点击单元格可以调整角色。</p>
+            <div class="adm-access-batch" id="admAccessBatch" hidden>
+              <span id="admAccessSelectedCount">已选 0 个单元格</span>
+              <button class="btn btn-outline" type="button" data-adm-access-bulk="manager">设为可管理</button>
+              <button class="btn btn-outline" type="button" data-adm-access-bulk="editor">设为可编辑</button>
+              <button class="btn btn-outline" type="button" data-adm-access-bulk="viewer">设为可查看</button>
+              <button class="btn btn-outline" type="button" data-adm-access-bulk="none">移出项目</button>
+              <button class="adm-access-link" type="button" id="admAccessSelectAll">全选当前</button>
+              <button class="adm-access-link" type="button" id="admAccessClear">清空选择</button>
+            </div>
+            <label class="search groups-search">
+              <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-search"/></svg>
+              <input type="search" id="admAccessSearch" placeholder="搜索成员或项目" aria-label="搜索成员或项目">
+            </label>
+            <div class="adm-access-wrap" id="admAccessTable"></div>
+          </section>
+
+          <!-- team-wide read-only audit -->
+          <section class="audit-page" data-admin-view="audit" hidden>
+            <div class="page-header">
+              <h1 class="page-title">系统审计</h1>
+              <div class="page-actions">
+                <button class="btn btn-outline" type="button" id="admAuditExport">导出 CSV</button>
+                <button class="btn btn-primary" type="button" id="admAuditRefresh">刷新</button>
+              </div>
+            </div>
+            <p class="adm-audit-note">只读记录团队内的项目操作、成员变更、分享、Token 和 Webhook。项目彻底删除后记录仍然保留，只有团队所有者和管理员可以查看。</p>
+            <div class="ps-audit-toolbar">
+              <select id="admAuditActor" aria-label="按成员筛选"><option value="">全部成员</option></select>
+              <select id="admAuditProject" aria-label="按项目筛选"><option value="">全部项目</option></select>
+              <select id="admAuditKind" aria-label="按操作筛选"><option value="">全部操作</option></select>
+              <label class="ps-audit-date">从 <input type="date" id="admAuditFrom" aria-label="开始日期"></label>
+              <label class="ps-audit-date">到 <input type="date" id="admAuditTo" aria-label="结束日期"></label>
+            </div>
+            <div class="ps-audit-list" id="admAuditList"></div>
+            <div class="ps-audit-foot" id="admAuditFoot" hidden>
+              <span id="admAuditSummary"></span>
+              <button class="btn btn-outline" type="button" id="admAuditLoadMore">加载更多</button>
+            </div>
+            <div class="ps-empty" id="admAuditEmpty" hidden>当前筛选下没有审计记录。</div>
+          </section>
+
+          <!-- runtime metrics -->
+          <section class="metrics-page" data-admin-view="metrics" hidden>
+            <div class="page-header">
+              <h1 class="page-title">运行监控</h1>
+              <div class="page-actions">
+                <button class="btn btn-outline" type="button" id="admMetricsCopy">复制 Prometheus 文本</button>
+                <button class="btn btn-primary" type="button" id="admMetricsRefresh">刷新</button>
+              </div>
+            </div>
+            <p class="adm-audit-note" id="admMetricsNote">数据由服务端实时采样，只有团队所有者和管理员可见。Prometheus 抓取地址为 /metrics，默认仅回环地址可访问，配置 METRICS_TOKEN 后可远程抓取。</p>
+            <div class="metrics-cards" id="admMetricsCards">
+              <div class="metrics-empty">正在读取运行指标…</div>
+            </div>
+            <div class="metrics-panel">
+              <h2>关键指标</h2>
+              <div class="metrics-table" id="admMetricsTable"></div>
+            </div>
+            <div class="metrics-panel">
+              <h2>备份与渲染</h2>
+              <div class="metrics-info" id="admMetricsInfo"></div>
+            </div>
+          </section>
+
+          <div class="admin-offline" id="admOffline" hidden>
+            <p id="admOfflineText">管理后台需要连接服务端并登录。</p>
+            <div class="page-actions">
+              <button class="btn btn-outline" type="button" id="admOfflineBack">返回主页</button>
+              <button class="btn btn-primary" type="button" id="admOfflineConnect">连接服务端</button>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <div class="admin-dialog-backdrop" id="admDialogLayer" hidden></div>
+      <div class="admin-menu" id="admMenu" hidden></div>
+      <div class="adm-toast" id="admToast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <script src="vendor/psd-import.js?v=__BUILD__"></script>
+    <script src="vendor/fig-import.js?v=__BUILD__"></script>
+    <script src="vendor/figma-url.js?v=__BUILD__"></script>
+    <script src="vendor/lanhu-url.js?v=__BUILD__"></script>
+    <script src="vendor/design-diff.js?v=__BUILD__"></script>
+    <script src="vendor/delivery-check.js?v=__BUILD__"></script>
+    <script src="vendor/delivery-fix.js?v=__BUILD__"></script>
+    <script src="vendor/design-code.js?v=__BUILD__"></script>
+    <script src="vendor/design-tokens.js?v=__BUILD__"></script>
+    <script src="cloud.js?v=__BUILD__"></script>
+    <script src="design-import.js?v=__BUILD__"></script>
+    <script src="code-map-ui.js?v=__BUILD__"></script>
+    <script src="project.js?v=__BUILD__"></script>
+    <script src="app.js?v=__BUILD__"></script>
+    <script src="backup.js?v=__BUILD__"></script>
+  </body>
+</html>

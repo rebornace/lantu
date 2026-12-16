@@ -1,0 +1,1265 @@
+html {
+  font-size: 100px;
+}
+
+body {
+  margin: 0;
+  background: var(--color-page);
+  overflow-x: hidden;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#app {
+  font-family: var(--font-app);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-align: center;
+  color: #2c3e50;
+  font-size: var(--font-size-body);
+}
+
+#nav {
+  background-color: var(--color-page);
+}
+
+#nav a {
+  text-decoration: none;
+  color: var(--color-text-muted);
+}
+
+.canClick {
+  cursor: pointer;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+
+.center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fw600 {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* ---------- frame ---------- */
+
+.app_router {
+  flex-grow: 1;
+  position: relative;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.main-box {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  width: 100%;
+  font-family: var(--font-medium-cn);
+}
+
+/* ---------- left panel ---------- */
+
+.app-left {
+  height: 100vh;
+  width: var(--size-panel);
+  background: var(--color-panel);
+  flex-grow: 0;
+  flex-shrink: 0;
+  position: relative;
+  text-align: left;
+  overflow: hidden;
+}
+
+.left-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--size-panel);
+  height: 1024px;
+  display: block;
+  pointer-events: none;
+}
+
+.app-left .speech {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 448px;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-cn);
+  font-size: var(--font-size-lead);
+  font-weight: 500;
+  line-height: 40px;
+  letter-spacing: 0;
+  color: var(--color-text-invert);
+  text-align: left;
+}
+
+.app-left .name-box {
+  position: absolute;
+  left: 56px;
+  bottom: 60px;
+  width: 448px;
+  height: 50px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.app-left .name-box .avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  flex: 0 0 50px;
+}
+
+.app-left .name-box .text-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1px 8px;
+}
+
+.app-left .name-box .text-name .name {
+  margin: 0 0 var(--space-3) 0;
+  font-family: var(--font-cn);
+  font-size: var(--font-size-lead);
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  color: var(--color-text-invert);
+  opacity: 0.8;
+}
+
+.app-left .name-box .text-name .signature {
+  font-family: var(--font-cn);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 20px;
+  letter-spacing: 0;
+  color: var(--color-text-invert);
+  opacity: 0.7;
+}
+
+/* ---------- logo ---------- */
+
+.logo {
+  position: absolute;
+  left: 56px;
+  top: 56px;
+  z-index: 10;
+  width: var(--size-logo-w);
+  height: var(--size-logo-h);
+}
+
+.logo.blue {
+  display: none;
+}
+
+@media only screen and (max-width: 1039px) {
+  .logo.white {
+    display: none;
+  }
+
+  .logo.blue {
+    display: block;
+  }
+
+  .app-left {
+    display: none;
+  }
+
+  .app_router {
+    width: 100%;
+  }
+
+  .dd-toolbar {
+    left: var(--space-8);
+    right: var(--space-8);
+    top: var(--space-2);
+  }
+}
+
+/* ---------- form shell ---------- */
+
+.home {
+  font-family: var(--font-cn);
+  display: flex;
+  justify-content: center;
+  position: static;
+  text-align: left;
+}
+
+.mainContent {
+  width: var(--size-form);
+  min-height: var(--size-form-min-height);
+}
+
+.loginView .loginTitle {
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  line-height: 40px;
+  letter-spacing: 0;
+  color: var(--color-text);
+  margin: 0 0 var(--space-10) 0;
+}
+
+.loginView .inputTitle {
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-3) 0;
+}
+
+/* ---------- input ---------- */
+
+.phoneView {
+  width: calc(100% - 2px);
+  margin: 0 1px;
+  background: var(--color-page);
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  height: var(--size-field);
+  padding: 11px 12px;
+  display: flex;
+  font-size: var(--font-size-body);
+  color: #000000;
+}
+
+.phoneView::placeholder {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+
+.phoneView:focus {
+  border: 2px solid var(--color-brand);
+  margin: 0;
+  background-color: var(--color-page);
+  outline: none;
+}
+
+.phoneView.password {
+  padding: 11px 32px 11px 12px;
+}
+
+.phoneView.inputViewError {
+  border: 2px solid var(--color-error);
+  margin: 0;
+  background-color: var(--color-error-bg);
+}
+
+.inputError {
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 26px;
+  letter-spacing: 0;
+  color: var(--color-error);
+}
+
+/* ---------- buttons ---------- */
+
+.loginButton {
+  width: 100%;
+  height: var(--size-field);
+  background: var(--color-brand);
+  border-radius: var(--radius-pill);
+  margin-top: var(--space-10);
+  color: var(--color-text-invert);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease;
+}
+
+.loginButton:hover {
+  background: var(--color-brand-hover);
+}
+
+.loginButton:active {
+  background: var(--color-brand-active);
+}
+
+.loginButton.grey-button {
+  background: var(--color-brand-soft);
+  pointer-events: none;
+}
+
+/* ---------- agreement ---------- */
+
+.agreement {
+  margin: var(--space-7) 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.lanhuText {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-caption);
+}
+
+.lanhuText .lanhuParent {
+  font-size: 0;
+}
+
+.lanhuText .lanhuParent span {
+  font-size: var(--font-size-caption);
+}
+
+.lanhuText .lanhu {
+  color: var(--color-brand);
+  margin: 0 7px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.checkBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.checkBox img {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+/* ---------- third party row ---------- */
+
+.thirdLogin {
+  margin-top: var(--space-9);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+}
+
+.thirdLogin .line {
+  height: 1px;
+  background: var(--color-line);
+  width: 100%;
+  position: absolute;
+  left: 0;
+  top: 9px;
+}
+
+.thirdLogin .text {
+  width: 24px;
+  height: 100%;
+  font-weight: 500;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-faint);
+  background: var(--color-page);
+  position: relative;
+  z-index: 1;
+}
+
+.open_wx_btn {
+  margin-top: var(--space-8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-page);
+  color: var(--color-text-strong);
+}
+
+.box {
+  position: relative;
+  margin: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.box .icon {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.box .tips-info {
+  visibility: hidden;
+  width: 44px;
+  height: 38px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--color-tooltip);
+  color: var(--color-text-invert);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 22px;
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.box .tips-arrow {
+  visibility: hidden;
+  width: 0;
+  height: 0;
+  border: 4px solid transparent;
+  border-bottom: none;
+  border-top-color: var(--color-tooltip);
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.box:hover .tips-info,
+.box:hover .tips-arrow {
+  visibility: visible;
+}
+
+.box:hover .icon {
+  filter: brightness(1.06);
+}
+
+/* ---------- password view ---------- */
+
+.loginTitle.with-back {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: default;
+}
+
+.loginTitle.with-back .back {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  box-sizing: border-box;
+  margin-right: 3px;
+  cursor: pointer;
+  display: block;
+}
+
+.accountInput {
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0;
+  color: var(--color-text);
+  margin: 0 0 var(--space-8) 0;
+  width: -moz-fit-content;
+  width: fit-content;
+  font-family: var(--font-regular-cn);
+  border-radius: var(--radius-sm);
+  background: var(--color-chip);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+}
+
+.accountInput .icon-person {
+  margin: 0 6px 0 0;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+
+.passView {
+  position: relative;
+}
+
+.passView .eye {
+  position: absolute;
+  top: 41px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.passView .eye img {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.loginTip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  margin-top: var(--space-8);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.loginTip .blue {
+  cursor: pointer;
+  color: var(--color-brand);
+}
+
+/* ---------- verification code view ---------- */
+
+.phone-code-home {
+  display: flex;
+  justify-content: center;
+}
+
+.phone-code-home .loginView .loginTitle {
+  margin: 0 0 var(--space-8) 0;
+  cursor: default;
+  justify-content: flex-start;
+}
+
+.phone-code-home .loginTitle .back {
+  width: 16px;
+  height: 16px;
+  margin-right: 16px;
+  cursor: pointer;
+  display: block;
+}
+
+.phone-code-home .loginView .tophone {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-10) 0;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 22px;
+  letter-spacing: 0;
+}
+
+.phone-code-home .loginView .tophone .timeNum {
+  color: var(--color-brand);
+}
+
+.phone-code-home .loginView .input-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.inputCodeView {
+  width: 50px;
+  height: 60px;
+  border-radius: var(--radius-sm);
+  background: var(--color-field);
+  box-sizing: border-box;
+  border: 2px solid var(--color-brand);
+  font-size: var(--font-size-title);
+  font-weight: 400;
+  color: #3d3d3d;
+  text-align: center;
+  font-family: inherit;
+  padding: 0;
+}
+
+.inputCodeView:focus {
+  outline: none;
+  background: var(--color-brand-tint);
+}
+
+.inputCodeView.inputDelet {
+  background: var(--color-brand-tint);
+  border: 1px solid var(--color-brand);
+}
+
+.inputCodeView.codeError {
+  border: 2px solid var(--color-error);
+}
+
+.line-box {
+  width: 28px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.line-box .line {
+  height: 1px;
+  background: rgba(31, 33, 38, 0.5);
+  width: 20px;
+}
+
+.verify-box {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+  height: 30px;
+  margin: 21px 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.verify-box .blue-circle {
+  width: 6px;
+  height: 6px;
+  background: var(--color-brand);
+  border-radius: 50%;
+  margin: 6px;
+}
+
+.verify-box .success {
+  border-radius: var(--radius-xs);
+  background: #e8fff0;
+  box-sizing: border-box;
+  border: 1px solid #8addad;
+  width: 100%;
+  height: 100%;
+  color: #0c7c4d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.verify-box .fail {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-xs);
+  background: #ffeee8;
+  box-sizing: border-box;
+  border: 1px solid #f7b2a0;
+  color: #c33026;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mail-box {
+  margin: 40px 0 0 0;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mail-box a {
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+}
+
+.mail-box .wangyi {
+  margin: 0 40px 0 0;
+}
+
+.mail-box svg {
+  margin-right: 9px;
+}
+
+/* ---------- QR views ---------- */
+
+.qr-card {
+  width: 320px;
+  height: 320px;
+  margin: 0 auto;
+  background: var(--color-page);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 5px 12px 0 rgba(29, 41, 57, 0.05);
+  box-sizing: border-box;
+  padding: 19px;
+}
+
+.qr-card svg {
+  display: block;
+  width: 280px;
+  height: 280px;
+}
+
+.qr-card.dd-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.qr-card.dd-qr svg {
+  width: 200px;
+  height: 200px;
+}
+
+.qr-bottom {
+  margin-top: 30px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 22px;
+}
+
+.dd-toolbar {
+  position: fixed;
+  top: var(--space-8);
+  left: calc(var(--size-panel) + var(--space-8));
+  right: var(--space-8);
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: #e6f0ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-strong);
+  line-height: 20px;
+  z-index: 5;
+}
+
+.dd-toolbar svg {
+  flex: none;
+}
+
+.dd-toolbar span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- SSO view ---------- */
+
+.sso-field {
+  padding-top: 4px;
+}
+
+.sso-combo {
+  display: flex;
+  align-items: center;
+  height: var(--size-field);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.sso-combo:focus-within {
+  border-color: var(--color-brand);
+}
+
+.sso-prefix {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 11px;
+  background: var(--color-field);
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  white-space: nowrap;
+}
+
+.sso-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 0 12px;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-caption);
+}
+
+.sso-input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.sso-next.is-disabled {
+  background: #a3d2ff;
+  cursor: not-allowed;
+}
+
+.sso-hint {
+  margin-top: 16px;
+  font-size: var(--font-size-caption);
+  line-height: 22px;
+  color: var(--color-brand);
+}
+
+/* ---------- signed in placeholder ---------- */
+
+.done-card {
+  background: var(--color-chip);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  font-size: var(--font-size-caption);
+  line-height: 22px;
+  color: var(--color-text-muted);
+}
+
+.done-card strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* ---------- dialog ---------- */
+
+.dialogContent {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--color-overlay) !important;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+  font-family: var(--font-app);
+  font-size: var(--font-size-body);
+  color: #2c3e50;
+}
+
+.dialog {
+  max-width: 90%;
+  border: 1px solid var(--color-line);
+  background: var(--color-page);
+  box-sizing: border-box;
+  width: 480px;
+  height: 200px;
+  border-radius: var(--radius-lg);
+  padding: 24px 24px 0 24px;
+  text-align: left;
+}
+
+#docDialog .dialog {
+  height: auto;
+  min-height: 200px;
+  padding-bottom: 24px;
+}
+
+.dialog .title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--font-size-dialog);
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0;
+  color: var(--color-text);
+}
+
+.dialog .title .close {
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.dialog .title .close:hover {
+  background-color: #e7e6e6;
+}
+
+.dialog .content {
+  margin-top: 24px;
+  text-align: left;
+  font-size: var(--font-size-caption);
+  line-height: 22px;
+  color: var(--color-text);
+  letter-spacing: 0;
+}
+
+.dialog .content p {
+  margin: 0 0 8px 0;
+}
+
+.dialog .content .lanhu {
+  color: var(--color-brand);
+  margin: 0 7px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.dialog .butttonContent {
+  margin-top: 39px;
+  font-weight: 500;
+  font-size: 16px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+#docDialog .dialog .butttonContent {
+  padding-bottom: 24px;
+}
+
+.dialog .butttonContent .cancle {
+  cursor: pointer;
+  width: 88px;
+  height: 32px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--radius-xs);
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-soft);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 40px;
+  color: var(--color-text);
+  margin-right: 16px;
+}
+
+.dialog .butttonContent .cancle:hover {
+  background: #f6f6f7;
+}
+
+.dialog .butttonContent .sure {
+  cursor: pointer;
+  width: 88px;
+  height: 32px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: var(--radius-xs);
+  background: var(--color-brand);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 32px;
+  color: var(--color-text-invert);
+}
+
+.dialog .butttonContent .sure:hover {
+  background: #3d85ff;
+}
+
+/* ---------- narrow screens ---------- */
+
+@media only screen and (max-width: 640px) {
+  .main-box,
+  .home {
+    width: 100%;
+  }
+
+  .home .mainContent {
+    width: 100%;
+  }
+
+  .dd-toolbar {
+    top: 4px;
+    left: 15px;
+    right: 15px;
+    height: 44px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: var(--font-size-caption);
+    font-weight: 400;
+    line-height: 20px;
+    color: var(--color-text-strong);
+  }
+}
+
+/* Invitation landing: the same sign-in form with the inviter above it, which is
+   what an invite link opens for someone who isn't signed in. */
+.loginView .inviteHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 28px 0;
+}
+
+.loginView .inviteAvatar {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: #f5798e;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 40px;
+  text-align: center;
+}
+
+.loginView .inviteTitle {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text);
+}
+
+.loginView .inviteTitle b {
+  font-weight: 600;
+}
+
+.loginView .inviteTeam {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-primary, #2878ff);
+}
+
+/* ---------------------------- login skin ---------------------------- */
+
+.home:has(.loginView:not([hidden])) {
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  box-sizing: border-box;
+  background:
+    radial-gradient(900px 520px at 12% 8%, rgba(72, 132, 255, 0.16), transparent 62%),
+    radial-gradient(760px 460px at 88% 92%, rgba(126, 96, 255, 0.12), transparent 60%),
+    linear-gradient(180deg, #f7faff 0%, #eef3fb 100%);
+}
+
+body:has(.loginView:not([hidden])) .main-box {
+  justify-content: center;
+}
+
+body:has(.loginView:not([hidden])) .home {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+body:has(.loginView:not([hidden])) .logo {
+  display: none;
+}
+
+.loginView.mainContent {
+  width: min(420px, 100%);
+  min-height: 0;
+  padding: 34px 32px 30px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 28px 80px rgba(31, 45, 72, 0.14), 0 2px 8px rgba(31, 45, 72, 0.05);
+  backdrop-filter: blur(10px);
+}
+
+.loginView[data-view="login"] .loginTitle {
+  margin-bottom: 8px;
+}
+
+.loginView .loginTitle {
+  margin: 0 0 8px;
+  font-size: 27px;
+  line-height: 36px;
+  letter-spacing: -0.3px;
+}
+
+.loginView[data-view="login"] .loginTitle::after {
+  content: "登录后进入团队设计交付空间";
+  display: block;
+  margin-top: 6px;
+  color: #8a94a6;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.loginView .loginTitle.with-back {
+  margin-bottom: 18px;
+  font-size: 23px;
+  line-height: 32px;
+}
+
+.loginView .inputTitle {
+  margin-top: 18px;
+  margin-bottom: 6px;
+  color: #5d6676;
+  font-size: 12px;
+}
+
+.loginView .phoneView {
+  height: 48px;
+  padding: 11px 13px;
+  border: 1px solid #e3e8f2;
+  border-radius: 10px;
+  background: #fbfcff;
+  font-size: 13px;
+}
+
+.loginView .phoneView:focus {
+  border: 1px solid #8fb8ff;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(40, 120, 255, 0.12);
+}
+
+.loginView .phoneView.password {
+  padding-right: 38px;
+}
+
+.loginView .loginButton {
+  height: 48px;
+  margin-top: 20px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2f7bff, #5b95ff);
+  box-shadow: 0 10px 24px rgba(40, 120, 255, 0.26);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.loginView .loginButton:hover {
+  background: linear-gradient(135deg, #256ce6, #4b87f5);
+}
+
+.loginView .loginTip {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  color: #8a94a6;
+  font-size: 12px;
+}
+
+.loginView .loginTip .blue {
+  color: #2878ff;
+  font-weight: 500;
+}
+
+.loginView .loginTip .blue:hover {
+  text-decoration: underline;
+}
+
+.loginView .inviteHead {
+  margin-bottom: 20px;
+}
+
+.loginView .inviteAvatar {
+  background: linear-gradient(135deg, #2f7bff, #7aa8ff);
+}
+
+.loginView .joinBanner {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef4ff;
+  color: #2878ff;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.loginView .joinBanner.is-error {
+  background: #fff2f0;
+  color: #e5484d;
+}
+
+.loginView .eye {
+  right: 12px;
+}
+
+@media (max-width: 640px) {
+  .home:has(.loginView:not([hidden])) {
+    align-items: flex-start;
+    padding: 16px;
+  }
+  .loginView.mainContent {
+    width: 100%;
+    padding: 28px 22px 24px;
+    border-radius: 15px;
+  }
+  .loginView .loginTitle {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}
+
+/* ---------- global icon tooltip ---------- *
+ * One floating element (#uiTooltip) driven by event delegation in app.js.
+ * Any element with aria-label / title / data-tip that has no visible text
+ * gets an instant, consistent hover label. Native title is suppressed
+ * while the element has a tooltip so the slow OS bubble never stacks. */
+.ui-tooltip {
+  position: fixed;
+  z-index: 400;
+  max-width: 280px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #1f2126;
+  color: #fff;
+  font-family: var(--font-ui, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.ui-tooltip.is-top {
+  transform: translateY(4px);
+}
+.ui-tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.ui-tooltip.is-top.is-visible {
+  transform: translateY(0);
+}
+.ui-tooltip-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-tooltip.is-wrap {
+  white-space: normal;
+  width: max-content;
+}
+.ui-tooltip-key {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  line-height: 15px;
+  vertical-align: 1px;
+}

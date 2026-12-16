@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 4,
+  "id": "com.yuntu.xd",
+  "name": "云图 · 发送到云图",
+  "version": "1.0.0",
+  "description": "把 Adobe XD 画板导出为 PNG 和文字/形状图层，发送到私有部署的云图。",
+  "summary": "XD 画板发送到云图",
+  "author": "Yuntu",
+  "host": {
+    "app": "XD",
+    "minVersion": "36.0.0"
+  },
+  "main": "main.js",
+  "entryPoints": [
+    {
+      "type": "panel",
+      "id": "yuntuPanel",
+      "label": {
+        "default": "云图"
+      }
+    }
+  ],
+  "icons": [
+    {
+      "width": 48,
+      "height": 48,
+      "path": "icons/plugin.png",
+      "scale": [1, 2],
+      "theme": ["all"],
+      "species": ["pluginList"]
+    }
+  ],
+  "requiredPermissions": {
+    "network": {
+      "domains": "all"
+    },
+    "localFileSystem": "plugin"
+  }
+}

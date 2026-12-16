@@ -1,0 +1,42 @@
+// Copy this file to the frontend repo as Jenkinsfile.
+//
+// Job setup:
+// - Install the "Generic Webhook Trigger" plugin.
+// - Build Triggers → Generic Webhook Trigger:
+//     Token: a random secret
+//     Post content parameters:
+//       event       JSONPath $.event
+//       projectId   JSONPath $.project.id
+//     Optional filter: event matches design.saved|design.restored
+//     Optional filter: projectId equals your project id
+// - Webhook URL in Yuntu:
+//     https://jenkins.example.com/generic-webhook-trigger/invoke?token=<token>
+// - Credentials: yuntu-token (Secret text). YUNTU_BASE / YUNTU_PROJECT can be
+//   global environment variables or job parameters.
+// - Vendor cli/yuntu.js as scripts/yuntu.js in the repo.
+
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+  }
+
+  stages {
+    stage('Pull Yuntu export') {
+      steps {
+        withCredentials([string(credentialsId: 'yuntu-token', variable: 'YUNTU_TOKEN')]) {
+          sh '''
+            set -eu
+            node scripts/yuntu.js pull --project "$YUNTU_PROJECT" --out design-export --delivery
+            node -e "const m=require('./design-export/manifest.json'); if (!m.designs || !m.designs.length) { console.error('no designs'); process.exit(1); } console.log('designs=' + m.designs.length);"
+          '''
+        }
+        archiveArtifacts artifacts: 'design-export/**', fingerprint: true
+      }
+    }
+
+    // Add your build / deploy steps here, reading design-export/designs/*.json
+    // or design-export/delivery/*.json.
+  }
+}
