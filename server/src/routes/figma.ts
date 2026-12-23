@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Context } from "../context";
 import { bearerToken, fail } from "../http";
+import { fetchChecked } from "../services/fetch-guard";
+import type { GuardedRequest } from "../services/fetch-guard";
 
 /* Figma's rendered images live on a US S3 bucket. From a Chinese network a
    4x board can be 6-12 MB and take minutes, which is longer than a browser
@@ -46,28 +48,51 @@ function typeOf(ext: string): string {
   return "image/png";
 }
 
-async function fetchWithTimeout(target: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+/* The image address is checked before the request is sent and again for every
+   redirect (fetchChecked): Figma's storage may move a picture to another of its
+   hosts, but not to an address outside them. */
+const FIGMA_API_ORIGIN = (() => {
   try {
-    return await fetch(target, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+    return new URL(FIGMA_API).origin;
+  } catch (error) {
+    return "https://api.figma.com";
   }
+})();
+
+function figmaImageAllowed(url: URL): boolean {
+  if (url.protocol !== "https:") return false;
+  if (url.username || url.password) return false;
+  if (url.port && url.port !== "443") return false;
+  const host = url.hostname.toLowerCase();
+  return host === "figma.com" ||
+    host.endsWith(".figma.com") ||
+    host.endsWith(".figma-alpha-api.com") ||
+    host.endsWith(".amazonaws.com");
 }
 
 function safeImageUrl(raw: unknown): string {
   const url = new URL(String(raw || ""));
-  if (url.protocol !== "https:") throw new Error("Figma 图片地址必须是 https");
-  if (url.username || url.password) throw new Error("Figma 图片地址不能带账号密码");
-  if (url.port && url.port !== "443") throw new Error("Figma 图片地址只允许 443 端口");
-  const host = url.hostname.toLowerCase();
-  const allowed = host === "figma.com" ||
-    host.endsWith(".figma.com") ||
-    host.endsWith(".figma-alpha-api.com") ||
-    host.endsWith(".amazonaws.com");
-  if (!allowed) throw new Error("Figma 返回了不支持的图片主机");
+  if (!figmaImageAllowed(url)) throw new Error("Figma 返回了不支持的图片主机");
   return url.toString();
+}
+
+/* The API may be a gateway of the deployment's own (FIGMA_API_BASE). It, and
+   Figma's own hosts over https, are where its answers may lead; the token only
+   ever goes to the API itself. */
+function figmaApiAllowed(url: URL): boolean {
+  if (url.username || url.password) return false;
+  return url.origin === FIGMA_API_ORIGIN ||
+    (url.protocol === "https:" && /(^|\.)figma\.com$/i.test(url.hostname));
+}
+
+async function guardedWithTimeout(target: string, request: Omit<GuardedRequest, "signal">, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchChecked(target, { ...request, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function downloadImage(
@@ -84,9 +109,9 @@ async function downloadImage(
   job.total = 0;
   const query = new URLSearchParams({ format, ids: node });
   if (format !== "svg") query.set("scale", String(scale));
-  const api = await fetchWithTimeout(
+  const api = await guardedWithTimeout(
     `${FIGMA_API}/v1/images/${encodeURIComponent(key)}?${query.toString()}`,
-    { headers: { "X-Figma-Token": token } },
+    { allow: figmaApiAllowed, headers: (url: URL): Record<string, string> => (url.origin === FIGMA_API_ORIGIN ? { "X-Figma-Token": token } : {}) },
     API_TIMEOUT
   );
   if (api.status === 429) throw new Error("Figma 接口限流，请稍后再试");
@@ -97,7 +122,7 @@ async function downloadImage(
   const payload = (await api.json()) as { images?: Record<string, string> };
   const imageUrl = payload && payload.images ? payload.images[node] : "";
   if (!imageUrl) throw new Error("Figma 没有返回图片地址");
-  const response = await fetchWithTimeout(safeImageUrl(imageUrl), {}, IMAGE_TIMEOUT);
+  const response = await guardedWithTimeout(safeImageUrl(imageUrl), { allow: figmaImageAllowed, headers: {} }, IMAGE_TIMEOUT);
   if (!response.ok) throw new Error("Figma 图片下载失败（HTTP " + response.status + "）");
   const declared = Number(response.headers.get("content-length") || 0);
   if (declared > MAX_BYTES) throw new Error("Figma 图片超过服务端上限");

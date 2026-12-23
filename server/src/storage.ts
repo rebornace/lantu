@@ -1,13 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { StorageConfig } from "./config";
-
-export function sha256Hex(buffer: Buffer): string {
-  return crypto.createHash("sha256").update(buffer).digest("hex");
-}
+import type { SpooledUpload } from "./services/upload-spool";
 
 export function safeKey(key: string): string {
   const normalized = String(key || "").replace(/\\/g, "/").replace(/^\/+/, "");
@@ -18,7 +14,10 @@ export function safeKey(key: string): string {
 export interface StorageDriver {
   driver: string;
   describe(): Record<string, unknown>;
-  put(key: string, buffer: Buffer): Promise<{ key: string; size: number; url: string | null }>;
+  /* Stores an upload that was written to a temporary file as it arrived
+     (services/upload-spool), then removes that file, whether storing went
+     well or not. Nothing holds the whole file in memory. */
+  putFile(key: string, spooled: SpooledUpload): Promise<{ key: string; size: number; url: string | null }>;
   createReadStream(key: string): fs.ReadStream;
   remove(key: string): Promise<void>;
   url(key: string): Promise<string | null>;
@@ -32,13 +31,30 @@ function localDriver(config: StorageConfig): StorageDriver {
   return {
     driver: "local",
     describe: () => ({ driver: "local", root }),
-    async put(key, buffer) {
+    async putFile(key, spooled) {
       const target = pathFor(key);
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      const temp = target + ".tmp-" + process.pid + "-" + Date.now();
-      await fs.promises.writeFile(temp, buffer);
-      await fs.promises.rename(temp, target);
-      return { key, size: buffer.length, url: null };
+      try {
+        /* The path names the content's hash, so a file already there is this
+           very content; it is left alone rather than written over while some
+           download may be reading it. */
+        const there = await fs.promises.stat(target).then(() => true, () => false);
+        if (!there) {
+          try {
+            await fs.promises.rename(spooled.file, target);
+          } catch (error) {
+            /* The storage directory may be on another disk than the data
+               directory, which a rename cannot cross: copy across instead. */
+            if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+            const copy = target + ".tmp-" + process.pid + "-" + Date.now();
+            await fs.promises.copyFile(spooled.file, copy);
+            await fs.promises.rename(copy, target);
+          }
+        }
+      } finally {
+        await fs.promises.rm(spooled.file, { force: true });
+      }
+      return { key, size: spooled.size, url: null };
     },
     createReadStream: (key) => fs.createReadStream(pathFor(key)),
     async remove(key) {
@@ -79,19 +95,28 @@ function s3Driver(config: StorageConfig): StorageDriver {
       region: config.region,
       pathStyle: config.forcePathStyle
     }),
-    async put(key, buffer) {
+    async putFile(key, spooled) {
       assertConfigured();
       const clean = safeKey(key);
-      await client.send(
-        new PutObjectCommand({
-          Bucket: config.bucket,
-          Key: clean,
-          Body: buffer,
-          ContentType: "application/octet-stream",
-          ContentLength: buffer.length
-        })
-      );
-      return { key: clean, size: buffer.length, url: config.publicBase ? config.publicBase + "/" + clean : null };
+      try {
+        /* The checksum is given up front, which keeps the request one plain
+           PUT of a known length, as a whole buffer would be. Left to work the
+           checksum out for itself, the client sends chunked encoding with a
+           trailing checksum, which not every S3-compatible store reads. */
+        await client.send(
+          new PutObjectCommand({
+            Bucket: config.bucket,
+            Key: clean,
+            Body: fs.createReadStream(spooled.file),
+            ContentType: "application/octet-stream",
+            ContentLength: spooled.size,
+            ChecksumCRC32: spooled.crc32
+          })
+        );
+      } finally {
+        await fs.promises.rm(spooled.file, { force: true });
+      }
+      return { key: clean, size: spooled.size, url: config.publicBase ? config.publicBase + "/" + clean : null };
     },
     createReadStream() {
       throw new Error("streaming reads are only available for the local driver");

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { CommentRow, FileRow, ProjectRow } from "./types";
 import type { Config } from "./config";
+import { isLoopback } from "./services/trust-proxy";
 
 export function fail(reply: FastifyReply, status: number, message: string, code = "error") {
   return reply.code(status).send({ error: { code, message } });
@@ -27,16 +28,25 @@ export function bearerToken(req: FastifyRequest): string {
   return cookie ? decodeURIComponent(cookie) : "";
 }
 
-/* Audit metadata: the first forwarded address and a short user agent. */
+/* Audit metadata: the client address Fastify settled on — a trusted proxy's
+   X-Forwarded-For is believed as far as its last hop (see trustProxyFrom), and
+   a peer that is no proxy speaks for itself — and a short user agent. */
 export function requestMeta(req: FastifyRequest) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const forwardedText = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  const ip = String(forwardedText || req.ip || "").split(",")[0].trim();
   const agent = req.headers["user-agent"];
   return {
-    ip,
+    ip: String(req.ip || ""),
     userAgent: String(Array.isArray(agent) ? agent[0] : agent || "").slice(0, 300)
   };
+}
+
+/* True when a request reached the server straight from its own address: the
+   peer is on loopback and, after any trusted proxy has spoken for it, so is
+   the client. A proxy on the same host leaves the peer on loopback, so there
+   the client's address decides; and a peer elsewhere that only names a
+   loopback client in a header never qualifies. */
+export function fromOwnAddress(req: FastifyRequest): boolean {
+  const peer = String((req.raw.socket && req.raw.socket.remoteAddress) || "");
+  return isLoopback(peer) && isLoopback(String(req.ip || ""));
 }
 
 export function decodeHeader(value: unknown): string {

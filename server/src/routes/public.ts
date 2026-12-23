@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { now } from "../db";
-import { bearerToken, fail, publicFile, publicProject } from "../http";
+import { bearerToken, fail, fromOwnAddress, publicFile, publicProject } from "../http";
 import type { Context } from "../context";
 
 let storageSizeCache = { at: 0, bytes: 0 };
@@ -67,20 +67,20 @@ async function metricsSnapshot(ctx: Context) {
   const storageSize = storageBytes(ctx);
   const rendererAvailable = renderer.available();
   const definitions: Array<[string, number, string]> = [
-    ["yuntu_up", 1, "Server is reachable"],
-    ["yuntu_uptime_seconds", uptimeSeconds, "Server uptime"],
-    ["yuntu_users", counts.users, "Registered users"],
-    ["yuntu_projects", counts.projects, "Active projects"],
-    ["yuntu_files", counts.files, "Stored files"],
-    ["yuntu_comments", counts.comments, "Comments"],
-    ["yuntu_database_size_bytes", dbBytes, "SQLite main file size"],
-    ["yuntu_storage_size_bytes", storageSize, "Local object storage size; -1 when remote"],
-    ["yuntu_process_resident_memory_bytes", memory.rss, "Process RSS"],
-    ["yuntu_process_heap_used_bytes", memory.heapUsed, "V8 heap used"],
-    ["yuntu_renderer_available", rendererAvailable ? 1 : 0, "Headless renderer availability"],
-    ["yuntu_backup_ok", backup.ok ? 1 : 0, "Last backup completed successfully"],
-    ["yuntu_backup_age_seconds", backup.ageSeconds, "Seconds since the last successful backup; -1 when unknown"],
-    ["yuntu_backup_last_success_timestamp_seconds", backup.ok && backup.finishedAt ? Math.round(new Date(backup.finishedAt).getTime() / 1000) : 0, "Unix timestamp of the last successful backup"]
+    ["lantu_up", 1, "Server is reachable"],
+    ["lantu_uptime_seconds", uptimeSeconds, "Server uptime"],
+    ["lantu_users", counts.users, "Registered users"],
+    ["lantu_projects", counts.projects, "Active projects"],
+    ["lantu_files", counts.files, "Stored files"],
+    ["lantu_comments", counts.comments, "Comments"],
+    ["lantu_database_size_bytes", dbBytes, "SQLite main file size"],
+    ["lantu_storage_size_bytes", storageSize, "Local object storage size; -1 when remote"],
+    ["lantu_process_resident_memory_bytes", memory.rss, "Process RSS"],
+    ["lantu_process_heap_used_bytes", memory.heapUsed, "V8 heap used"],
+    ["lantu_renderer_available", rendererAvailable ? 1 : 0, "Headless renderer availability"],
+    ["lantu_backup_ok", backup.ok ? 1 : 0, "Last backup completed successfully"],
+    ["lantu_backup_age_seconds", backup.ageSeconds, "Seconds since the last successful backup; -1 when unknown"],
+    ["lantu_backup_last_success_timestamp_seconds", backup.ok && backup.finishedAt ? Math.round(new Date(backup.finishedAt).getTime() / 1000) : 0, "Unix timestamp of the last successful backup"]
   ];
   const rows: MetricRow[] = definitions.map(([name, value, help]) => ({ name, value, help, type: "gauge" }));
   return {
@@ -99,13 +99,19 @@ async function metricsSnapshot(ctx: Context) {
 
 export function publicRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, stats, storage, startedAt, renderer } = ctx;
-  app.get("/api/health", async (_req, reply) => {
+  /* Anyone may learn that the server is up and what it is. Where its files
+     live, how many users and projects it holds and how its renderer and backups
+     are doing go only to a signed-in session or to a request from the server's
+     own address (an operator's curl, a container's health check). The database
+     is still read every time, so an unreadable one is reported to all. */
+  app.get("/api/health", async (req, reply) => {
+    const brief = { ok: true, service: "lantu-server", version: config.version };
     try {
       const counts = await stats.counts();
-      return reply.send({
-        ok: true,
-        service: "yuntu-server",
-        version: config.version,
+      const user = await auth.userFromToken(bearerToken(req));
+      if (!user && !fromOwnAddress(req)) return reply.header("cache-control", "no-store").send(brief);
+      return reply.header("cache-control", "no-store").send({
+        ...brief,
         uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         database: { driver: "sqlite", path: path.basename(config.dbPath), counts },
         storage: storage.describe(),
@@ -119,17 +125,13 @@ export function publicRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   /* Prometheus text format. Set METRICS_TOKEN to require a bearer token; when
-     it is empty only loopback can read metrics, so a public deployment does
-     not accidentally expose project counts. */
+     it is empty only the server's own address can read metrics, so a public
+     deployment does not accidentally expose project counts. */
   app.get("/metrics", async (req, reply) => {
     if (config.metricsToken) {
       if (bearerToken(req) !== config.metricsToken) return fail(reply, 401, "metrics token required", "unauthorized");
-    } else {
-      const ip = String(req.ip || "");
-      const forwarded = req.headers["x-forwarded-for"];
-      if (forwarded || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) {
-        return fail(reply, 404, "not found", "not_found");
-      }
+    } else if (!fromOwnAddress(req)) {
+      return fail(reply, 404, "not found", "not_found");
     }
     try {
       const snapshot = await metricsSnapshot(ctx);
@@ -156,7 +158,7 @@ export function publicRoutes(app: FastifyInstance, ctx: Context) {
       const snapshot = await metricsSnapshot(ctx);
       return reply.header("cache-control", "no-store").send({
         ok: true,
-        service: "yuntu-server",
+        service: "lantu-server",
         version: config.version,
         time: now(),
         storage: storage.describe(),

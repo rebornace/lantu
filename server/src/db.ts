@@ -827,7 +827,7 @@ const migrations: Migration[] = [
     id: "040_lanhu_name_entities",
     /* Lanhu answers with HTML entities in its names ("制品&amp;心愿单", "搜索&#x2F;粮坑-活动")
        and the import used to store them exactly as received. Decode what is already
-       saved: in the design, and in the Yuntu project that was created for it. */
+       saved: in the design, and in the Lantu project that was created for it. */
     async up(db) {
       const rows = await db
         .selectFrom("designs")

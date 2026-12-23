@@ -7,6 +7,12 @@ async function main() {
   const app = await buildApp(ctx);
 
   await app.listen({ port: ctx.config.port, host: ctx.config.host });
+  /* A server that was killed during an upload leaves the file it was writing
+     behind; the next start removes those once they are a day old, older than
+     any upload still in progress elsewhere. */
+  void ctx.uploads.sweep(24 * 60 * 60 * 1000).then((removed) => {
+    if (removed) process.stdout.write("已清理未完成的上传留下的临时文件 " + removed + " 个\n");
+  }).catch(() => { /* nothing turns on it */ });
   /* Index the designs that existed before design_search was added. Search
      awaits the same promise, so the first query still sees every design. */
   void ctx.designs.ensureSearchIndex().catch((error) => {
@@ -28,7 +34,7 @@ async function main() {
   if (typeof purgeTimer.unref === "function") purgeTimer.unref();
   const shown = ctx.config.host === "0.0.0.0" ? "127.0.0.1" : ctx.config.host;
   process.stdout.write(
-    "云图服务端已启动\n" +
+    "蓝兔服务端已启动\n" +
       "  地址: http://" + shown + ":" + ctx.config.port + "\n" +
       "  静态文件: " + ctx.config.publicDir + "\n" +
       "  数据库: SQLite " + ctx.config.dbPath + "\n" +

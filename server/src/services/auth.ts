@@ -87,7 +87,7 @@ export function createAuth(deps: AuthDeps) {
     if (found) return { id: found.id, name: found.name };
     const pending = await teams.pendingRequestTeam(userId);
     if (pending) return { id: pending.team_id, name: pending.name };
-    const created = await teams.create(uid("team"), "云图团队", userId, now());
+    const created = await teams.create(uid("team"), "蓝兔团队", userId, now());
     return { id: created.id, name: created.name };
   }
 
@@ -188,10 +188,16 @@ export function createAuth(deps: AuthDeps) {
     return { token: session.token, expiresAt: session.expiresAt, user: publicUser(user)!, team, joinPending: Boolean(pendingRequest) };
   }
 
-  /* Kept for the old device flow, which is off unless a deployment asks for it. */
-  async function signIn(account: unknown, name?: unknown): Promise<SessionResult> {
+  /* Kept for the old device flow, which is off unless a deployment asks for it.
+     It opens an account without a password, so it may only open one that has
+     none — one made before passwords existed, or a new one. An account whose
+     owner set a password is opened by that password and by nothing else. */
+  async function signIn(account: unknown, name?: unknown): Promise<SessionResult | AuthFailure> {
     const normalized = normalizeAccount(account);
     let user = await users.byAccount(normalized);
+    if (user && user.password_hash) {
+      return { error: "password_required", message: "这个账号设有密码，请用密码登录" };
+    }
     if (!user) {
       user = await users.create({
         id: uid("user"),

@@ -438,7 +438,7 @@
     document.body.classList.add("is-workbench");
     $("workbench").removeAttribute("hidden");
     if (!window.location.hash) {
-      document.title = "主页 - 云图";
+      document.title = "主页 - 蓝兔";
     }
     if (typeof refreshWorkbenchIdentity === "function") {
       refreshWorkbenchIdentity();
@@ -463,7 +463,7 @@
       var target = button.getAttribute("data-page") || "";
       button.classList.toggle("is-active", target === page);
     });
-    document.title = (page === "trash" ? "回收站" : "主页") + " - 云图";
+    document.title = (page === "trash" ? "回收站" : "主页") + " - 蓝兔";
   }
 
   function showHome() {
@@ -496,7 +496,7 @@
     document.body.classList.add("is-trash-page");
     trash.hidden = false;
     trash.classList.add("is-page");
-    document.title = "回收站 - 云图";
+    document.title = "回收站 - 蓝兔";
     loadTrash();
   }
 
@@ -547,7 +547,7 @@
     document.body.classList.add("is-resource-page");
     $("wbResourceModal").hidden = false;
     $("wbResourceModal").classList.add("is-page");
-    document.title = "团队资源 - 云图";
+    document.title = "团队资源 - 蓝兔";
     wbLoadSidebarPage(wbLoadTeamResources);
   }
 
@@ -559,7 +559,7 @@
     document.body.classList.add("is-component-page");
     $("wbComponentModal").hidden = false;
     $("wbComponentModal").classList.add("is-page");
-    document.title = "组件库 - 云图";
+    document.title = "组件库 - 蓝兔";
     wbLoadSidebarPage(wbLoadComponents);
   }
 
@@ -572,7 +572,7 @@
     if (workbench) {
       workbench.setAttribute("hidden", "");
     }
-    document.title = "开始使用 - 云图";
+    document.title = "开始使用 - 蓝兔";
   }
 
   /* ------------------------------------------------------------------ *
@@ -823,7 +823,7 @@
     service: {
       title: "服务协议",
       body: [
-        "这是重建版里的示例文本，用于说明服务协议弹窗的样子。",
+        "这是示例文本，用于说明服务协议弹窗的样子。",
         "使用本页面代表你同意以演示为目的访问这个页面；页面不会收集、上传或保存你填写的手机号、邮箱与密码。",
         "所有登录流程都在浏览器内完成，不连接任何服务器。"
       ]
@@ -831,7 +831,7 @@
     privacy: {
       title: "隐私协议",
       body: [
-        "这是重建版里的示例文本，用于说明隐私协议弹窗的样子。",
+        "这是示例文本，用于说明隐私协议弹窗的样子。",
         "你输入的内容只保存在当前页面内存中，刷新后即消失，不会被发送到任何地方。"
       ]
     }
@@ -1107,7 +1107,7 @@
   var WB_TYPE_LABEL = {
     project: "设计项目",
     doc: "超级文档",
-    board: "思维云图",
+    board: "思维蓝兔",
     folder: "文件夹"
   };
 
@@ -1122,7 +1122,7 @@
   var WB_CREATE_TITLE = {
     project: "新建设计项目",
     doc: "新建超级文档",
-    board: "新建思维云图",
+    board: "新建思维蓝兔",
     folder: "新建文件夹"
   };
 
@@ -1149,7 +1149,7 @@
     },
     {
       id: "app-design",
-      name: "云图 App 6.0 设计",
+      name: "蓝兔 App 6.0 设计",
       type: "project",
       folder: "app",
       cover: "phone",
@@ -1594,12 +1594,12 @@
     if (cover === "system") {
       return '<div class="wb-art wb-art-system">' +
         '<div class="wb-swatches"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' +
-        '<div class="wb-type-specimen">Aa 云图<i></i><i></i></div>' +
+        '<div class="wb-type-specimen">Aa 蓝兔<i></i><i></i></div>' +
         '</div>';
     }
     if (cover === "brand") {
       return '<div class="wb-art wb-art-brand">' +
-        '<div class="wb-brand-mark"></div><span class="wb-brand-type">YUNTU</span>' +
+        '<div class="wb-brand-mark"></div><span class="wb-brand-type">LANTU</span>' +
         '</div>';
     }
     if (cover === "flow") {
@@ -3497,7 +3497,7 @@
 
   function maskWbAccount(account) {
     if (!account) {
-      return "demo@yuntu.design";
+      return "demo@lantu.example";
     }
     if (/^1[3-9]\d{9}$/.test(account)) {
       return account.slice(0, 3) + "****" + account.slice(-4);
@@ -3565,11 +3565,14 @@
       }
     }
 
+    /* The server names its database, storage and counts only to a signed-in
+       session; until then there is nothing true to show here. */
+    var told = status.online && status.health && status.health.database;
     var facts = $("wbCloudFacts");
     if (facts) {
-      facts.hidden = !(status.online && status.health);
+      facts.hidden = !told;
     }
-    if (status.online && status.health) {
+    if (told) {
       var health = status.health;
       var counts = (health.database && health.database.counts) || {};
       $("wbCloudDb").textContent = "SQLite · " + ((health.database && health.database.path) || "yuntu.sqlite");
@@ -4057,7 +4060,7 @@
   }
 
   function admRenderIdentity() {
-    var team = adminState.team || { name: "云图团队" };
+    var team = adminState.team || { name: "蓝兔团队" };
     var me = adminState.me || {};
     $("admTeamName").textContent = team.name;
     $("admSettingsName").textContent = team.name;
@@ -6527,7 +6530,7 @@
 
   function shpWatermarkDataUri() {
     var project = (sharePageState.data && sharePageState.data.project) || {};
-    var text = (project.name || "云图分享") + " · 云图分享";
+    var text = (project.name || "蓝兔分享") + " · 蓝兔分享";
     var safe = String(text == null ? "" : text)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -6721,9 +6724,9 @@
     $("shpContent").hidden = false;
     $("shpTitle").textContent = project.name || "分享项目";
     $("shpProjectName").textContent = project.name || "分享项目";
-    var typeLabel = { project: "设计项目", doc: "超级文档", board: "思维云图", folder: "文件夹" }[project.type] || "设计项目";
+    var typeLabel = { project: "设计项目", doc: "超级文档", board: "思维蓝兔", folder: "文件夹" }[project.type] || "设计项目";
     $("shpMeta").textContent = typeLabel + " · " + files.length + " 个文件 · " + designs.length + " 份设计稿 · 更新于 " + shpDate(project.updatedAt);
-    document.title = (project.name || "分享项目") + " - 云图分享";
+    document.title = (project.name || "分享项目") + " - 蓝兔分享";
 
     $("shpDesignCount").textContent = designs.length ? designs.length + " 份" : "";
     $("shpDesigns").innerHTML = designs.map(function (design) {
@@ -6776,7 +6779,7 @@
     }).join("");
     $("shpCommentEmpty").hidden = comments.length > 0;
 
-    var foot = "由云图分享";
+    var foot = "由蓝兔分享";
     if (share.visits) foot += " · 访问 " + share.visits + " 次";
     if (share.expiresAt) foot += " · 链接有效期至 " + shpDate(share.expiresAt);
     if (share.allowVersions) foot += " · 可查看历史版本";
@@ -6841,7 +6844,7 @@
     sharePageState.loading = false;
     $("sharePage").hidden = false;
     document.body.classList.add("is-share");
-    document.title = "分享项目 - 云图";
+    document.title = "分享项目 - 蓝兔";
     loadSharePage();
   }
 
@@ -8241,8 +8244,8 @@
   }
 
   function refreshWorkbenchIdentity() {
-    var account = state.account || "demo@yuntu.design";
-    var name = "云图用户";
+    var account = state.account || "demo@lantu.example";
+    var name = "蓝兔用户";
     var initial = "云";
 
     if (account.indexOf("@") > 0) {
@@ -8261,7 +8264,7 @@
 
   function openWbInvite() {
     /* The real invite flow lives in team administration; the old demo link
-       pointed at a non-existent yuntu.design URL. */
+       pointed at a non-existent lantu.example URL. */
     closeWbMenus();
     go("/admin/members?tid=" + encodeURIComponent(state.teamId || ""));
   }
@@ -9957,7 +9960,7 @@
       return item.id === wbResourceState.project;
     })[0] || null;
     var payload = {
-      name: "云图团队资源",
+      name: "蓝兔团队资源",
       generatedAt: new Date().toISOString(),
       project: project ? { id: project.id, name: project.name } : null,
       query: wbResourceState.query,
@@ -9983,7 +9986,7 @@
       return;
     }
     var filtered = wbResFiltered();
-    var lines = ["// 云图团队资源 " + new Date().toISOString(), ""];
+    var lines = ["// 蓝兔团队资源 " + new Date().toISOString(), ""];
     filtered.colors.forEach(function (entry, index) {
       lines.push("$color-" + (index + 1) + ": " + wbResColorCss(entry.item) + ";");
     });

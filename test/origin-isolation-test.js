@@ -103,7 +103,7 @@ const dbNames = (evaluate) => evaluate(`(async () => {
   const list = await indexedDB.databases();
   const out = { supported: true, names: list.map(d => d.name) };
   out.designs = await new Promise((resolve) => {
-    const req = indexedDB.open('yuntu-designs');
+    const req = indexedDB.open('lantu-designs');
     req.onupgradeneeded = () => { try { req.transaction.abort(); } catch (e) {} };
     req.onsuccess = () => {
       const db = req.result;

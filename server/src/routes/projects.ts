@@ -1,11 +1,11 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
+import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
 import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, publicProjectCanvas, requestMeta } from "../http";
-import { sha256Hex } from "../storage";
 import type { Context } from "../context";
 import type { ApiTokenRow, ProjectRow } from "../types";
 import { normalizeAccount } from "../services/auth";
@@ -13,6 +13,7 @@ import { WebhookError } from "../services/webhooks";
 import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
+import { UploadTooLargeError, type SpooledUpload } from "../services/upload-spool";
 import { aiNamingAvailable, nameComponents, type AiNamingItem } from "../services/ai-naming";
 import { codeConnectFiles, normalizeCodeMap, parseCodeConnect, type CodeFramework } from "../services/component-code-map";
 import { buildZip, type ZipEntry } from "../services/zip";
@@ -46,7 +47,7 @@ const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
-  const { auth, config, projects, designs, components, files, comments, shares, events, storage, slices, renderer, teams } = ctx;
+  const { auth, config, projects, designs, components, files, comments, shares, events, storage, slices, renderer, teams, uploads } = ctx;
   type TeamResourceTokens = Awaited<ReturnType<typeof collectTeamResources>>;
   const resourceCache = new Map<string, {
     tokens: TeamResourceTokens;
@@ -1497,21 +1498,44 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const found = await projectFor(user.id, req.params.id, "write");
     if (found.status) return projectFailure(reply, found.status);
     const project = found.project;
-    const buffer = req.body;
-    if (!Buffer.isBuffer(buffer) || !buffer.length) return fail(reply, 400, "文件是空的", "empty_file");
+
+    /* The file is written to disk while it arrives and never held whole in
+       memory (services/upload-spool). Over the limit it gets the answer it
+       always got; the rest of it is not read, so the connection closes after
+       that answer. */
+    const tooLarge = () => {
+      reply.header("connection", "close");
+      return fail(reply, 413, "文件超过服务端上限", "server_error");
+    };
+    if (Number(req.headers["content-length"]) > config.maxUploadBytes) return tooLarge();
+    const stream = req.body as Readable | undefined;
+    if (!stream || typeof stream.pipe !== "function") return fail(reply, 400, "文件是空的", "empty_file");
+    let spooled: SpooledUpload;
+    try {
+      spooled = await uploads.spool(stream);
+    } catch (error) {
+      if (error instanceof UploadTooLargeError) return tooLarge();
+      /* The client went away part-way: there is nobody left to answer. */
+      if (req.raw.destroyed || req.raw.aborted) return reply.hijack();
+      throw error;
+    }
+    if (!spooled.size) return fail(reply, 400, "文件是空的", "empty_file");
 
     const name = decodeHeader(req.headers["x-file-name"]) || "未命名文件";
     const ext = String(req.headers["x-file-ext"] || path.extname(name).replace(".", "")).toLowerCase().slice(0, 8);
     const kind = String(req.headers["x-file-kind"] || "unknown").slice(0, 24);
     const boards = Number.parseInt(String(req.headers["x-file-boards"] || "0"), 10) || 0;
     const meta = decodeHeader(req.headers["x-file-meta"]).slice(0, 200000);
-    const hash = sha256Hex(buffer);
+    const hash = spooled.sha256;
 
     const existing = await files.byHash(project.id, hash);
-    if (existing) return reply.send({ file: publicFile(existing), duplicate: true });
+    if (existing) {
+      await uploads.discard(spooled.file);
+      return reply.send({ file: publicFile(existing), duplicate: true });
+    }
 
     const key = "blobs/" + hash.slice(0, 2) + "/" + hash.slice(2, 4) + "/" + hash + (ext ? "." + ext : "");
-    await storage.put(key, buffer);
+    await storage.putFile(key, spooled);
     const createdAt = now();
     const row = await files.create({
       id: uid("file"),
@@ -1520,7 +1544,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       name: name.slice(0, 240),
       ext,
       kind,
-      size: buffer.length,
+      size: spooled.size,
       sha256: hash,
       storage_key: key,
       boards,
@@ -1528,7 +1552,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       created_at: createdAt
     });
     await projects.update(project.id, { updated_at: createdAt });
-    await events.record(user.id, "file.uploaded", { id: row.id, name, size: buffer.length }, now(), row.project_id, requestMeta(req));
+    await events.record(user.id, "file.uploaded", { id: row.id, name, size: spooled.size }, now(), row.project_id, requestMeta(req));
     void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "file.uploaded", {
       fileId: row.id,
       name: row.name,

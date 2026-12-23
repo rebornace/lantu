@@ -105,9 +105,9 @@ async function waitForEvent(event, count, timeout) {
         const raw = Buffer.concat(chunks).toString("utf8");
         let body = null;
         try { body = raw ? JSON.parse(raw) : null; } catch (error) { body = null; }
-        const event = String(req.headers["x-yuntu-event"] || "");
-        const delivery = String(req.headers["x-yuntu-delivery"] || "");
-        const signature = String(req.headers["x-yuntu-signature"] || "");
+        const event = String(req.headers["x-lantu-event"] || "");
+        const delivery = String(req.headers["x-lantu-delivery"] || "");
+        const signature = String(req.headers["x-lantu-signature"] || "");
         const expected = "sha256=" + crypto.createHmac("sha256", secret).update(raw).digest("hex");
         const record = { event, delivery, signature, expected, valid: signature === expected, body, raw, path: req.url, status: 200 };
         records.push(record);
@@ -284,7 +284,7 @@ async function waitForEvent(event, count, timeout) {
     results.feishu = {
       status: feishu.status,
       msgType: feishuRecord && feishuRecord.body && feishuRecord.body.msg_type,
-      hasText: Boolean(feishuRecord && feishuRecord.body && feishuRecord.body.content && /云图/.test(feishuRecord.body.content.text || ""))
+      hasText: Boolean(feishuRecord && feishuRecord.body && feishuRecord.body.content && /蓝兔/.test(feishuRecord.body.content.text || ""))
     };
 
     const badScheme = await server.request("/api/projects/proj-hook/webhook", {

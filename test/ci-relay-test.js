@@ -1,5 +1,5 @@
-/* The Yuntu → GitHub Actions relay: verify HMAC, allowlist event/project,
-   call repository_dispatch, surface GitHub failures as 502 (so Yuntu retries). */
+/* The Lantu → GitHub Actions relay: verify HMAC, allowlist event/project,
+   call repository_dispatch, surface GitHub failures as 502 (so Lantu retries). */
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const http = require("http");
@@ -38,11 +38,12 @@ function sign(body) {
   return "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
 }
 
-async function relayPost(payload, signature) {
+/* The path the guide shows is the default. */
+async function relayPost(payload, signature, pathname = "/lantu") {
   const body = JSON.stringify(payload);
-  const response = await fetch("http://127.0.0.1:" + relayPort + "/yuntu", {
+  const response = await fetch("http://127.0.0.1:" + relayPort + pathname, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-yuntu-signature": signature },
+    headers: { "content-type": "application/json", "x-lantu-signature": signature },
     body
   });
   const text = await response.text();
@@ -71,13 +72,13 @@ async function waitForRelay() {
       env: Object.assign({}, process.env, {
         PORT: String(relayPort),
         HOST: "127.0.0.1",
-        YUNTU_WEBHOOK_SECRET: secret,
+        LANTU_WEBHOOK_SECRET: secret,
         GITHUB_TOKEN: "test-token",
         GITHUB_REPO: "org/repo",
-        GITHUB_EVENT_TYPE: "yuntu-design",
+        GITHUB_EVENT_TYPE: "lantu-design",
         GITHUB_API_BASE: "http://127.0.0.1:" + mockPort,
         ALLOW_EVENTS: "design.saved,design.restored",
-        YUNTU_PROJECT: "proj-1"
+        LANTU_PROJECT: "proj-1"
       }),
       stdio: ["ignore", "pipe", "pipe"]
     });
@@ -126,18 +127,26 @@ async function waitForRelay() {
     const retry = await relayPost(restore, sign(JSON.stringify(restore)));
     results.retry = { status: retry.status, count: received.length };
 
+    /* The root and the path from before the rename still take a webhook; a
+       stranger is refused. */
+    const root = await relayPost(restore, sign(JSON.stringify(restore)), "/");
+    const legacy = await relayPost(restore, sign(JSON.stringify(restore)), "/yuntu");
+    const stranger = await relayPost(restore, sign(JSON.stringify(restore)), "/elsewhere");
+    results.paths = { root: root.status, legacy: legacy.status, stranger: stranger.status, count: received.length };
+
     const failures = [];
     if (results.health.status !== 200) failures.push("health");
     if (results.first.status !== 202 || results.dispatch.count !== 1) failures.push("dispatch");
     if (results.dispatch.url !== "/repos/org/repo/dispatches") failures.push("dispatch url");
     if (results.dispatch.auth !== "Bearer test-token") failures.push("dispatch auth");
-    if (results.dispatch.eventType !== "yuntu-design") failures.push("event type");
+    if (results.dispatch.eventType !== "lantu-design") failures.push("event type");
     if (results.dispatch.designId !== "design-1" || results.dispatch.name !== "首页" || results.dispatch.project !== "proj-1") failures.push("payload");
     if (results.badSignature.status !== 401 || results.badSignature.count !== 1) failures.push("bad signature");
     if (results.ignoredEvent.status !== 202 || !results.ignoredEvent.json || results.ignoredEvent.json.ignored !== "event" || results.ignoredEvent.count !== 1) failures.push("ignored event");
     if (results.ignoredProject.status !== 202 || !results.ignoredProject.json || results.ignoredProject.json.ignored !== "project" || results.ignoredProject.count !== 1) failures.push("ignored project");
     if (results.githubFailure.status !== 502 || results.githubFailure.count !== 2) failures.push("github failure");
     if (results.retry.status !== 202 || results.retry.count !== 3) failures.push("retry");
+    if (results.paths.root !== 202 || results.paths.legacy !== 202 || results.paths.stranger !== 404 || results.paths.count !== 5) failures.push("paths");
     results.failures = failures;
 
     console.log(JSON.stringify(results, null, 2));

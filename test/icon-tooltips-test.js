@@ -37,7 +37,7 @@ async function health() { for (let i = 0; i < 100; i++) { try { if ((await reque
 let browser = null;
 (async () => {
   const checks = [], results = {}, errors = [];
-  const check = (name, ok) => checks.push([name, !!ok]);
+  const check = (name, ok, detail) => checks.push([name, !!ok, detail]);
   try {
     await health();
     const owner = await request("POST", "/api/auth/register", "", { account: "owner@example.com", password: "owner password", name: "Owner" });
@@ -144,12 +144,13 @@ let browser = null;
       });
       return { iconOnly, unlabeled };
     })()`);
-    check("every icon-only control on the annotation page carries a label", results.audit.iconOnly >= 20 && results.audit.unlabeled.length === 0);
+    check("every icon-only control on the annotation page carries a label", results.audit.iconOnly >= 20 && results.audit.unlabeled.length === 0,
+      results.audit.iconOnly + " icon-only controls; without a label: " + (results.audit.unlabeled.join(", ") || "none"));
     check("no uncaught page errors", errors.length === 0);
   } catch (error) {
     console.error("TEST FAILED", error && error.stack || error); checks.push(["test completes", false]);
   } finally {
-    checks.forEach(([name, ok]) => console.log((ok ? "ok   - " : "FAIL - ") + name));
+    checks.forEach(([name, ok, detail]) => console.log((ok ? "ok   - " : "FAIL - ") + name + (!ok && detail ? "  [" + detail + "]" : "")));
     fs.mkdirSync(path.join(__dirname, "out"), { recursive: true });
     fs.writeFileSync(path.join(__dirname, "out", "icon-tooltips.json"), JSON.stringify({ results, errors, checks }, null, 2));
     if (browser) browser.kill(); server.kill();

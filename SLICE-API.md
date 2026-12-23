@@ -17,7 +17,7 @@
 - `GET /api/v1/slice-jobs/:jobId/download`（ZIP，需 download 权限）
 - `GET /api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2`（单张 PNG）
 - `GET /api/v1/projects/:id/slice-cache`
-- CLI：`node cli/yuntu.js slices ...`
+- CLI：`node cli/lantu.js slices ...`
 
 实现约束：
 
@@ -254,15 +254,15 @@ sha256(
 
 ```bash
 # 自动切图
-node cli/yuntu.js slices --project <pid> --design <designId> --board 0 \
+node cli/lantu.js slices --project <pid> --design <designId> --board 0 \
   --scales 1,2,3 --out ./slices
 
 # 手动 box
-node cli/yuntu.js slices --project <pid> --design <designId> --board 0 \
+node cli/lantu.js slices --project <pid> --design <designId> --board 0 \
   --box cover:20,100,374,220 --scales 2 --out ./slices
 
 # 直接并入交付 ZIP
-node cli/yuntu.js pack --project <pid> --design <designId> --slices auto --out ./export
+node cli/lantu.js pack --project <pid> --design <designId> --slices auto --out ./export
 ```
 
 ## 9. 实施阶段

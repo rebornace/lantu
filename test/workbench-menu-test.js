@@ -57,7 +57,7 @@ function getJson(p) {
     await send("Page.enable");
     await sleep(1300);
 
-    const cardName = "云图 App 6.0 设计";
+    const cardName = "蓝兔 App 6.0 设计";
     const findCard = `Array.from(document.querySelectorAll('.wb-card')).find(c => (c.textContent || '').indexOf(${JSON.stringify(cardName)}) > -1)`;
 
     results.before = await ev(`(() => {

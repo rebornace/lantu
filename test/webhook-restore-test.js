@@ -89,7 +89,7 @@ const design = {
     let body = "";
     req.on("data", (chunk) => { body += chunk.toString(); });
     req.on("end", () => {
-      events.push(String(req.headers["x-yuntu-event"] || ""));
+      events.push(String(req.headers["x-lantu-event"] || ""));
       const status = pathName === "/fail" ? 500 : pathName === "/retry" && hits[pathName] === 1 ? 500 : 200;
       res.writeHead(status, { "content-type": "application/json" });
       res.end("{}");

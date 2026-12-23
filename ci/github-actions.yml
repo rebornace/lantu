@@ -1,19 +1,19 @@
-# Copy this file to .github/workflows/yuntu.yml in the frontend repo.
+# Copy this file to .github/workflows/lantu.yml in the frontend repo.
 #
 # Assumptions:
-# - cli/yuntu.js is vendored as scripts/yuntu.js (it only uses Node built-ins).
-# - Repository secrets: YUNTU_BASE, YUNTU_TOKEN, YUNTU_PROJECT.
-# - The Yuntu webhook goes to ci/relay-github.js, which calls
-#   repository_dispatch with event_type "yuntu-design".
+# - cli/lantu.js is vendored as scripts/lantu.js (it only uses Node built-ins).
+# - Repository secrets: LANTU_BASE, LANTU_TOKEN, LANTU_PROJECT.
+# - The Lantu webhook goes to ci/relay-github.js, which calls
+#   repository_dispatch with event_type "lantu-design".
 #
-# If this workflow lives in the Yuntu repo itself, use `node cli/yuntu.js`
-# instead of `node scripts/yuntu.js`.
+# If this workflow lives in the Lantu repo itself, use `node cli/lantu.js`
+# instead of `node scripts/lantu.js`.
 
-name: Yuntu design export
+name: Lantu design export
 
 on:
   repository_dispatch:
-    types: [yuntu-design]
+    types: [lantu-design]
   workflow_dispatch:
 
 jobs:
@@ -35,16 +35,16 @@ jobs:
 
       - name: Pull design export
         env:
-          YUNTU_BASE: ${{ secrets.YUNTU_BASE }}
-          YUNTU_TOKEN: ${{ secrets.YUNTU_TOKEN }}
-          YUNTU_PROJECT: ${{ secrets.YUNTU_PROJECT }}
+          LANTU_BASE: ${{ secrets.LANTU_BASE }}
+          LANTU_TOKEN: ${{ secrets.LANTU_TOKEN }}
+          LANTU_PROJECT: ${{ secrets.LANTU_PROJECT }}
         run: |
           set -eu
-          node scripts/yuntu.js pull --project "$YUNTU_PROJECT" --out design-export --delivery
+          node scripts/lantu.js pull --project "$LANTU_PROJECT" --out design-export --delivery
           node -e "const m=require('./design-export/manifest.json'); if (!m.designs || !m.designs.length) { console.error('no designs'); process.exit(1); } console.log('designs=' + m.designs.length + ' comments=' + (m.comments||[]).length);"
 
       - name: Upload export
         uses: actions/upload-artifact@v4
         with:
-          name: yuntu-design-export
+          name: lantu-design-export
           path: design-export

@@ -158,7 +158,7 @@ function getJson(p) {
     console.log(JSON.stringify(result, null, 2));
 
     /* Migration assistant: compare the Lanhu project with what is already in
-       Yuntu, select the changed board, and import only that one. */
+       Lantu, select the changed board, and import only that one. */
     const migration = await ev(`(async () => {
       document.querySelector('[data-tool="image"]').click();
       await new Promise(function (r) { setTimeout(r, 300); });

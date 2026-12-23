@@ -38,12 +38,27 @@ services:
       METRICS_TOKEN: ${METRICS_TOKEN:-}
       SESSION_DAYS: ${SESSION_DAYS:-30}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-1073741824}
-      MAX_DESIGN_BYTES: ${MAX_DESIGN_BYTES:-50331648}
+      MAX_DESIGN_BYTES: ${MAX_DESIGN_BYTES:-134217728}
       FIGMA_CACHE_BYTES: ${FIGMA_CACHE_BYTES:-2147483648}
       SLICE_CACHE_BYTES: ${SLICE_CACHE_BYTES:-4294967296}
       PUBLIC_BASE_URL: https://${DOMAIN}
       WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-0}
       WEBHOOK_TIMEOUT_MS: ${WEBHOOK_TIMEOUT_MS:-5000}
+      WEBHOOK_RETRY_MS: ${WEBHOOK_RETRY_MS:-2000}
+      # Optional AI naming for the component library; empty keeps the entry
+      # hidden. See deploy/README.md, "可选 AI 命名".
+      AI_NAMING_URL: ${AI_NAMING_URL:-}
+      AI_NAMING_KEY: ${AI_NAMING_KEY:-}
+      AI_NAMING_MODEL: ${AI_NAMING_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      # A gateway of your own for the Figma API, for a server that cannot
+      # reach api.figma.com. Empty uses Figma's address.
+      FIGMA_API_BASE: ${FIGMA_API_BASE:-}
+      # Empty trusts a proxy on a loopback or private address, which Caddy in
+      # this compose is. See SERVER.md.
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
       OPEN_REGISTRATION: "0"
       AUTH_ALLOW_DEVICE: "0"
       ACCESS_LOG: "1"

@@ -2,9 +2,16 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8">
+    <!-- The same Content-Security-Policy the server sends with its pages
+         (server/src/services/csp.ts): a copy opened without the server, from
+         disk or hosted statically, still runs no inline script. Such a page
+         may be told to talk to a server on another origin, so pictures and
+         requests are left open here; where the server's header applies too,
+         the stricter holds. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'self'; form-action 'self'; img-src 'self' data: blob: https: http:">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>开始使用 - 云图</title>
+    <title>开始使用 - 蓝兔</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles/theme.css?v=__BUILD__">
     <link rel="stylesheet" href="styles/app.css?v=__BUILD__">
@@ -25,7 +32,7 @@
 
               <!-- sign in / register -->
               <section class="loginView mainContent" data-view="login">
-                <div class="loginTitle">欢迎来到云图</div>
+                <div class="loginTitle">欢迎来到蓝兔</div>
                 <div class="joinBanner" id="joinBanner" hidden></div>
                 <div class="inviteHead" id="inviteHead" hidden>
                   <span class="inviteAvatar" id="inviteAvatar">8</span>
@@ -61,12 +68,10 @@
                   <div class="box wx-box center" data-third="wechat" role="button" tabindex="0" aria-label="微信登录">
                     <div class="tips-info">微信</div>
                     <div class="tips-arrow"></div>
-                    <img class="icon" src="assets/wechat.svg" alt="">
                   </div>
                   <div class="box dingding-box center" data-third="dingtalk" role="button" tabindex="0" aria-label="钉钉登录">
                     <div class="tips-info">钉钉</div>
                     <div class="tips-arrow"></div>
-                    <img class="icon" src="assets/dingtalk.svg" alt="">
                   </div>
                   <div class="box sso-box center" data-third="sso" role="button" tabindex="0" aria-label="SSO 登录">
                     <div class="tips-info">SSO</div>
@@ -160,7 +165,7 @@
               <section class="loginView mainContent" data-view="dingtalk" hidden>
                 <div class="dd-toolbar" role="status">
                   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#2878ff"/><path d="M8 7v4M8 4.8v.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
-                  <span>目前仅支持已安装“云图”应用的团队，通过钉钉扫码登录。</span>
+                  <span>目前仅支持已安装“蓝兔”应用的团队，通过钉钉扫码登录。</span>
                 </div>
                 <div class="loginTitle with-back">
                   <img class="back" src="assets/back.svg" alt="" data-back="login">
@@ -211,7 +216,7 @@
                 <div class="loginTitle">已登录</div>
                 <div class="done-card">
                   <strong id="doneAccount"></strong>
-                  这是重建版里登录成功后的占位页面。原站的仪表盘需要真实账号才能看到，这里用一张说明卡片代替。
+                  这是登录成功后的占位页面，这里用一张说明卡片代替工作台。
                 </div>
                 <div class="loginButton" id="signOut" role="button" tabindex="0"> 退出登录 </div>
               </section>
@@ -264,11 +269,11 @@
           <svg width="24" height="24"><use href="#i-menu"/></svg>
         </button>
         <div class="wb-brand">
-          <a class="wb-logo" href="#/item" aria-label="云图主页">
+          <a class="wb-logo" href="#/item" aria-label="蓝兔主页">
             <img src="assets/favicon.svg" alt="">
           </a>
           <button class="wb-team" id="wbTeam" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="切换团队">
-            <span class="wb-team-name" id="wbTeamName">云图团队</span>
+            <span class="wb-team-name" id="wbTeamName">蓝兔团队</span>
             <svg class="wb-team-caret" width="12" height="12" aria-hidden="true"><use href="#i-chevron-down"/></svg>
           </button>
         </div>
@@ -477,7 +482,7 @@
       <div class="wb-user-menu" id="wbUserMenu" hidden>
         <div class="wb-user-head">
           <span class="wb-user-avatar" id="wbMenuAvatar">云</span>
-          <div><strong id="wbMenuName">云图用户</strong><span id="wbMenuAccount">demo@yuntu.design</span></div>
+          <div><strong id="wbMenuName">蓝兔用户</strong><span id="wbMenuAccount">demo@lantu.example</span></div>
         </div>
         <div class="wb-user-links">
           <button type="button" class="wb-cloud-row" id="wbCloudRow"><i></i><span class="wb-cloud-row-text">服务端 · 本地存储</span><em>管理</em></button>
@@ -980,6 +985,7 @@
             <button class="pj-spec-copyall" id="pjSpecCopyAll" type="button" hidden><svg width="14" height="14"><use href="#pj-copy"/></svg>复制 CSS</button>
           </div>
         </aside>
+        <div class="pj-code-menu is-over-panel" id="pjSpecLangPop" role="menu" aria-label="代码语言" hidden></div>
       </div>
 
       <div class="pj-eyedropper-loupe" id="pjEyedropperLoupe" hidden aria-hidden="true">
@@ -1056,7 +1062,7 @@
       </div>
 
       <div class="pj-user-menu" id="pjUserMenu" hidden>
-        <div class="pj-user-head"><span class="pj-user-avatar" id="pjUserAvatar">D</span><div><strong id="pjUserName">云图用户</strong><span id="pjUserAccount">demo@yuntu.design</span></div></div>
+        <div class="pj-user-head"><span class="pj-user-avatar" id="pjUserAvatar">D</span><div><strong id="pjUserName">蓝兔用户</strong><span id="pjUserAccount">demo@lantu.example</span></div></div>
         <button type="button" class="pj-user-out" data-pj-user="out">退出登录</button>
       </div>
 
@@ -1404,7 +1410,7 @@
               <span><i>2</i>画板与图层可标注</span>
               <span><i>3</i>上传后可切图分享</span>
             </div>
-            <p class="pj-link-hint">Figma 桌面版也可以安装 <code>figma-plugin/</code> 插件，选中画板后直接「发送到云图」，适合日常反复更新同一份设计稿。</p>
+            <p class="pj-link-hint">Figma 桌面版也可以安装 <code>figma-plugin/</code> 插件，选中画板后直接「发送到蓝兔」，适合日常反复更新同一份设计稿。</p>
 
             <div class="pj-upload-help">
               <button class="pj-upload-help-toggle" type="button" id="pjFigHelp" aria-expanded="false" aria-controls="pjFigHelpBody">
@@ -1484,7 +1490,7 @@
               <button class="pj-link-paste" type="button" data-plugin-page="figma">Figma 插件安装说明</button>
               <button class="pj-link-paste" type="button" data-plugin-page="xd">Adobe XD 插件安装说明</button>
             </div>
-            <p class="pj-link-hint">Figma：在 Figma 中选中画板 → 插件 → 发送到云图。XD：选中画板 → 插件 → 发送。Sketch 和 PSD 用「本地文件」导入，不需要插件。</p>
+            <p class="pj-link-hint">Figma：在 Figma 中选中画板 → 插件 → 发送到蓝兔。XD：选中画板 → 插件 → 发送。Sketch 和 PSD 用「本地文件」导入，不需要插件。</p>
           </div>
 
           <div class="pj-upload-list" id="pjUploadList" hidden></div>
@@ -1666,12 +1672,12 @@
             <p class="wb-import-hint">每个文件创建一个项目；Figma、Sketch、PSD 会解析画板和图层，图片按单张画板导入。</p>
           </div>
           <div id="wbImportPlugin" hidden>
-            <p class="wb-import-hint">插件上传需要项目 Token：先在项目设置 → 开发者创建 Token，再在插件里填写云图地址和 Token。插件会把选中的画板直接发送到项目，适合日常反复更新。</p>
+            <p class="wb-import-hint">插件上传需要项目 Token：先在项目设置 → 开发者创建 Token，再在插件里填写蓝兔地址和 Token。插件会把选中的画板直接发送到项目，适合日常反复更新。</p>
             <div class="wb-import-row">
               <button type="button" class="wb-btn" data-plugin-page="figma">Figma 插件安装说明</button>
               <button type="button" class="wb-btn" data-plugin-page="xd">Adobe XD 插件安装说明</button>
             </div>
-            <p class="wb-import-hint">Figma：在插件中选中画板 → 发送到云图。XD：选中画板 → 插件 → 发送。Sketch / Photoshop 用上面的本地文件导入。</p>
+            <p class="wb-import-hint">Figma：在插件中选中画板 → 发送到蓝兔。XD：选中画板 → 插件 → 发送。Sketch / Photoshop 用上面的本地文件导入。</p>
           </div>
           <div class="wb-import-queue-head"><b>导入队列</b><span id="wbImportCount">0 项</span></div>
           <div class="wb-import-queue" id="wbImportQueue"></div>
@@ -1692,9 +1698,9 @@
         </div>
         <div class="wb-modal-body">
           <div class="wb-invite-avatars"><span>云</span><span>图</span><span>设</span><span>计</span></div>
-          <p class="wb-invite-copy">邀请链接有效期 14 天，获得链接的人可加入云图设计团队。</p>
+          <p class="wb-invite-copy">邀请链接有效期 14 天，获得链接的人可加入蓝兔设计团队。</p>
           <div class="wb-copy-row">
-            <input class="wb-input" id="wbInviteLink" readonly value="https://yuntu.design/invite/team-demo">
+            <input class="wb-input" id="wbInviteLink" readonly value="https://lantu.example/invite/team-demo">
             <button type="button" class="wb-btn wb-btn-primary" id="wbCopyLink">复制链接</button>
           </div>
           <div class="wb-invite-role">成员加入后默认角色：<b>可编辑</b></div>
@@ -1820,15 +1826,15 @@
     <!-- ===================== public share page ===================== -->
     <div class="share-page" id="sharePage" hidden>
       <header class="shp-top">
-        <a class="shp-brand" href="#/main/home" aria-label="云图首页">
+        <a class="shp-brand" href="#/main/home" aria-label="蓝兔首页">
           <span class="shp-logo" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="20" height="20"><rect width="20" height="20" rx="6" fill="#2878ff"/><path d="M5.6 7.2h8.8M5.6 10h8.8M5.6 12.8h5.4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 38 38" width="20" height="20">  <rect width="38" height="38" rx="11" fill="#2878ff"/><g fill="#ffffff"><ellipse cx="14.6" cy="13.2" rx="3.3" ry="8.6" transform="rotate(-13 14.6 13.2)"/><ellipse cx="23.4" cy="13.2" rx="3.3" ry="8.6" transform="rotate(13 23.4 13.2)"/><circle cx="19" cy="24" r="8.4"/><circle cx="15.9" cy="23.2" r="1.15" fill="#2878ff"/><circle cx="22.1" cy="23.2" r="1.15" fill="#2878ff"/><circle cx="19" cy="26.2" r="1" fill="#2878ff"/></g></svg>
           </span>
-          <span>云图</span>
+          <span>蓝兔</span>
         </a>
         <span class="shp-divider" aria-hidden="true"></span>
         <strong class="shp-project-name" id="shpProjectName">分享项目</strong>
-        <a class="shp-open" href="#/main/home">打开云图</a>
+        <a class="shp-open" href="#/main/home">打开蓝兔</a>
       </header>
 
       <main class="shp-main">
@@ -1880,7 +1886,7 @@
         <div class="shp-card shp-gate" id="shpError" hidden>
           <h1 id="shpErrorTitle">分享链接不可用</h1>
           <p id="shpErrorText"></p>
-          <a class="shp-btn" href="#/main/home">打开云图</a>
+          <a class="shp-btn" href="#/main/home">打开蓝兔</a>
         </div>
       </main>
 
@@ -2209,7 +2215,7 @@
               <div id="psHookDeliveryList"></div>
               <div class="ps-empty" id="psHookDeliveryEmpty" hidden>还没有投递记录。</div>
             </div>
-            <div class="ps-hook-hint">通用 JSON 会带 <code>X-Yuntu-Signature: sha256=...</code>；飞书/企微/钉钉使用纯文本消息。内网地址默认禁止，需要时设置 <code>WEBHOOK_ALLOW_PRIVATE=1</code>。</div>
+            <div class="ps-hook-hint">通用 JSON 会带 <code>X-Lantu-Signature: sha256=...</code>；飞书/企微/钉钉使用纯文本消息。内网地址默认禁止，需要时设置 <code>WEBHOOK_ALLOW_PRIVATE=1</code>。</div>
           </section>
 
           <div class="ps-empty" id="psOffline" hidden>项目设置需要连接服务端并登录。</div>
@@ -2247,7 +2253,7 @@
             <span class="team-logo">
               <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-people"/></svg>
             </span>
-            <span class="team-name" id="admTeamName">云图团队</span>
+            <span class="team-name" id="admTeamName">蓝兔团队</span>
             <svg class="team-caret" width="10" height="7" aria-hidden="true"><use href="#i-adm-chevron"/></svg>
           </button>
         </div>
@@ -2484,7 +2490,7 @@
               <span class="team-avatar" aria-hidden="true">
                 <svg width="22" height="22"><use href="#i-adm-person"/></svg>
               </span>
-              <h2 id="admSettingsName">云图团队</h2>
+              <h2 id="admSettingsName">蓝兔团队</h2>
               <button class="team-edit" type="button" aria-label="修改团队名称" data-adm-action="rename-team">
                 <svg width="16" height="16" aria-hidden="true"><use href="#i-adm-pencil"/></svg>
               </button>
@@ -2652,6 +2658,7 @@
     <script src="vendor/design-diff.js?v=__BUILD__"></script>
     <script src="vendor/delivery-check.js?v=__BUILD__"></script>
     <script src="vendor/delivery-fix.js?v=__BUILD__"></script>
+    <script src="vendor/svg-sanitize.js?v=__BUILD__"></script>
     <script src="vendor/design-code.js?v=__BUILD__"></script>
     <script src="vendor/design-tokens.js?v=__BUILD__"></script>
     <script src="cloud.js?v=__BUILD__"></script>

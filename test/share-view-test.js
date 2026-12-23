@@ -189,12 +189,17 @@ let browser = null;
 
     await send("Page.enable");
     await send("Runtime.enable");
-    await waitFor(`!document.getElementById('sharePage').hidden && !document.getElementById('shpContent').hidden`);
+    /* the page may still be loading: an element that is not there yet is
+       "not ready", not a failure of the wait itself */
+    await waitFor(`Boolean(document.getElementById('sharePage') && !document.getElementById('sharePage').hidden &&
+      document.getElementById('shpContent') && !document.getElementById('shpContent').hidden)`);
     results.foot = await ev(`document.getElementById('shpFoot').textContent`);
 
     await ev(`document.querySelector('[data-shp-design]').click()`);
-    await waitFor(`!document.getElementById('shpViewer').hidden && Boolean(document.querySelector('#shpvFrame .pj-screen'))`);
-    await waitFor(`!document.getElementById('shpvVersion').hidden`);
+    /* the viewer opens in a frame of its own, so its board is not there on the first look */
+    const screen = `(() => { const frame = document.getElementById('shpvFrame'); const node = frame && frame.querySelector('.pj-screen'); return node ? node.textContent : ''; })()`;
+    await waitFor(`Boolean(document.getElementById('shpViewer') && !document.getElementById('shpViewer').hidden && Boolean(document.querySelector('#shpvFrame .pj-screen')))`);
+    await waitFor(`Boolean(document.getElementById('shpvVersion') && !document.getElementById('shpvVersion').hidden)`);
     results.viewerCurrent = await ev(`({
       title: document.querySelector('#shpvFrame .pj-screen').textContent,
       pins: document.querySelectorAll('#shpvFrame .shpv-pin').length,
@@ -209,7 +214,7 @@ let browser = null;
       select.value = '1';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-    await waitFor(`document.querySelector('#shpvFrame .pj-screen').textContent.indexOf('旧版本标题') > -1`);
+    await waitFor(`${screen}.indexOf('旧版本标题') > -1`);
     results.viewerOld = await ev(`({
       title: document.querySelector('#shpvFrame .pj-screen').textContent,
       pins: document.querySelectorAll('#shpvFrame .shpv-pin').length,
@@ -224,7 +229,7 @@ let browser = null;
       select.value = '0';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-    await waitFor(`document.querySelector('#shpvFrame .pj-screen').textContent.indexOf('当前版本标题') > -1`);
+    await waitFor(`${screen}.indexOf('当前版本标题') > -1`);
     results.viewerBack = await ev(`({
       title: document.querySelector('#shpvFrame .pj-screen').textContent,
       pins: document.querySelectorAll('#shpvFrame .shpv-pin').length,

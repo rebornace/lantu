@@ -19,7 +19,7 @@ web
 
 ## Product Purpose
 
-云图是给团队用的、可私有部署的设计交付工作台，作为蓝湖的替代品 [仓库]：设计稿上传或导入（Figma / Sketch / PSD / 蓝湖链接），画布与分组管理，标注，切图，整页与图层代码，设计令牌，组件库与代码映射，交互原型，评论与验收，分享，版本，交付检查，以及 Token / CLI 取数 [仓库]。
+蓝兔是给团队用的、可私有部署的设计交付工作台，作为蓝湖的替代品 [仓库]：设计稿上传或导入（Figma / Sketch / PSD / 蓝湖链接），画布与分组管理，标注，切图，整页与图层代码，设计令牌，组件库与代码映射，交互原型，评论与验收，分享，版本，交付检查，以及 Token / CLI 取数 [仓库]。
 
 成功的含义 [推断]：前端拿到一张画板后，不必回蓝湖或 Figma 就能完成交付——看清设计、取到标注和切图、拿到能直接用的代码。
 
@@ -38,8 +38,8 @@ web
 
 ## Capabilities and Constraints
 
-- 整页代码：HTML/CSS、Vue 3、React；样式为 CSS 或 Tailwind；单位 px / rem / vw / rpx；布局为自动布局或绝对定位；输出设计令牌（`tokens.css`、`tailwind.config.js`）[仓库]。
-- 图层片段：CSS、Tailwind、HTML、Vue、React（由生成器产出）；Objective-C、Swift、Android XML、Jetpack Compose、Flutter（在标注面板的样式页签里）[仓库]。
+- 整页代码：HTML/CSS、Vue 3、React，以及移动端的 Objective-C、Swift（UIKit）、Android XML、Jetpack Compose、Flutter；样式为 CSS 或 Tailwind；单位 px / rem / vw / rpx；布局为自动布局或绝对定位；输出设计令牌（`tokens.css`、`tailwind.config.js`）[仓库]。
+- 图层片段：CSS、Tailwind、HTML、Vue、React（由生成器产出）；Objective-C、Swift、Android XML、Jetpack Compose、Flutter（按图层样式写出）。十种都在代码工作台的图层模式和标注面板的代码页签里 [仓库]。
 - 组件代码映射：按结构哈希把设计组件对应到团队的代码组件，Vue / React 输出组件标签和 import [仓库]。
 - 只生成静态结构，不绑定交互事件；不接 AI 生成；没有微信小程序 / uni-app 目标 [仓库]。
 - 蓝湖导入的设计稿里，形状的图片留在远程地址：页面要读过图片才能判断形状能否用 CSS 绘制 [仓库]。
@@ -48,7 +48,7 @@ web
 
 ## Brand Commitments
 
-- 产品名「云图」；界面语言为中文 [仓库]。
+- 产品名「蓝兔」；界面语言为中文 [仓库]。
 - 现有视觉体系（`public/styles/theme.css`）：品牌色 `#2878ff`，文字 `#1f2126`，画布底色 `#f0f2f5`，圆角 4 / 6 / 8 / 12px，界面字体为 PingFang SC 系统栈 [仓库]。这些是既有资产；负责人没有把它们表述为不可更改。
 
 ## Evidence on Hand

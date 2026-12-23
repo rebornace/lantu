@@ -6742,28 +6742,13 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
   padding: 12px 16px 16px;
 }
 
-.pj-spec-langs {
+/* the language of the layer's code on show: the workbench's chip and menu, where a row of
+   segments no longer fits once there are ten languages */
+.pj-spec-codetop {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 6px;
-  background: #f5f6f7;
-}
-
-.pj-spec-langs button {
-  flex: 1 1 0;
-  height: 26px;
-  border-radius: 4px;
-  color: rgba(47, 46, 63, 0.55);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.pj-spec-langs button.is-active {
-  background: #fff;
-  color: #2878ff;
-  box-shadow: 0 1px 3px rgba(29, 41, 57, 0.1);
+  gap: 8px;
+  min-height: 32px;
 }
 
 .pj-spec-pre {
@@ -6783,6 +6768,11 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
   tab-size: 2;
 }
 
+.pj-spec-pre .tok-key { color: #70109a; }
+.pj-spec-pre .tok-str { color: #388e3c; }
+.pj-spec-pre .tok-num { color: #ff3d00; }
+.pj-spec-pre .tok-com { color: #8d929b; }
+
 .pj-spec-codebar {
   display: flex;
   align-items: center;
@@ -6792,8 +6782,10 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
 }
 
 .pj-spec-codebar span {
-  color: rgba(47, 46, 63, 0.42);
-  font-size: 10px;
+  /* the muted grey of the workbench's own labels, 4.9:1 on white */
+  color: #667085;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 .pj-spec-codebar button {
@@ -10314,12 +10306,21 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
   background: #f0f2f5;
 }
 
+/* The title is placed by the script at the top-left corner of the open board and travels
+   with it through every pan and zoom (placeSpecCrumb); a page without a board centres it.
+   It has no control of its own here, so it never takes the pointer from the canvas. */
 .pj-spec-page .pj-sp-crumb {
   top: 8px;
   font-size: 14px;
   line-height: 22px;
   color: #6e747d;
+  transform: none;
+  pointer-events: none;
 }
+
+.pj-spec-page .pj-sp-crumb.is-centred { transform: translateX(-50%); }
+
+.pj-spec-page .pj-sp-crumb span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .pj-spec-page .pj-sp-crumb-more { display: none; }
 
@@ -10571,7 +10572,7 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
   font-size: 14px;
   font-weight: 500;
   color: #2f2e3f;
-  flex: 0 0 63px;
+  flex: 0 0 56px;
 }
 
 .pj-sp-lang {
@@ -10585,12 +10586,18 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
   font-size: 12px;
   cursor: pointer;
   outline: none;
+  /* ten languages in two groups: the widest one sets the width until the row is full */
+  flex: 0 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .pj-sp-copycode {
   margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
   height: 32px;
-  padding: 0 19px;
+  padding: 0 16px;
   border-radius: 16px;
   background: rgba(40, 120, 255, 0.15);
   color: #2878ff;
@@ -13105,6 +13112,8 @@ button.pj-check-board-head:hover {
 .pj-code-iconbtn:disabled { color: #c2c8d2; cursor: default; }
 .pj-code-iconbtn:disabled:hover { background: none; }
 
+/* the name and the count share one baseline. In a row of a fixed height a baseline holds
+   its items to the top, so the line boxes take the row's height and the text sits centred */
 .pj-code-board {
   display: inline-flex;
   align-items: baseline;
@@ -13112,6 +13121,7 @@ button.pj-check-board-head:hover {
   min-width: 0;
   max-width: 240px;
   height: 32px;
+  line-height: 32px;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 13px;
@@ -13202,6 +13212,8 @@ button.pj-check-board-head:hover {
 }
 
 .pj-code-menu[hidden] { display: none; }
+/* over the annotation panel, which itself sits at 46 */
+.pj-code-menu.is-over-panel { z-index: 60; }
 .pj-code-menu-col { flex: 1 1 0; min-width: 0; }
 .pj-code-menu-title { padding: 4px 10px; color: #667085; font-size: 12px; line-height: 18px; }
 .pj-code-menu-item {
@@ -13316,6 +13328,22 @@ button.pj-check-board-head:hover {
 }
 
 .pj-code-tabs::-webkit-scrollbar { display: none; }
+
+/* the strip scrolls without a bar: an edge fades where more files wait past it */
+.pj-code-tabs.is-more-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.pj-code-tabs.is-more-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+.pj-code-tabs.is-more-left.is-more-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
 
 .pj-code-tab {
   position: relative;

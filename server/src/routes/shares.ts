@@ -1,14 +1,45 @@
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { now, uid } from "../db";
-import { bearerToken, fail, publicFile, publicProject } from "../http";
+import { bearerToken, fail, publicFile, publicProject, requestMeta } from "../http";
 import { hashPassword, verifyPassword } from "../services/auth";
 import type { Context } from "../context";
 import type { ShareRow, ProjectRow } from "../types";
 
+/* How far a share password can be guessed. Per address, five wrong guesses
+   pause that address for a minute. Per link, twenty wrong guesses within
+   fifteen minutes from anywhere close the link's password for fifteen minutes,
+   so a bot that changes address with every request gets no further than one
+   that stays put. A wrong guess is only counted while the window runs, and the
+   owner's saving the share settings forgets both. */
 const SHARE_MAX_FAILURES = 5;
 const SHARE_LOCK_MS = 60_000;
-const shareFailures = new Map<string, { count: number; until: number }>();
+const SHARE_LINK_MAX_FAILURES = 20;
+const SHARE_LINK_WINDOW_MS = 15 * 60_000;
+const SHARE_LINK_LOCK_MS = 15 * 60_000;
+
+interface Guesses {
+  count: number;
+  since: number;
+  until: number;
+}
+
+const shareFailures = new Map<string, Guesses>();
+const linkFailures = new Map<string, Guesses>();
+
+function forgetOld(map: Map<string, Guesses>) {
+  const at = Date.now();
+  for (const [key, row] of map) {
+    if (row.since + SHARE_LINK_WINDOW_MS <= at) map.delete(key);
+  }
+}
+
+function forgetGuesses(token: string) {
+  linkFailures.delete(token);
+  for (const key of Array.from(shareFailures.keys())) {
+    if (key.indexOf(token + "|") === 0) shareFailures.delete(key);
+  }
+}
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -40,17 +71,6 @@ export function shareRoutes(app: FastifyInstance, ctx: Context) {
 
   async function caller(req: Parameters<typeof bearerToken>[0]) {
     return auth.userFromToken(bearerToken(req));
-  }
-
-  function requestMeta(req: Parameters<typeof bearerToken>[0]) {
-    var forwarded = req.headers["x-forwarded-for"];
-    var forwardedText = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    var ip = String(forwardedText || req.ip || "").split(",")[0].trim();
-    var agent = req.headers["user-agent"];
-    return {
-      ip,
-      userAgent: String(Array.isArray(agent) ? agent[0] : agent || "").slice(0, 300)
-    };
   }
 
   function passwordFrom(req: Parameters<typeof bearerToken>[0]): string {
@@ -92,14 +112,22 @@ export function shareRoutes(app: FastifyInstance, ctx: Context) {
       return null;
     }
     if (share.password_hash) {
+      const at = Date.now();
       const key = token + "|" + requestMeta(req).ip;
-      const attempt = shareFailures.get(key);
-      if (attempt && attempt.until > Date.now()) {
-        const retry = Math.ceil((attempt.until - Date.now()) / 1000);
+      let attempt = shareFailures.get(key);
+      let link = linkFailures.get(token);
+      const pausedUntil = Math.max(attempt && attempt.until > at ? attempt.until : 0, link && link.until > at ? link.until : 0);
+      if (pausedUntil) {
+        const retry = Math.ceil((pausedUntil - at) / 1000);
         reply.code(429).header("retry-after", String(retry));
         fail(reply, 429, "密码尝试过多，请 " + retry + " 秒后再试", "too_many_attempts");
         return null;
       }
+      /* a pause that is over, and guesses older than the window, are forgotten */
+      if (attempt && (attempt.until || attempt.since + SHARE_LINK_WINDOW_MS <= at)) shareFailures.delete(key);
+      if (link && link.since + SHARE_LINK_WINDOW_MS <= at) linkFailures.delete(token);
+      attempt = shareFailures.get(key);
+      link = linkFailures.get(token);
       const supplied = passwordFrom(req);
       if (!supplied) {
         reply.code(401).header("x-share-password", "required");
@@ -107,13 +135,22 @@ export function shareRoutes(app: FastifyInstance, ctx: Context) {
         return null;
       }
       if (!verifyPassword(supplied, share.password_salt || "", share.password_hash)) {
-        const next = attempt || { count: 0, until: 0 };
-        next.count += 1;
-        if (next.count >= SHARE_MAX_FAILURES) {
-          next.count = 0;
-          next.until = Date.now() + SHARE_LOCK_MS;
+        attempt = attempt || { count: 0, since: at, until: 0 };
+        attempt.count += 1;
+        if (attempt.count >= SHARE_MAX_FAILURES) {
+          attempt.count = 0;
+          attempt.until = at + SHARE_LOCK_MS;
         }
-        shareFailures.set(key, next);
+        shareFailures.set(key, attempt);
+        link = link || { count: 0, since: at, until: 0 };
+        link.count += 1;
+        if (link.count >= SHARE_LINK_MAX_FAILURES) {
+          link.count = 0;
+          link.until = at + SHARE_LINK_LOCK_MS;
+        }
+        linkFailures.set(token, link);
+        if (shareFailures.size > 5000) forgetOld(shareFailures);
+        if (linkFailures.size > 5000) forgetOld(linkFailures);
         fail(reply, 401, "密码不正确", "password_wrong");
         return null;
       }
@@ -206,6 +243,9 @@ export function shareRoutes(app: FastifyInstance, ctx: Context) {
       });
       await events.record(user.id, "share.created", { project: project.id }, now(), project.id, requestMeta(req));
     } else {
+      /* the owner has looked at this link: a password that was closed by
+         guessing is opened again */
+      forgetGuesses(share.token);
       const patch: Parameters<typeof shares.update>[1] = {};
       if (expiresAt !== undefined) patch.expires_at = expiresAt;
       if (allowDownload !== undefined) patch.allow_download = allowDownload;

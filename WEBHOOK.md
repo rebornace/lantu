@@ -21,10 +21,10 @@
 
 ```http
 Content-Type: application/json
-User-Agent: Yuntu-Webhook/1.0
-X-Yuntu-Event: design.saved
-X-Yuntu-Delivery: wh_xxx
-X-Yuntu-Signature: sha256=...
+User-Agent: Lantu-Webhook/1.0
+X-Lantu-Event: design.saved
+X-Lantu-Delivery: wh_xxx
+X-Lantu-Signature: sha256=...
 ```
 
 请求体：
@@ -91,11 +91,11 @@ Node：
 const crypto = require("crypto");
 
 const expected = "sha256=" + crypto
-  .createHmac("sha256", process.env.YUNTU_WEBHOOK_SECRET)
+  .createHmac("sha256", process.env.LANTU_WEBHOOK_SECRET)
   .update(rawBody)
   .digest("hex");
 
-if (req.headers["x-yuntu-signature"] !== expected) {
+if (req.headers["x-lantu-signature"] !== expected) {
   res.writeHead(401).end();
   return;
 }
@@ -110,7 +110,7 @@ expected = "sha256=" + hmac.new(
     secret.encode("utf-8"), raw_body, hashlib.sha256
 ).hexdigest()
 
-if request.headers.get("X-Yuntu-Signature") != expected:
+if request.headers.get("X-Lantu-Signature") != expected:
     abort(401)
 ```
 
@@ -125,7 +125,7 @@ if request.headers.get("X-Yuntu-Signature") != expected:
 ```json
 {
   "msg_type": "text",
-  "content": { "text": "【云图】App 改版\n设计稿更新\n设计稿：首页\n操作人：张三\nhttps://design.example.com/#/item/project/stage?pid=..." }
+  "content": { "text": "【蓝兔】App 改版\n设计稿更新\n设计稿：首页\n操作人：张三\nhttps://design.example.com/#/item/project/stage?pid=..." }
 }
 ```
 
@@ -134,7 +134,7 @@ if request.headers.get("X-Yuntu-Signature") != expected:
 ```json
 {
   "msgtype": "text",
-  "text": { "content": "【云图】App 改版\n设计稿更新..." }
+  "text": { "content": "【蓝兔】App 改版\n设计稿更新..." }
 }
 ```
 
@@ -175,16 +175,16 @@ http.createServer((req, res) => {
   req.on("end", () => {
     const raw = Buffer.concat(chunks);
     const expected = "sha256=" + crypto
-      .createHmac("sha256", process.env.YUNTU_WEBHOOK_SECRET)
+      .createHmac("sha256", process.env.LANTU_WEBHOOK_SECRET)
       .update(raw)
       .digest("hex");
-    if (req.headers["x-yuntu-signature"] !== expected) {
+    if (req.headers["x-lantu-signature"] !== expected) {
       res.writeHead(401).end();
       return;
     }
     const event = JSON.parse(raw.toString("utf8"));
     if (event.event === "design.saved") {
-      // 触发构建：yuntu pull --project <pid> --out design-export
+      // 触发构建：lantu pull --project <pid> --out design-export
     }
     res.writeHead(200).end("ok");
   });

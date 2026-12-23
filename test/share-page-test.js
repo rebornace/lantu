@@ -77,7 +77,7 @@ let browser = null;
     await waitForServer();
 
     const owner = await request("POST", "/api/auth/register", "", {
-      account: "owner@example.com", password: "owner password", name: "云图所有者"
+      account: "owner@example.com", password: "owner password", name: "蓝兔所有者"
     });
     const token = owner.json.token;
     await request("POST", "/api/projects", token, { id: "share-proj", name: "官网分享稿", category: "web" });

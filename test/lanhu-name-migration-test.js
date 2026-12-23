@@ -1,6 +1,6 @@
 /* Designs imported from Lanhu before names were decoded carry Lanhu's HTML entities
    ("移动&#x2F;web 活动", "制品&amp;心愿单"). The migration that ships with the decoding
-   fixes what is already saved: design, board and group names, the Yuntu project's own
+   fixes what is already saved: design, board and group names, the Lantu project's own
    name, and the search text. Runs the server three times on one database. */
 const { spawn } = require("child_process");
 const fs = require("fs");

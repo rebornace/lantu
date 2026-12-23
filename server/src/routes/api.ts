@@ -535,7 +535,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "public, max-age=300").send({
       openapi: "3.0.3",
       info: {
-        title: "云图 API",
+        title: "蓝兔 API",
         version: "1.0.0",
         description: "项目级 API Token；读取项目/设计稿/评论/文件，按需创建切图任务并下载；write Token 可导入/覆盖设计稿。"
       },
@@ -572,9 +572,9 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 
   app.get("/api/v1/docs", async (_req, reply) => {
     return reply.type("text/html; charset=utf-8").send(`<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><title>云图 API</title>
+<html lang="zh-CN"><meta charset="utf-8"><title>蓝兔 API</title>
 <style>body{font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#1f2126}code{background:#f3f5f9;padding:2px 5px;border-radius:4px}a{color:#2878ff}li{margin:6px 0}</style>
-<h1>云图 API</h1><p>Token 在项目设置 → 开发者创建。OpenAPI 文件：<a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a></p>
+<h1>蓝兔 API</h1><p>Token 在项目设置 → 开发者创建。OpenAPI 文件：<a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a></p>
 <ul>
 <li><code>GET /api/v1/token</code></li>
 <li><code>GET /api/v1/projects</code></li>

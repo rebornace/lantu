@@ -25,7 +25,7 @@ const artboard = {
       globalBounds: { x: 120, y: 160, width: 320, height: 220 },
       children: [
         {
-          name: "标题", text: "开始使用云图", globalBounds: { x: 140, y: 180, width: 240, height: 32 },
+          name: "标题", text: "开始使用蓝兔", globalBounds: { x: 140, y: 180, width: 240, height: 32 },
           fontFamily: "PingFang SC", fontSize: 20, fontStyle: "Bold", lineSpacing: 32,
           charSpacing: 500, textAlign: "center", fill: color("#1F2126"), opacity: 1
         },
@@ -75,7 +75,7 @@ const checks = [
   [meta && meta.name === "首页" && meta.width === 375 && meta.height === 812 && meta.background === "#F5F7FA", "artboard meta"],
   [group && group.depth === 1 && group.kind === "group", "group layer"],
   [title && title.depth === 2 && title.x === 40 && title.y === 130, "relative coordinates"],
-  [title && title.text.content === "开始使用云图" && title.text.weight === "700", "text content and weight"],
+  [title && title.text.content === "开始使用蓝兔" && title.text.weight === "700", "text content and weight"],
   [title && title.text.lineHeight === 32 && title.text.align === "center", "text line height and align"],
   [title && title.text.letterSpacing === 10, "letter spacing"],
   [button && button.fill.hex === "#2878FF" && button.fill.alpha === 0.5, "fill alpha"],

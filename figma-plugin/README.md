@@ -1,19 +1,19 @@
-# 云图 Figma 插件
+# 蓝兔 Figma 插件
 
-在 Figma 里选中画板，直接发送到自己的云图项目。
+在 Figma 里选中画板，直接发送到自己的蓝兔项目。
 
 ## 1. 安装
 
 1. 打开 Figma 桌面版；
 2. 菜单 **Plugins → Development → Import plugin from manifest…**；
 3. 选择 `figma-plugin/manifest.json`；
-4. 之后在 **Plugins → Development** 里运行「云图 · 发送到云图」。
+4. 之后在 **Plugins → Development** 里运行「蓝兔 · 发送到蓝兔」。
 
 插件是纯本地文件，不需要发布到 Figma Community。如果 Figma 要求 manifest 里有 `id`，先在 Figma 里新建一个 Development 插件，把生成的 id 填到 `manifest.json`。
 
 ## 2. 创建 Token
 
-云图项目 → 项目设置 → **开发者**：
+蓝兔项目 → 项目设置 → **开发者**：
 
 - 创建一个 Token；
 - 勾选 **允许写入设计稿（导入 JSON）**；
@@ -24,13 +24,13 @@ Token 只保存在 Figma 本地（`figma.clientStorage`），不会写进设计�
 
 ## 3. 使用
 
-1. 在插件里填写云图地址，例如 `https://design.example.com`；
+1. 在插件里填写蓝兔地址，例如 `https://design.example.com`；
 2. 粘贴 Token，点 **验证**；
 3. 在 Figma 画布上选中一个或多个 Frame / Component / Instance；
 4. 选择导出倍率（默认 2x）；
 5. 选择 **目标设计稿**：默认「新建设计稿」；验证 Token 后会列出项目里的现有设计稿，选一个即可覆盖更新（旧版会自动归档）；
 6. 点 **读取选中画板**；
-7. 点 **发送到云图**。
+7. 点 **发送到蓝兔**。
 
 发送成功后可以点「在浏览器打开项目」。插件会记住上次发送的目标设计稿，后续再次发送默认覆盖同一份，避免重复堆稿。
 
@@ -40,7 +40,7 @@ Token 只保存在 Figma 本地（`figma.clientStorage`），不会写进设计�
 - 每张画板最多 500 个图层；
 - 画板以 PNG 作为显示底图；文字/形状图层用于标注和测量；
 - 图片、渐变、阴影等已烘焙在 PNG 里，不会单独导出切图；
-- 覆盖时会保留旧版本，可在云图版本历史里恢复。
+- 覆盖时会保留旧版本，可在蓝兔版本历史里恢复。
 
 ## 4. 数据格式
 

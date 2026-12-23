@@ -1,16 +1,16 @@
-# 云图 · Adobe XD 插件
+# 蓝兔 · Adobe XD 插件
 
-把选中的 Adobe XD 画板导出为 PNG + 文字/形状图层树，通过云图的 `/api/plugin/designs` 接口发送到你的私有云图。
+把选中的 Adobe XD 画板导出为 PNG + 文字/形状图层树，通过蓝兔的 `/api/plugin/designs` 接口发送到你的私有蓝兔。
 
 > 验证状态：转换逻辑、`main.js`/`convert.js` 语法和 manifest 已用 mock 场景图验证；**尚未在真实 Adobe XD + UXP Developer Tool 中跑过**。首次安装如果遇到 API 差异，请把 XD 控制台报错发回。
 
 ## 安装
 
 1. 安装 Adobe **UXP Developer Tool**（UDT），打开 XD。
-2. 在云图项目里进入 **项目设置 → 开发者**，创建一个带 **写入** 权限的 API Token（`ytk_...`）。
+2. 在蓝兔项目里进入 **项目设置 → 开发者**，创建一个带 **写入** 权限的 API Token（`ytk_...`）。
 3. 在 UDT 里选择 `Add Plugin`，指向本目录的 `manifest.json`。
-4. 在 XD 里打开 **插件 → 云图** 面板，填写：
-   - 服务器：`https://你的云图域名`（本机调试可用 `http://127.0.0.1:8790`）；
+4. 在 XD 里打开 **插件 → 蓝兔** 面板，填写：
+   - 服务器：`https://你的蓝兔域名`（本机调试可用 `http://127.0.0.1:8790`）；
    - 写入 Token；
    - 设计稿名称（可留空，默认用 XD 文档名）；
    - 目标设计稿：默认新建；面板会列出项目现有设计稿，选一个即可覆盖更新；

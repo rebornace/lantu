@@ -256,11 +256,11 @@ design.render = "layers";
           if (!t || !t.familyMissing) return { ready: false };
           return {
             ready: true,
-            absent: t.familyMissing('__yuntu_absent_font__', 'latin'),
+            absent: t.familyMissing('__lantu_absent_font__', 'latin'),
             arial: t.familyMissing('Arial', 'latin'),
             arialCjk: t.familyMissing('Arial', 'cjk'),
             yaheiCjk: t.familyMissing('Microsoft YaHei', 'cjk'),
-            nodeAbsent: t.nodeNeedsTextImage({ type: 'TEXT', characters: '你好，设计稿', style: { fontFamily: '__yuntu_absent_font__' } }),
+            nodeAbsent: t.nodeNeedsTextImage({ type: 'TEXT', characters: '你好，设计稿', style: { fontFamily: '__lantu_absent_font__' } }),
             nodeYahei: t.nodeNeedsTextImage({ type: 'TEXT', characters: '你好，设计稿', style: { fontFamily: 'Microsoft YaHei' } })
           };
         })(),

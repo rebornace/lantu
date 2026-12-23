@@ -479,7 +479,7 @@
     latin: ["monospace", "serif", '"Times New Roman"'],
     cjk: ["monospace", '"SimSun"', '"Microsoft YaHei"', '"Songti SC"', '"Hiragino Sans"', '"Noto Sans CJK SC"']
   };
-  var ABSENT_FAMILY = '"__yuntu_absent_font__"';
+  var ABSENT_FAMILY = '"__lantu_absent_font__"';
 
   function paintProbe(font, sample) {
     if (!fontCanvas) {
@@ -510,7 +510,7 @@
     var key = family + "|" + script;
     if (Object.prototype.hasOwnProperty.call(fontProbeCache, key)) return fontProbeCache[key];
     try {
-      var sample = script === "cjk" ? "云图设计字体" : "MWQ@#Rg0123";
+      var sample = script === "cjk" ? "蓝兔设计字体" : "MWQ@#Rg0123";
       var refs = PROBE_REFS[script] || PROBE_REFS.latin;
       var used = false;
       for (var i = 0; i < refs.length; i += 1) {

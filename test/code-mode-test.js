@@ -166,6 +166,13 @@ let browser = null;
     check("the files are tabs of one editor", JSON.stringify(results.tabs) === JSON.stringify(["index.html", "index.css", "tokens.css", "组件映射"]) && await activeTab() === "index.html");
     results.head = await ev("({ chip: document.getElementById('pjCodeOptText').textContent, board: document.getElementById('pjCodeBoardName').textContent, pos: document.getElementById('pjCodeBoardPos').textContent, lang: document.getElementById('pjCodeLangText').textContent, chipShown: !document.getElementById('pjCodeLangBtn').hidden, noRow: !document.getElementById('pjCodeLangSeg') })");
     check("the header names the board, the target and the options", results.head.board === "首页" && results.head.chip === "px · 自动布局" && results.head.lang === "HTML" && results.head.chipShown && results.head.noRow && results.head.pos === "1 / 3");
+    /* the name and the count keep one baseline and sit on the line of the icons beside them */
+    results.boardAlign = await ev(`(() => {
+      const centre = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return b.top + b.height / 2; };
+      const icon = document.querySelector('#pjCodeTreeBtn svg').getBoundingClientRect();
+      return { name: +(centre(document.getElementById('pjCodeBoardName')) - (icon.top + icon.height / 2)).toFixed(1), pos: +(centre(document.getElementById('pjCodeBoardPos')) - (icon.top + icon.height / 2)).toFixed(1) };
+    })()`);
+    check("the board name and its count sit on the line of the icons", Math.abs(results.boardAlign.name) <= 1.5 && Math.abs(results.boardAlign.pos) <= 1.5);
 
     /* The page reads a remote picture through its own proxy. */
     await tab("style");
@@ -382,6 +389,16 @@ let browser = null;
     await click("[data-code-map-create]");
     await waitFor("document.querySelector('[data-cm-field=\"componentName\"]')");
     check("the overview leads into the mapping editor", (await ev("document.querySelector('.pj-code-tab[aria-selected=\"true\"] .pj-code-tab-name').textContent")) === "组件映射");
+    /* a mapping not saved yet is given up, not deleted */
+    check("a mapping not yet saved offers a cancel, not a delete", (await ev("Boolean(document.querySelector('[data-cm-cancel]'))")) && !(await ev("Boolean(document.querySelector('[data-cm-delete]'))")));
+    await ev("(() => { const el=document.querySelector('[data-cm-field=\"componentName\"]'); el.value='不会留下'; el.dispatchEvent(new Event('input',{bubbles:true})); return true; })()");
+    await sleep(150);
+    await ev("document.querySelector('[data-cm-cancel]').click(); true");
+    await waitFor("document.getElementById('pjCodeMapCreate')");
+    check("a mapping given up leaves the way in again", (await ev("document.getElementById('pjCodeMapCreate').textContent")).indexOf("建立组件映射") > -1);
+    await click("#pjCodeMapCreate");
+    await waitFor("document.querySelector('[data-cm-field=\"componentName\"]')");
+    check("and its draft is not kept", (await ev("document.querySelector('[data-cm-field=\"componentName\"]').value")) !== "不会留下");
     await ev("(() => { const el=document.querySelector('[data-cm-field=\"componentName\"]'); el.value='提交按钮'; el.dispatchEvent(new Event('input',{bubbles:true})); return true; })()");
     await choose('[data-code-unit="rem"]');
     await choose('[data-code-unit="px"]');
@@ -489,6 +506,11 @@ let browser = null;
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await sleep(700);
     check("a phone keeps the header inside the page", (await pane(".pj-code-head")).h > 49 && await ev("document.documentElement.scrollWidth <= 390 && document.querySelector('.pj-code-head').scrollWidth <= document.querySelector('.pj-code-head').clientWidth"));
+    /* the strip of file tabs scrolls without a bar: an edge fades where more files wait */
+    results.tabs390 = await ev("(() => { const t=document.getElementById('pjCodeTabs'); return { more: t.scrollWidth > t.clientWidth + 1, right: t.classList.contains('is-more-right'), left: t.classList.contains('is-more-left'), names: Array.from(t.querySelectorAll('.pj-code-tab-name')).map(n=>n.textContent) }; })()");
+    check("on a phone the file tabs say that more wait past the right edge", results.tabs390.more && results.tabs390.right && !results.tabs390.left);
+    await ev("(() => { const t=document.getElementById('pjCodeTabs'); t.scrollLeft = t.scrollWidth; t.dispatchEvent(new Event('scroll')); return true; })()"); await sleep(250);
+    check("and stop saying so at the end of the strip", await ev("!document.getElementById('pjCodeTabs').classList.contains('is-more-right') && document.getElementById('pjCodeTabs').classList.contains('is-more-left')"));
     /* the language chip sits with the segments, where they scroll; its menu is placed on the screen and stays whole */
     await click('[data-code-mode="layer"]'); await sleep(400);
     await click("#pjCodeLangBtn"); await sleep(250);
@@ -498,6 +520,7 @@ let browser = null;
     check("Escape with the menu open on a phone stays in the code view", await ev("document.getElementById('pjCodeLangPop').hidden && document.getElementById('projectPage').classList.contains('pj-code-view')"));
     await send("Emulation.clearDeviceMetricsOverride");
     await sleep(700);
+    check("a wide window shows every file tab whole, with no faded edge", await ev("document.getElementById('pjCodeTabs').scrollWidth <= document.getElementById('pjCodeTabs').clientWidth + 1 && !document.getElementById('pjCodeTabs').classList.contains('is-more-right') && !document.getElementById('pjCodeTabs').classList.contains('is-more-left')"));
 
     await openBoard("image-design");
     await ev("document.querySelector('[data-sp-tab=code]').click(); true");

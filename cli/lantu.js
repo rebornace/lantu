@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-/* Read-only 云图 CLI for CI and local export.
+/* Read-only 蓝兔 CLI for CI and local export.
 
    Usage:
-     node cli/yuntu.js login --base https://design.example.com --token ytk_...
-     node cli/yuntu.js whoami
-     node cli/yuntu.js projects
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js designs --project <pid>
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js pull --project <pid> --out ./yuntu-export
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js export --project <pid> --design <designId>
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js import --project <pid> --file ./design.json
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js comments --project <pid>
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js components --project <pid> [--json]
-     YUNTU_TOKEN=ytk_... node cli/yuntu.js slices --project <pid> --design <designId> --out ./slices
+     node cli/lantu.js login --base https://design.example.com --token ytk_...
+     node cli/lantu.js whoami
+     node cli/lantu.js projects
+     LANTU_TOKEN=ytk_... node cli/lantu.js designs --project <pid>
+     LANTU_TOKEN=ytk_... node cli/lantu.js pull --project <pid> --out ./lantu-export
+     LANTU_TOKEN=ytk_... node cli/lantu.js export --project <pid> --design <designId>
+     LANTU_TOKEN=ytk_... node cli/lantu.js import --project <pid> --file ./design.json
+     LANTU_TOKEN=ytk_... node cli/lantu.js comments --project <pid>
+     LANTU_TOKEN=ytk_... node cli/lantu.js components --project <pid> [--json]
+     LANTU_TOKEN=ytk_... node cli/lantu.js slices --project <pid> --design <designId> --out ./slices
 
    Tokens are created in 项目设置 → 开发者 / API Token. The token needs
    "download" permission when --files or slices is used. `login` stores it in
-   ~/.yuntu/config.json (override with YUNTU_CONFIG). */
+   ~/.lantu/config.json (override with LANTU_CONFIG). */
 "use strict";
 
 const fs = require("fs");
@@ -48,7 +48,7 @@ function args(argv) {
 }
 
 function configPath() {
-  return process.env.YUNTU_CONFIG || path.join(os.homedir(), ".yuntu", "config.json");
+  return process.env.LANTU_CONFIG || path.join(os.homedir(), ".lantu", "config.json");
 }
 
 function loadConfig() {
@@ -70,14 +70,14 @@ function saveConfig(value) {
 
 function config(input) {
   const saved = loadConfig();
-  const base = String(input.base || process.env.YUNTU_BASE || saved.base || "http://127.0.0.1:8790").replace(/\/+$/, "");
-  const token = String(input.token || process.env.YUNTU_TOKEN || saved.token || "").trim();
-  const project = String(input.project || process.env.YUNTU_PROJECT || saved.project || "").trim();
+  const base = String(input.base || process.env.LANTU_BASE || saved.base || "http://127.0.0.1:8790").replace(/\/+$/, "");
+  const token = String(input.token || process.env.LANTU_TOKEN || saved.token || "").trim();
+  const project = String(input.project || process.env.LANTU_PROJECT || saved.project || "").trim();
   return { base, token, project };
 }
 
 async function request(cfg, pathname, options) {
-  if (!cfg.token) throw new Error("缺少 YUNTU_TOKEN（在项目设置 → 开发者里创建）");
+  if (!cfg.token) throw new Error("缺少 LANTU_TOKEN（在项目设置 → 开发者里创建）");
   const method = (options && options.method) || "GET";
   const headers = { authorization: "Bearer " + cfg.token, accept: "application/json" };
   let body;
@@ -120,7 +120,7 @@ async function projectId(cfg, input) {
 }
 
 function ensureOut(input) {
-  const dir = path.resolve(input.out || "yuntu-export");
+  const dir = path.resolve(input.out || "lantu-export");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -145,32 +145,32 @@ async function main() {
   const cfg = config(input);
   if (input.command === "help") {
     console.log([
-      "云图 CLI",
+      "蓝兔 CLI",
       "",
-      "环境变量：YUNTU_BASE、YUNTU_TOKEN、YUNTU_PROJECT",
+      "环境变量：LANTU_BASE、LANTU_TOKEN、LANTU_PROJECT",
       "",
-      "  node cli/yuntu.js login --base <url> --token ytk_xxx [--project <pid>]",
-      "  node cli/yuntu.js whoami",
-      "  node cli/yuntu.js logout",
-      "  node cli/yuntu.js projects",
-      "  node cli/yuntu.js designs --project <pid>",
-      "  node cli/yuntu.js comments --project <pid>",
-      "  node cli/yuntu.js components --project <pid> [--out dir] [--json]",
-      "  node cli/yuntu.js export --project <pid> --design <designId> [--out dir]",
-      "  node cli/yuntu.js delivery --project <pid> --design <designId> [--out dir]",
-      "  node cli/yuntu.js pack --project <pid> --design <designId> [--files] [--assets] [--out dir]",
-      "  node cli/yuntu.js import --project <pid> --file <design.json> [--design <id>] [--name <name>]",
-      "  node cli/yuntu.js import --project <pid> --dir <designs 目录>",
-      "  node cli/yuntu.js slices --project <pid> --design <designId> [--board 0] [--mode auto|board|manual|marked] [--marked]",
+      "  node cli/lantu.js login --base <url> --token ytk_xxx [--project <pid>]",
+      "  node cli/lantu.js whoami",
+      "  node cli/lantu.js logout",
+      "  node cli/lantu.js projects",
+      "  node cli/lantu.js designs --project <pid>",
+      "  node cli/lantu.js comments --project <pid>",
+      "  node cli/lantu.js components --project <pid> [--out dir] [--json]",
+      "  node cli/lantu.js export --project <pid> --design <designId> [--out dir]",
+      "  node cli/lantu.js delivery --project <pid> --design <designId> [--out dir]",
+      "  node cli/lantu.js pack --project <pid> --design <designId> [--files] [--assets] [--out dir]",
+      "  node cli/lantu.js import --project <pid> --file <design.json> [--design <id>] [--name <name>]",
+      "  node cli/lantu.js import --project <pid> --dir <designs 目录>",
+      "  node cli/lantu.js slices --project <pid> --design <designId> [--board 0] [--mode auto|board|manual|marked] [--marked]",
       "      [--render auto|plate|full] [--scales 1,2,3] [--box name:x,y,w,h ...] [--timeout 180] [--out dir]",
-      "  node cli/yuntu.js pull --project <pid> [--out dir] [--files] [--delivery]"
+      "  node cli/lantu.js pull --project <pid> [--out dir] [--files] [--delivery]"
     ].join("\n"));
     return;
   }
 
   if (input.command === "login") {
-    const base = String(input.base || process.env.YUNTU_BASE || "http://127.0.0.1:8790").replace(/\/+$/, "");
-    const token = String(input.token || process.env.YUNTU_TOKEN || "").trim();
+    const base = String(input.base || process.env.LANTU_BASE || "http://127.0.0.1:8790").replace(/\/+$/, "");
+    const token = String(input.token || process.env.LANTU_TOKEN || "").trim();
     if (!token) throw new Error("请用 --token ytk_xxx 指定项目 API Token");
     const payload = await request({ base, token, project: "" }, "/api/v1/token");
     const first = payload.project;
@@ -191,7 +191,7 @@ async function main() {
 
   if (input.command === "whoami") {
     const current = config(input);
-    if (!current.token) throw new Error("还没有登录，先运行 node cli/yuntu.js login --token ytk_xxx");
+    if (!current.token) throw new Error("还没有登录，先运行 node cli/lantu.js login --token ytk_xxx");
     const payload = await request(current, "/api/v1/token");
     const project = payload.project;
     const token = payload.token || {};
@@ -431,6 +431,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error("云图 CLI 失败：" + ((error && error.message) || error));
+  console.error("蓝兔 CLI 失败：" + ((error && error.message) || error));
   process.exitCode = 1;
 });

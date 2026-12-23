@@ -40,7 +40,7 @@
       ]
     },
     "app-design": {
-      name: "云图 App 6.0 设计",
+      name: "蓝兔 App 6.0 设计",
       kind: "mobile",
       accent: "#6b5cff",
       soft: "#efedff",
@@ -182,6 +182,9 @@
     approvalEnabled: false,
     specTab: "props",
     specLang: "css",
+    specLangOpen: false,
+    specSnippet: null,
+    specMapsAsked: false,
     specView: "mark",
     codeTarget: "html",
     codeMode: "page",
@@ -343,10 +346,10 @@
       return '<div class="pj-screen pj-d pj-d-mobile pj-d-splash" style="width:375px;height:812px;--d-accent:' + accent + '">' +
         statusBar() +
         '<div class="pj-d-splash-mark"><span></span></div>' +
-        '<div class="pj-d-splash-name">云图</div>' +
+        '<div class="pj-d-splash-name">蓝兔</div>' +
         '<div class="pj-d-splash-slogan">把灵感变成产品</div>' +
         '<div class="pj-d-splash-dots"><i class="is-on"></i><i></i><i></i></div>' +
-        '<div class="pj-d-splash-foot">YUNTU DESIGN</div>' +
+        '<div class="pj-d-splash-foot">LANTU DESIGN</div>' +
         "</div>";
     }
     if (type === "login") {
@@ -419,7 +422,7 @@
     if (type === "profile") {
       return '<div class="pj-screen pj-d pj-d-mobile" style="width:375px;height:812px;--d-accent:' + accent + '">' +
         '<div class="pj-d-profile-head">' + statusBar().replace("pj-d-status", "pj-d-status invert") +
-          '<div class="pj-d-profile-row"><span class="pj-d-profile-avatar">林</span><div><b>林晓</b><span>产品设计师 · 云图设计团队</span></div><i class="pj-d-profile-set"></i></div>' +
+          '<div class="pj-d-profile-row"><span class="pj-d-profile-avatar">林</span><div><b>林晓</b><span>产品设计师 · 蓝兔设计团队</span></div><i class="pj-d-profile-set"></i></div>' +
           '<div class="pj-d-stats"><div><b>28</b><span>项目</span></div><div><b>126</b><span>收藏</span></div><div><b>9</b><span>成员</span></div></div>' +
         "</div>" +
         '<div class="pj-d-menu-list">' +
@@ -436,7 +439,7 @@
       '<div class="pj-d-search"><i></i><span>搜索灵感、模板、素材</span></div>' +
       '<div class="pj-d-hero"><div class="pj-d-hero-copy"><small>本周精选</small><b>把灵感<br>变成产品</b><span>探索 120+ 新模板</span></div><span class="pj-d-orb a"></span><span class="pj-d-orb b"></span><span class="pj-d-hero-chip">NEW</span></div>' +
       '<div class="pj-d-quick">' +
-        ["设计项目", "思维云图", "超级文档", "素材库"].map(function (name, i) {
+        ["设计项目", "思维蓝兔", "超级文档", "素材库"].map(function (name, i) {
           return '<div><span class="pj-d-q' + i + '"></span><b>' + name + "</b></div>";
         }).join("") +
       "</div>" +
@@ -447,7 +450,7 @@
   }
 
   function webTop(p) {
-    return '<div class="pj-d-webtop"><div class="pj-d-weblogo"><span></span>云图</div><div class="pj-d-weblinks"><b>产品</b><span>解决方案</span><span>客户案例</span><span>关于我们</span></div><div class="pj-d-webcta">免费试用</div></div>';
+    return '<div class="pj-d-webtop"><div class="pj-d-weblogo"><span></span>蓝兔</div><div class="pj-d-weblinks"><b>产品</b><span>解决方案</span><span>客户案例</span><span>关于我们</span></div><div class="pj-d-webcta">免费试用</div></div>';
   }
 
   function desktopScreen(type, p) {
@@ -484,11 +487,11 @@
     }
     if (type === "poster") {
       return '<div class="pj-screen pj-d pj-d-poster" style="width:600px;height:900px;--d-accent:' + accent + '">' +
-        '<div class="pj-d-poster-top">11.11</div><div class="pj-d-poster-title">好设计<br>值得被看见</div><div class="pj-d-poster-sub">全场模板 5 折起</div><div class="pj-d-poster-art"><i></i><i></i><i></i></div><div class="pj-d-poster-foot"><span>云图设计</span><b>扫码进入会场 ›</b></div></div>';
+        '<div class="pj-d-poster-top">11.11</div><div class="pj-d-poster-title">好设计<br>值得被看见</div><div class="pj-d-poster-sub">全场模板 5 折起</div><div class="pj-d-poster-art"><i></i><i></i><i></i></div><div class="pj-d-poster-foot"><span>蓝兔设计</span><b>扫码进入会场 ›</b></div></div>';
     }
     return '<div class="pj-screen pj-d pj-d-desktop" ' + frame + '>' + webTop(p) +
-      '<div class="pj-d-webhero"><div class="pj-d-webcopy"><small>产品设计协作平台</small><h1>让团队的想法<br>更快成为产品</h1><p>从需求到设计，从评审到交付，云图把协作放在同一个工作台里。</p><div class="pj-d-webcta big">免费开始</div><span class="pj-d-websub">无需信用卡 · 3 分钟上手</span></div><div class="pj-d-webart"><div class="pj-d-browser"><div class="pj-d-browserbar"><i></i><i></i><i></i></div><div class="pj-d-browserbody"><div class="pj-d-bsidebar"></div><div class="pj-d-bmain"><div class="pj-d-bhero"></div><div class="pj-d-brow"><i></i><i></i><i></i></div></div></div></div><span class="pj-d-floatcard a"></span><span class="pj-d-floatcard b"></span></div></div>' +
-      '<div class="pj-d-logos">TRUSTED BY · 云图 · 山海 · 光年 · 木白 · 星野</div>' +
+      '<div class="pj-d-webhero"><div class="pj-d-webcopy"><small>产品设计协作平台</small><h1>让团队的想法<br>更快成为产品</h1><p>从需求到设计，从评审到交付，蓝兔把协作放在同一个工作台里。</p><div class="pj-d-webcta big">免费开始</div><span class="pj-d-websub">无需信用卡 · 3 分钟上手</span></div><div class="pj-d-webart"><div class="pj-d-browser"><div class="pj-d-browserbar"><i></i><i></i><i></i></div><div class="pj-d-browserbody"><div class="pj-d-bsidebar"></div><div class="pj-d-bmain"><div class="pj-d-bhero"></div><div class="pj-d-brow"><i></i><i></i><i></i></div></div></div></div><span class="pj-d-floatcard a"></span><span class="pj-d-floatcard b"></span></div></div>' +
+      '<div class="pj-d-logos">TRUSTED BY · 蓝兔 · 山海 · 光年 · 木白 · 星野</div>' +
       '<div class="pj-d-webfeatures"><div><b>实时协作</b><p>画布、评论与版本在同一个页面里。</p></div><div><b>设计系统</b><p>组件与规范集中管理，团队保持一致。</p></div><div><b>一键交付</b><p>标注与切图自动生成，研发直接使用。</p></div></div>' +
       "</div>";
   }
@@ -1345,7 +1348,7 @@
     };
     protoPages().forEach(function (section) { state.proto.openGroups[section.gi] = true; });
     $("pjProtoEditor").hidden = false;
-    document.title = "交互原型 - " + (projectMeta(state.pid).name || "") + " - 云图";
+    document.title = "交互原型 - " + (projectMeta(state.pid).name || "") + " - 蓝兔";
     protoRenderList();
     protoShowBoard(boardKey);
     protoShowTip("按住鼠标左键拖拽，即可绘制一个点击热区", 4200);
@@ -1357,7 +1360,7 @@
     $("pjProtoEditor").hidden = true;
     $("pjProtoPanel").hidden = true;
     $("pjProtoLinking") && $("pjProtoLinking").remove();
-    document.title = projectMeta(state.pid).name + " - 云图";
+    document.title = projectMeta(state.pid).name + " - 蓝兔";
   }
 
   function protoShowTip(text, ms) {
@@ -2741,6 +2744,8 @@
       state.specSel = null;
       state.specHover = null;
       if (state.specMode) renderSpecPanel();
+      /* no board on the page: the title returns to the top centre */
+      placeSpecCrumb();
       return;
     }
 
@@ -2815,7 +2820,7 @@
     renderCanvas();
     $("pjName").textContent = projectMeta(state.pid).name;
     $("pjUserAvatar").textContent = avatarInitial();
-    document.title = projectMeta(state.pid).name + " - 云图";
+    document.title = projectMeta(state.pid).name + " - 蓝兔";
   }
 
   /* ------------------------------ zoom ------------------------------- */
@@ -2877,6 +2882,8 @@
       zoomLayer.style.zoom = state.zoom;
       zoomLayer.style.setProperty("--sp-inv", String(1 / (state.zoom || 1)));
     }
+    /* the title of the open board travels with the board */
+    placeSpecCrumb();
     updateZoomLabels();
     scheduleVirtualize();
   }
@@ -3527,7 +3534,8 @@
       } else {
         padLeft = compact ? 24 : (listShown && vw < 1100 ? 264 : 64);
         padRight = compact ? 24 : 64;
-        padTop = compact ? 54 : 78;
+        /* room above the board for its title; on a phone it must also clear the page-list button */
+        padTop = compact ? 86 : 78;
         padBottom = compact ? 40 : 70;
       }
     } else if (vw >= 1100) {
@@ -4793,7 +4801,7 @@
     if (snapshot.name) {
       state.project.name = snapshot.name;
       $("pjName").textContent = snapshot.name;
-      document.title = snapshot.name + " - 云图";
+      document.title = snapshot.name + " - 蓝兔";
     }
     state.applyingRemote = false;
     state.lastGroupsSig = JSON.stringify(collabGroups());
@@ -7247,6 +7255,55 @@
     return found || document.querySelector(".pj-screen");
   }
 
+  /* The title of the open board sits at the board's top-left corner and travels with it. The
+     corner is measured inside #pjWorld while the page is still (a pan only moves the world,
+     so the measurement holds through it), and the title is placed from that measurement on
+     every pan and zoom, in the same frame as the transform. It goes wherever the board goes,
+     only never under the page list, which floats over the left of the canvas: there it stops
+     at the panel's edge until the corner comes out again. Without a board it centres again. */
+  var specCrumbAnchor = null;
+
+  function placeSpecCrumb() {
+    var crumb = $("pjSpCrumb");
+    if (!crumb || crumb.hidden || !state.specMode) return;
+    var screen = specScreen();
+    var centred = !screen || !screen.isConnected || state.specView === "code";
+    if (!centred && !state.dragging) {
+      var world = $("pjWorld");
+      var node = screen;
+      var x = 0;
+      var y = 0;
+      while (node && node !== world) {
+        x += node.offsetLeft;
+        y += node.offsetTop;
+        node = node.offsetParent;
+      }
+      specCrumbAnchor = node === world ? {
+        x: x,
+        y: y,
+        room: $("pjCanvas").clientWidth,
+        height: crumb.offsetHeight || 22,
+        /* the page list floats over the left of the canvas on a desktop width */
+        minLeft: window.innerWidth >= 768 && !$("projectPage").classList.contains("pj-spec-nolist") ? 272 : -1e6,
+        drawer: window.innerWidth >= 768 ? 410 : 0
+      } : null;
+    }
+    if (centred || !specCrumbAnchor) {
+      crumb.classList.add("is-centred");
+      crumb.style.left = crumb.style.top = crumb.style.maxWidth = "";
+      return;
+    }
+    var anchor = specCrumbAnchor;
+    var zoom = state.zoom || 1;
+    var left = Math.max(anchor.minLeft, state.panX + anchor.x * zoom);
+    crumb.classList.remove("is-centred");
+    crumb.style.left = Math.round(left) + "px";
+    crumb.style.top = Math.round(state.panY + anchor.y * zoom - anchor.height - 10) + "px";
+    /* a long name ends with an ellipsis before the drawer; once the corner is under the drawer,
+       the title goes under with the board */
+    crumb.style.maxWidth = Math.max(60, Math.floor(anchor.room - anchor.drawer - left - 8)) + "px";
+  }
+
   function specKindName(kind) {
     if (kind === "text") return "文本";
     if (kind === "image") return "图片";
@@ -7721,8 +7778,11 @@
   function specCodeSectionHtml(info) {
     if (!info) return "";
     var lang = state.specLang || "css";
-    var options = CODE_LANGS.map(function (item) {
-      return '<option value="' + item.id + '"' + (item.id === lang ? " selected" : "") + ">" + item.label + "</option>";
+    /* the ten languages of a layer's snippet, in their two groups */
+    var options = codeLangGroups(CODE_LAYER_LANGS).map(function (group) {
+      return '<optgroup label="' + esc(group.name) + '">' + group.items.map(function (item) {
+        return '<option value="' + item.id + '"' + (item.id === lang ? " selected" : "") + ">" + item.label + "</option>";
+      }).join("") + "</optgroup>";
     }).join("");
     return '<div class="pj-sp-line"></div>' +
       '<div class="pj-sp-section">' +
@@ -7731,7 +7791,7 @@
           '<select class="pj-sp-lang" data-spec-lang-select aria-label="代码语言">' + options + "</select>" +
           '<button class="pj-sp-copycode" type="button" data-copy-code="1">复制代码</button>' +
         "</div>" +
-        '<pre class="pj-sp-codeblock">' + highlightCode(codeFor(info, lang)) + "</pre>" +
+        '<pre class="pj-sp-codeblock">' + highlightCode(specCodeText(info, lang)) + "</pre>" +
       "</div>";
   }
 
@@ -8358,8 +8418,10 @@
     if (format === "svg") {
       var di = info.el && info.el.__diLayer;
       if (di && di.svg) {
+        /* rebuilt from the allow-list, as it is on the page: a file that leaves here carries no handler */
         var vectorSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + safe + '" height="' + safeH +
-          '" viewBox="0 0 ' + (di.vw || info.w) + " " + (di.vh || info.h) + '">' + di.svg + "</svg>";
+          '" viewBox="0 0 ' + (di.vw || info.w) + " " + (di.vh || info.h) + '">' +
+          (window.DI.sanitizeSvg ? window.DI.sanitizeSvg(di.svg) : "") + "</svg>";
         specTriggerDownload(new Blob([vectorSvg], { type: "image/svg+xml" }), name + suffix + ".svg");
         toast("切图已下载");
         return;
@@ -8445,17 +8507,22 @@
     }, "image/png");
   }
 
+  /* the line under the code: what it was made from, and in which numbers */
+  function specCodeNote(lang) {
+    return codeNativeLang(lang)
+      ? "根据选中图层自动生成 · 设计稿的数值，单位随平台（pt / dp / 逻辑像素）"
+      : "根据选中图层自动生成 · 单位 px";
+  }
+
   function specCodeHtml(info) {
     if (!info) return specEmptyHtml();
     var lang = state.specLang || "css";
-    var code = codeFor(info, lang);
-    var langs = CODE_LANGS.map(function (item) {
-      return '<button type="button" data-spec-lang="' + item.id + '"' + (lang === item.id ? ' class="is-active"' : "") + ">" + item.label + "</button>";
-    }).join("");
     return '<div class="pj-spec-code">' +
-      '<div class="pj-spec-langs">' + langs + "</div>" +
-      '<pre class="pj-spec-pre">' + esc(code) + "</pre>" +
-      '<div class="pj-spec-codebar"><span>根据选中图层自动生成 · 单位 px</span>' +
+      '<div class="pj-spec-codetop">' +
+        '<button type="button" class="pj-code-chip pj-code-langbtn" id="pjSpecLangBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pjSpecLangPop" title="代码语言"><span class="pj-code-chip-label">语言</span><span id="pjSpecLangText">' + esc(specLangById(lang).label) + '</span><svg width="16" height="16"><use href="#pj-chevron-down"/></svg></button>' +
+      "</div>" +
+      '<pre class="pj-spec-pre">' + highlightCode(specCodeText(info, lang)) + "</pre>" +
+      '<div class="pj-spec-codebar"><span>' + specCodeNote(lang) + '</span>' +
       '<button type="button" data-copy-code="1"><svg width="13" height="13"><use href="#pj-copy"/></svg>复制代码</button></div>' +
       "</div>";
   }
@@ -8879,14 +8946,6 @@
     { id: "compose", label: "Jetpack Compose", group: "移动端" },
     { id: "flutter", label: "Flutter", group: "移动端" }
   ];
-  var CODE_LANGS = [
-    { id: "css", label: "CSS" },
-    { id: "objc", label: "Objective-C" },
-    { id: "swift", label: "Swift" },
-    { id: "android", label: "Android XML" },
-    { id: "compose", label: "Jetpack Compose" },
-    { id: "flutter", label: "Flutter" }
-  ];
   var CODE_UNITS = [
     { id: "px", label: "px" },
     { id: "rem", label: "rem" },
@@ -8989,6 +9048,56 @@
     if (!ref || !window.DESIGN_CODE || state.codeLayerIndex == null) { state.codeSnippet = null; return null; }
     state.codeSnippet = window.DESIGN_CODE.generateLayerSnippet(ref.design, ref.boardIndex, state.codeLayerIndex, { layout: state.codeLayout, unit: state.codeUnit, tokens: true, components: state.codeMaps });
     return state.codeSnippet;
+  }
+
+  /* the generator's snippet of the layer picked in the annotation panel: made once for a
+     layer, and again when the component mappings arrive after it */
+  function specLayerSnippet() {
+    var ref = codeSpecRef();
+    var el = state.specSel;
+    var layerIndex = el ? Number(el.getAttribute("data-di-index")) : NaN;
+    if (!ref || !el || !(layerIndex >= 0) || !window.DESIGN_CODE || !window.DESIGN_CODE.generateLayerSnippet) return null;
+    var key = codeBoardKey(ref) + "#" + layerIndex + "#" + (state.codeMapsLoaded ? 1 : 0);
+    if (state.specSnippet && state.specSnippet.key === key) return state.specSnippet.value;
+    var snippet = null;
+    try {
+      snippet = window.DESIGN_CODE.generateLayerSnippet(ref.design, ref.boardIndex, layerIndex, { layout: "auto", unit: "px", components: state.codeMaps || {} });
+    } catch (error) {
+      snippet = null;
+    }
+    state.specSnippet = { key: key, value: snippet };
+    return snippet;
+  }
+
+  /* the code of a layer in the language on show, the same text the workbench gives it: the
+     web languages come from the generator, the mobile ones from the layer's facts */
+  function specCodeText(info, lang) {
+    if (codeNativeLang(lang)) return codeFor(info, lang);
+    /* a group with a mapping is written as the component it was mapped to, as in the workbench:
+       the mappings are fetched once, and the panel is drawn again when they are in */
+    if (codeSpecRef() && !state.codeMapsLoaded && !state.codeMapsLoading && !state.specMapsAsked) {
+      state.specMapsAsked = true;
+      var loading = null;
+      try { loading = ensureCodeMaps(); } catch (error) { loading = null; }
+      if (!loading || typeof loading.then !== "function") state.specMapsAsked = false;
+      else loading.then(function () {
+        state.specMapsAsked = false;
+        if (state.specMode && state.specView === "mark" && state.codeMapsLoaded) renderSpecPanel();
+      });
+    }
+    var snippet = specLayerSnippet();
+    if (snippet) {
+      if (lang === "tailwind") return snippet.tailwindHtml;
+      if (lang === "vue") return snippet.vue;
+      if (lang === "react") return snippet.react;
+      if (lang === "html") return snippet.html;
+      return snippet.css;
+    }
+    /* without a snippet the style is still the layer's own; the markup is not there to give */
+    if (lang === "css") return codeFor(info, lang);
+    return codeSpecRef()
+      ? "/* 这个图层没有生成片段：它不可见、没有尺寸，或者超出了图层数量上限 */"
+      : "/* 这张设计图没有图层信息，生成不了 " + specLangById(lang).label + " 片段 */";
   }
 
   function codeLangById(id) {
@@ -9335,6 +9444,15 @@
         count.parentElement.removeChild(count);
       }
     });
+    codeTabsMore();
+  }
+
+  /* the strip of file tabs scrolls without a bar: an edge fades where more files wait past it */
+  function codeTabsMore() {
+    var host = $("pjCodeTabs");
+    if (!host) return;
+    host.classList.toggle("is-more-left", host.scrollLeft > 1);
+    host.classList.toggle("is-more-right", host.scrollLeft + host.clientWidth < host.scrollWidth - 1);
   }
 
   function renderCodeMapPane() {
@@ -9370,6 +9488,14 @@
     if (!map) map = window.CODE_MAP_UI.empty(hash, snippet.name);
     window.CODE_MAP_UI.render(host, map, {
       canEdit: state.codeMapsCanEdit,
+      isNew: !state.codeMaps[hash],
+      /* a mapping given up before it is saved is only a draft: nothing is asked of the server */
+      onCancel: function () {
+        state.codeMapDraft = null;
+        state.codeMapEditing = false;
+        generateCodeDraft();
+        renderCodeStage();
+      },
       onSave: function (next) {
         return window.YTCloud.componentCodeMapSave(next.structureHash, next).then(function (payload) {
           state.codeMaps[next.structureHash] = (payload && payload.map) || next;
@@ -9702,21 +9828,22 @@
     $("pjCodeOptBtn").setAttribute("aria-expanded", state.codeOptOpen ? "true" : "false");
   }
 
-  /* the languages on offer, a column per group, in the order of the list: eight for a whole
-     page, ten for a layer */
-  function renderCodeLangMenu() {
-    var layerMode = state.codeMode === "layer";
-    var list = layerMode ? CODE_LAYER_LANGS : CODE_TARGETS;
-    var current = layerMode ? state.codeLayerLang : state.codeTarget;
+  /* the languages on offer, a column per group, in the order of the list */
+  function codeLangGroups(list) {
     var groups = [];
     list.forEach(function (item) {
       var group = groups.filter(function (entry) { return entry.name === item.group; })[0];
       if (!group) groups.push(group = { name: item.group, items: [] });
       group.items.push(item);
     });
-    $("pjCodeLangPop").innerHTML = groups.map(function (group, index) {
-      return '<div class="pj-code-menu-col" role="group" aria-labelledby="pjCodeLangGroup' + index + '">' +
-        '<div class="pj-code-menu-title" id="pjCodeLangGroup' + index + '">' + group.name + "</div>" +
+    return groups;
+  }
+
+  /* the markup of a language menu: eight languages for a whole page, ten for a layer */
+  function codeLangMenuHtml(list, current, labelPrefix) {
+    return codeLangGroups(list).map(function (group, index) {
+      return '<div class="pj-code-menu-col" role="group" aria-labelledby="' + labelPrefix + index + '">' +
+        '<div class="pj-code-menu-title" id="' + labelPrefix + index + '">' + group.name + "</div>" +
         group.items.map(function (item) {
           var on = item.id === current;
           return '<button type="button" class="pj-code-menu-item" role="menuitemradio" aria-checked="' + (on ? "true" : "false") + '" data-code-lang="' + item.id + '" tabindex="' + (on ? "0" : "-1") + '"><span>' + item.label + '</span><svg width="16" height="16" aria-hidden="true"><use href="#pj-check"/></svg></button>';
@@ -9725,15 +9852,20 @@
     }).join("");
   }
 
-  /* under the chip, centred on it, and inside the window on every side */
-  function placeCodeLangMenu() {
-    var menu = $("pjCodeLangPop");
-    var chip = $("pjCodeLangBtn").getBoundingClientRect();
+  /* the workbench's menu: eight languages for a whole page, ten for a layer */
+  function renderCodeLangMenu() {
+    var layerMode = state.codeMode === "layer";
+    $("pjCodeLangPop").innerHTML = codeLangMenuHtml(layerMode ? CODE_LAYER_LANGS : CODE_TARGETS, layerMode ? state.codeLayerLang : state.codeTarget, "pjCodeLangGroup");
+  }
+
+  /* under a chip, centred on it, and inside the window on every side */
+  function placeLangMenu(chip, menu) {
+    var box = chip.getBoundingClientRect();
     var width = menu.offsetWidth;
     var height = menu.offsetHeight;
-    var left = Math.max(12, Math.min(chip.left + chip.width / 2 - width / 2, window.innerWidth - width - 12));
-    var top = chip.bottom + 8;
-    if (top + height > window.innerHeight - 12) top = Math.max(12, chip.top - height - 8);
+    var left = Math.max(12, Math.min(box.left + box.width / 2 - width / 2, window.innerWidth - width - 12));
+    var top = box.bottom + 8;
+    if (top + height > window.innerHeight - 12) top = Math.max(12, box.top - height - 8);
     menu.style.left = Math.round(left) + "px";
     menu.style.top = Math.round(top) + "px";
   }
@@ -9749,12 +9881,52 @@
       setCodeOpt(false);
       renderCodeLangMenu();
       menu.hidden = false;
-      placeCodeLangMenu();
+      placeLangMenu(chip, $("pjCodeLangPop"));
     }
     state.codeLangOpen = open;
     menu.hidden = !open;
     chip.setAttribute("aria-expanded", open ? "true" : "false");
     if (wasOpen && !open && (refocus || menu.contains(document.activeElement))) chip.focus();
+  }
+
+  /* the language on show in the annotation panel: one of the ten, CSS until another is picked */
+  function specLangById(id) {
+    return codeLangById(id) || CODE_LAYER_LANGS[0];
+  }
+
+  /* the annotation panel's language menu: the list of the workbench's layer mode, under the
+     chip of its code tab, and open only while that tab is on show */
+  function setSpecLangMenu(open, refocus) {
+    var menu = $("pjSpecLangPop");
+    var chip = $("pjSpecLangBtn");
+    open = Boolean(open) && Boolean(chip) && state.specMode && state.specView === "mark" && state.specTab === "code";
+    var wasOpen = state.specLangOpen;
+    if (open) {
+      menu.innerHTML = codeLangMenuHtml(CODE_LAYER_LANGS, state.specLang, "pjSpecLangGroup");
+      menu.hidden = false;
+      placeLangMenu(chip, menu);
+    }
+    state.specLangOpen = open;
+    menu.hidden = !open;
+    if (chip) chip.setAttribute("aria-expanded", open ? "true" : "false");
+    if (wasOpen && !open && chip && chip.isConnected && (refocus || menu.contains(document.activeElement))) chip.focus();
+  }
+
+  /* a language menu takes the arrow keys from its chip or from its items, as menus do;
+     Tab leaves it from the chip */
+  function langMenuKey(event, menu, chip, close) {
+    var items = Array.prototype.slice.call(menu.querySelectorAll("[data-code-lang]"));
+    var at = items.indexOf(document.activeElement);
+    var onChip = document.activeElement === chip;
+    if (!items.length || (at < 0 && !onChip)) return;
+    var step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+    if (step || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      var next = at < 0 ? (step > 0 || event.key === "Home" ? items[0] : items[items.length - 1]) : event.key === "Home" ? items[0] : event.key === "End" ? items[items.length - 1] : items[(at + step + items.length) % items.length];
+      next.focus();
+    } else if (event.key === "Tab" && !onChip) {
+      close();
+    }
   }
 
   /* on a narrow screen the overview and the reference column open over the editor */
@@ -9800,6 +9972,7 @@
     setCodeTree(false);
     setCodeOpt(false);
     setCodeLangMenu(false);
+    setSpecLangMenu(false);
     closeCodePanes();
   }
 
@@ -10061,7 +10234,7 @@
     };
     var lines = [
       "# " + draft.board + " · " + codeTargetById(draft.lang).label, "",
-      "由云图按设计稿生成：" + draft.width + " × " + draft.height + "，" + (draft.layout === "absolute" ? "绝对定位" : "自动布局") + "。", "",
+      "由蓝兔按设计稿生成：" + draft.width + " × " + draft.height + "，" + (draft.layout === "absolute" ? "绝对定位" : "自动布局") + "。", "",
       intro[draft.lang] || "", "",
       "## 文件", "",
       "- " + draft.fileName
@@ -10527,6 +10700,8 @@
     if ($("pjSpCrumbText")) {
       $("pjSpCrumbText").textContent = (boardName || "设计图") + " · 版本1";
     }
+    /* the language menu is drawn again with the panel, under the chip of its new markup */
+    setSpecLangMenu(state.specLangOpen && state.specTab === "code");
   }
 
   /* ------------------------- version history ------------------------- */
@@ -11374,6 +11549,8 @@
     });
 
     if (!state.specMode) return;
+    /* the page was drawn again or resized: the title goes back to the board's corner */
+    placeSpecCrumb();
     var sel = state.specSel && state.specSel.isConnected ? state.specSel : null;
     var locked = state.specLock && state.specLock.isConnected ? state.specLock : null;
     var hover = locked || (state.specHover && state.specHover.isConnected ? state.specHover : null);
@@ -11718,7 +11895,7 @@
       renderCanvas();
       renderSpecPanel();
       updateSpecOverlays();
-      document.title = "设计图标注 - 云图";
+      document.title = "设计图标注 - 蓝兔";
       state.specTipShown = true;
       rememberCurrentBoard();
     } else {
@@ -11741,7 +11918,7 @@
       $("pjTreeMini").hidden = true;
       renderCanvas();
       updateSpecOverlays();
-      document.title = (state.project ? projectMeta(state.pid).name : "云图") + " - 云图";
+      document.title = (state.project ? projectMeta(state.pid).name : "蓝兔") + " - 蓝兔";
     }
     renderSelectionBar();
     if (restoreView) {
@@ -13085,7 +13262,7 @@
       cloudTask.then(function (result) {
         if (result && result.failed) {
           var reason = result.error ? "：" + result.error : "";
-          toast("设计已保存在本机，但云图服务器没有保存成功" + reason +
+          toast("设计已保存在本机，但蓝兔服务器没有保存成功" + reason +
             "。换一台电脑暂时看不到，请检查服务端 MAX_DESIGN_BYTES 或存储配置。");
         } else if (result && result.saved) {
           persistCloudStamps(importPid, designs);
@@ -14067,8 +14244,8 @@
       closeMenus();
       if (!opening) return;
       var account = window.YT_SESSION ? window.YT_SESSION.account() : "";
-      $("pjUserName").textContent = account ? (account.indexOf("@") > 0 ? account.split("@")[0] : "云图用户") : "云图用户";
-      $("pjUserAccount").textContent = account || "demo@yuntu.design";
+      $("pjUserName").textContent = account ? (account.indexOf("@") > 0 ? account.split("@")[0] : "蓝兔用户") : "蓝兔用户";
+      $("pjUserAccount").textContent = account || "demo@lantu.example";
       $("pjUserAvatar").textContent = avatarInitial();
       menu.hidden = false;
     });
@@ -14481,6 +14658,14 @@
     }
 
     if ($("pjSpecBody")) {
+      /* opened from the keyboard (a click without a pointer), the focus goes straight to the language on show */
+      $("pjSpecBody").addEventListener("click", function (event) {
+        if (!event.target.closest("#pjSpecLangBtn")) return;
+        var open = !state.specLangOpen;
+        setSpecLangMenu(open);
+        var current = open && event.detail === 0 ? $("pjSpecLangPop").querySelector('[aria-checked="true"]') : null;
+        if (current) current.focus();
+      });
       $("pjSpecBody").addEventListener("change", function (event) {
         var select = event.target.closest("[data-spec-lang-select]");
         if (!select) return;
@@ -14488,6 +14673,15 @@
         renderSpecPanel();
       });
     }
+    $("pjSpecLangPop").addEventListener("click", function (event) {
+      var item = event.target.closest("[data-code-lang]");
+      if (!item || !codeLangById(item.getAttribute("data-code-lang"))) return;
+      state.specLang = item.getAttribute("data-code-lang");
+      setSpecLangMenu(false);
+      renderSpecPanel();
+      /* the panel was drawn again: the focus goes to the chip of the new markup */
+      if ($("pjSpecLangBtn")) $("pjSpecLangBtn").focus();
+    });
 
     $("pjCodeStage").addEventListener("click", function (event) {
       if (event.target.closest("#pjCodeMapCreate")) {
@@ -14604,21 +14798,22 @@
     /* the language menu takes the arrow keys from the chip or from its items, as menus do; Tab leaves it from the chip */
     $("pjCodeStage").addEventListener("keydown", function (event) {
       if (!state.codeLangOpen) return;
-      var items = Array.prototype.slice.call($("pjCodeLangPop").querySelectorAll("[data-code-lang]"));
-      var at = items.indexOf(document.activeElement);
-      var onChip = document.activeElement === $("pjCodeLangBtn");
-      if (!items.length || (at < 0 && !onChip)) return;
-      var step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
-      if (step || event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        var next = at < 0 ? (step > 0 || event.key === "Home" ? items[0] : items[items.length - 1]) : event.key === "Home" ? items[0] : event.key === "End" ? items[items.length - 1] : items[(at + step + items.length) % items.length];
-        next.focus();
-      } else if (event.key === "Tab" && !onChip) {
-        setCodeLangMenu(false, true);
-      }
+      langMenuKey(event, $("pjCodeLangPop"), $("pjCodeLangBtn"), function () { setCodeLangMenu(false, true); });
     });
-    /* the menu is placed from the chip's place on the screen */
-    window.addEventListener("resize", function () { if (state.codeLangOpen) placeCodeLangMenu(); });
+    /* the faded edges of the file tabs follow the strip's scroll, its width and its files */
+    $("pjCodeTabs").addEventListener("scroll", codeTabsMore);
+    if (window.ResizeObserver) new window.ResizeObserver(codeTabsMore).observe($("pjCodeTabs"));
+    else window.addEventListener("resize", codeTabsMore);
+    /* the annotation panel's menu takes the same keys */
+    document.addEventListener("keydown", function (event) {
+      if (!state.specLangOpen) return;
+      langMenuKey(event, $("pjSpecLangPop"), $("pjSpecLangBtn"), function () { setSpecLangMenu(false, true); });
+    });
+    /* the menus are placed from their chips' place on the screen */
+    window.addEventListener("resize", function () {
+      if (state.codeLangOpen) placeLangMenu($("pjCodeLangBtn"), $("pjCodeLangPop"));
+      if (state.specLangOpen) placeLangMenu($("pjSpecLangBtn"), $("pjSpecLangPop"));
+    });
     $("pjCodeSideBtn").addEventListener("click", function () { setCodePane("side", !codePaneOpen("side")); });
     $("pjCodeRefBtn").addEventListener("click", function () { setCodePane("ref", !codePaneOpen("ref")); });
     $("pjCodeCopyAll").addEventListener("click", function () {
@@ -14643,6 +14838,15 @@
       if (event.key !== "Escape" || !state.specMode || state.specView !== "code") return;
       if (!state.codeOptOpen && !state.codeLangOpen && !state.codeTreeOpen && !codePaneOpen("side") && !codePaneOpen("ref")) return;
       clearCodeChrome();
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+    document.addEventListener("click", function (event) {
+      if (state.specLangOpen && !event.target.closest("#pjSpecLangPop") && !event.target.closest("#pjSpecLangBtn")) setSpecLangMenu(false);
+    });
+    window.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !state.specLangOpen) return;
+      setSpecLangMenu(false, true);
       event.preventDefault();
       event.stopPropagation();
     }, true);
@@ -14798,12 +15002,6 @@
         downloadHandoffAsset(Number(assetButton.getAttribute("data-handoff-asset")));
         return;
       }
-      var lang = event.target.closest("[data-spec-lang]");
-      if (lang) {
-        state.specLang = lang.getAttribute("data-spec-lang");
-        renderSpecPanel();
-        return;
-      }
       var layerButton = event.target.closest("[data-spec-layer]");
       if (layerButton) {
         var index = Number(layerButton.getAttribute("data-spec-layer"));
@@ -14839,7 +15037,7 @@
       }
       var copyCode = event.target.closest("[data-copy-code]");
       if (copyCode && state.specSel) {
-        copyText(codeFor(specInfo(state.specSel), state.specLang), state.specMode ? "复制成功" : "代码已复制");
+        copyText(specCodeText(specInfo(state.specSel), state.specLang || "css"), state.specMode ? "复制成功" : "代码已复制");
         return;
       }
       var copy = event.target.closest("[data-copy]");
@@ -14897,7 +15095,7 @@
         }
         var labels = {
           proto: "交互原型准备中",
-          board: "思维云图准备中",
+          board: "思维蓝兔准备中",
           resource: "资源库为空",
           undo: "没有可撤销的操作",
           settings: "项目设置"
@@ -16806,6 +17004,7 @@
     state.armMarqueeMoved = false;
     state.lastDeleted = null;
     state.specMode = false;
+    setSpecLangMenu(false);
     state.overviewView = null;
     clearSpecFitTimers();
     state.loadingDesigns = true;
@@ -16995,6 +17194,7 @@
     }
     $("pjSpec").hidden = true;
     state.specMode = false;
+    setSpecLangMenu(false);
     state.overviewView = null;
     clearSpecFitTimers();
     state.loadingDesigns = false;
@@ -17008,7 +17208,7 @@
     closeShare();
     closeCommentPop();
     closeTreeDrawer();
-    document.title = "开始使用 - 云图";
+    document.title = "开始使用 - 蓝兔";
   }
 
   /* Route helper: the lightning button and the stage page navigate to the editor's own URL */

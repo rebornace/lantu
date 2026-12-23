@@ -18,6 +18,8 @@ import { figmaRoutes } from "./routes/figma";
 import { apiRoutes } from "./routes/api";
 import type { Context } from "./context";
 import { createRateLimiter } from "./services/rate-limit";
+import { trustProxyFrom } from "./services/trust-proxy";
+import { contentSecurityPolicy } from "./services/csp";
 
 const MIME: Record<string, string> = {  ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -47,11 +49,18 @@ const gzip = promisify(zlib.gzip);
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   const { config } = ctx;
   const rateLimiter = createRateLimiter();
+  /* Built here, where a setting that is not understood stops the server. */
+  const csp = contentSecurityPolicy(config);
 
+  /* X-Forwarded-For is believed only from a trusted proxy, as far as the
+     address that proxy wrote (TRUST_PROXY, see trustProxyFrom). Believing it
+     from everyone let a client choose its own address, and so its rate-limit
+     bucket and its lock-outs. An unknown TRUST_PROXY value throws here, and the
+     server does not start. */
   const app = Fastify({
     logger: false,
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: true
+    trustProxy: trustProxyFrom(config.trustProxy)
   });
 
   /* Large JSON reads (component candidates, team resources, search) compress
@@ -168,10 +177,24 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     process.stdout.write(JSON.stringify(line) + "\n");
   });
 
-  /* Uploads arrive as raw bytes with the file's own content type, so anything
-     that isn't JSON is read as a buffer up to MAX_UPLOAD_BYTES. */
-  app.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: config.maxUploadBytes }, (_req, body, done) => {
-    done(null, body);
+  /* A project file arrives as raw bytes under whatever content type the
+     browser gives the file, or under none at all. That one route takes the
+     stream unread and writes it to disk as it arrives (services/upload-spool).
+     No other route reads a body that is not JSON or plain text. They used to
+     be read whole into memory up to MAX_UPLOAD_BYTES before being ignored,
+     which let anyone who could reach the server take that much memory without
+     signing in; now such a request is refused unread, with the answer Fastify
+     gives when no parser takes a content type. */
+  app.addContentTypeParser("*", (req, stream, done) => {
+    if (req.is404) {
+      done(null, undefined);
+      return;
+    }
+    if (req.routeOptions.url === "/api/projects/:id/files") {
+      done(null, stream);
+      return;
+    }
+    done(Object.assign(new Error("Unsupported Media Type"), { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", statusCode: 415 }), undefined);
   });
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, req, reply) => {
@@ -231,6 +254,12 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
       /* Code and HTML must be revalidated: a 24-hour cache made people keep
          running yesterday's renderer after a deploy. Images can stay cached. */
       const revalidate = ext === ".html" || ext === ".js" || ext === ".css";
+      /* The pages of the app are held to the Content-Security-Policy. The
+         pages under figma-plugin and xd-plugin are not pages of this site:
+         Figma and Adobe load them into their own editors. */
+      if (ext === ".html" && !/^\/(figma-plugin|xd-plugin)\//i.test(pathname)) {
+        reply.header("content-security-policy", csp);
+      }
       return reply
         .header("content-type", MIME[ext] || "application/octet-stream")
         .header("content-length", stat.size)

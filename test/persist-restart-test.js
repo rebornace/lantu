@@ -136,7 +136,7 @@ async function snapshot(evaluate) {
       const out = { local: {}, idb: null };
       for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); out.local[k] = (localStorage.getItem(k) || '').length; }
       out.idb = await new Promise((resolve) => {
-        const req = indexedDB.open('yuntu-designs');
+        const req = indexedDB.open('lantu-designs');
         req.onsuccess = () => {
           const db = req.result;
           const tx = db.transaction('projects', 'readonly');

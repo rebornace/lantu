@@ -1,6 +1,6 @@
 # 部署（Docker + Caddy + HTTPS）
 
-这份说明把云图放到一台可公网访问的服务器上。Caddy 负责自动申请/续期 HTTPS 证书，应用只监听容器内网 `8787`，不直接暴露。
+这份说明把蓝兔放到一台可公网访问的服务器上。Caddy 负责自动申请/续期 HTTPS 证书，应用只监听容器内网 `8787`，不直接暴露。
 
 ## 0. 本机预演
 
@@ -11,7 +11,7 @@ docker compose up -d --build
 # 打开 http://localhost:8787
 ```
 
-本机 compose 使用同一个 `yuntu` 项目名和数据卷，但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
+本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（`yuntu-data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
 
 ## 0.1 Headless 切图与镜像大小
 
@@ -31,7 +31,12 @@ APT_MIRROR=mirrors.aliyun.com
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
-Chromium 依赖安装后约 800 MB，镜像解压后约 1.5 GB，首次构建需要下载约 200 MB；服务器建议至少 2 核 2 GB。构建完成后 `/api/health` 的 `renderer.available` 应为 `true`。
+Chromium 依赖安装后约 800 MB，镜像解压后约 1.5 GB，首次构建需要下载约 200 MB；服务器建议至少 2 核 2 GB。构建完成后 `renderer.available` 应为 `true`；从公网访问 `/api/health` 只得到 `ok`、`service`、`version`，完整状态要在容器里读：
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T yuntu \
+  node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>r.json()).then(h=>console.log(h.renderer))"
+```
 
 如果服务器已经装了 Chromium，可以保持 `WITH_CHROMIUM=0`，并在 compose 的 `environment` 里手动加 `RENDER_ENABLED=1` 和 `CHROME_PATH=/usr/bin/chromium`。
 
@@ -58,15 +63,15 @@ WEBHOOK_ALLOW_PRIVATE=1
 
 ## 0.4 CI
 
-- `ci/relay-github.js` 是独立的小服务：校验 Yuntu HMAC，然后调用 GitHub `repository_dispatch`；
-- GitHub Token 只放在 relay，不要放进 Yuntu；
+- `ci/relay-github.js` 是独立的小服务：校验 Lantu HMAC，然后调用 GitHub `repository_dispatch`；
+- GitHub Token 只放在 relay，不要放进 Lantu；
 - Jenkins 可以直接用 Generic Webhook Trigger 的 token URL；
-- CI 里的 `yuntu pull` 用只读/下载 Token，不需要写入权限；
+- CI 里的 `lantu pull` 用只读/下载 Token，不需要写入权限；
 - 具体配置见 `ci/README.md`。
 
 ## 0.5 可选 AI 命名
 
-默认关闭。推荐先接一个 OpenAI-compatible 端点：
+默认关闭。下面的变量写进 `.env.production`，编排会把它们传进容器。推荐先接一个 OpenAI-compatible 端点：
 
 ```bash
 AI_NAMING_URL=https://api.openai.com/v1/chat/completions
@@ -105,10 +110,10 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 ```
 
-`yuntu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
+`lantu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
 
 打开 `https://你的域名`，用邮箱 + 密码注册**第一个账号**。这个账号会成为团队所有者；之后默认关闭注册，靠邀请加入。
 
@@ -146,11 +151,11 @@ BACKUP_REMOTE_KEEP=30
 ### 从异地恢复
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node \
-  -e BACKUP_RESTORE_DIR=/backups/remote-restore yuntu \
+  -e BACKUP_RESTORE_DIR=/backups/remote-restore lantu \
   node server/restore-remote.js --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
 也可以指定某一版：`node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`。脚本会下载最新/指定快照到 `BACKUP_RESTORE_DIR`，再调用正常恢复流程。
@@ -168,13 +173,13 @@ echo '0 3 * * * root /srv/lanhu/deploy/backup.sh' > /etc/cron.d/yuntu-backup
 
 ```bash
 cd /srv/lanhu
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
   node server/restore.js "/backups/20260101-030000" --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
-恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来，确认无误后可自行删除。
+恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来（文件名以 `lantu.pre-restore-` 开头；改名之前的版本写的是 `yuntu.pre-restore-`），确认无误后可自行删除。
 
 如果使用 `STORAGE_DRIVER=s3`，备份只包含数据库；对象存储请开启版本控制/跨区域复制，恢复时用桶的快照。
 
@@ -185,7 +190,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 
 # 应用日志（每条 API 请求是一行 JSON：time/level/msg/id/method/path/status/ms/ip）
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 
 # Caddy 访问日志
 docker compose --env-file .env.production -f docker-compose.prod.yml logs -f caddy
@@ -193,22 +198,22 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f cad
 
 ### 监控
 
-`/api/health` 返回数据库计数、存储、Headless 渲染器和最近一次备份状态；`/metrics` 输出 Prometheus 文本格式：
+登录后（或从服务器自己的地址读取时），`/api/health` 返回数据库计数、存储、Headless 渲染器和最近一次备份状态；未登录的访客只得到 `ok`、`service`、`version`。`/metrics` 输出 Prometheus 文本格式：
 
-- `yuntu_up`、`yuntu_uptime_seconds`
-- `yuntu_users / projects / files / comments`
-- `yuntu_database_size_bytes`、`yuntu_storage_size_bytes`
+- `lantu_up`、`lantu_uptime_seconds`
+- `lantu_users / projects / files / comments`
+- `lantu_database_size_bytes`、`lantu_storage_size_bytes`
 - 进程 RSS / heap
-- `yuntu_renderer_available`
-- `yuntu_backup_ok`、`yuntu_backup_age_seconds`、`yuntu_backup_last_success_timestamp_seconds`
+- `lantu_renderer_available`
+- `lantu_backup_ok`、`lantu_backup_age_seconds`、`lantu_backup_last_success_timestamp_seconds`
 
-在 `.env.production` 设置 `METRICS_TOKEN=...` 后，`/metrics` 只接受 `Authorization: Bearer <token>`；不设置时只允许直接访问 `127.0.0.1`，经过 Caddy 反代的请求会被拒绝，避免公网裸奔。
+在 `.env.production` 设置 `METRICS_TOKEN=...` 后，`/metrics` 只接受 `Authorization: Bearer <token>`；不设置时只允许从服务器自己的地址直接读取——连接对端和客户端地址都得是回环，例如在容器里访问 `127.0.0.1:8787`；经过 Caddy 反代的请求会被拒绝，内网客户端伪造 `X-Forwarded-For: 127.0.0.1` 也不算，避免公网裸奔。
 
 Prometheus 示例：
 
 ```yaml
 scrape_configs:
-  - job_name: yuntu
+  - job_name: lantu
     metrics_path: /metrics
     authorization:
       credentials: change-me-metrics-token
@@ -219,9 +224,9 @@ scrape_configs:
 建议告警：
 
 - `up == 0`：服务不可达；
-- `yuntu_backup_age_seconds > 129600`：超过 36 小时没有成功备份；
-- `yuntu_backup_ok == 0`：最近一次备份失败；
-- `yuntu_renderer_available == 0`：如果需要纯矢量 Headless 切图。
+- `lantu_backup_age_seconds > 129600`：超过 36 小时没有成功备份；
+- `lantu_backup_ok == 0`：最近一次备份失败；
+- `lantu_renderer_available == 0`：如果需要纯矢量 Headless 切图。
 
 日志默认写到 stdout，Docker 已限制为 5 × 10MB；宿主机可再接 Loki/ELK。请求日志每条一行 JSON，包含 time/level/method/path/status/ms/ip，不记录 token、密码和设计稿内容。
 
@@ -251,14 +256,14 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 ## 6. 常见问题
 
 - **证书签发失败**：确认域名解析到本机、80/443 放行、没有别的程序占用 80/443。
-- **上传大文件失败**：检查 `.env.production` 的 `MAX_UPLOAD_BYTES`，以及反代/云厂商是否有请求体上限。
+- **上传大文件失败**：检查 `.env.production` 的 `MAX_UPLOAD_BYTES`，以及反代/云厂商是否有请求体上限。页面提示“文件超过服务端上限”（413）就是超过了 `MAX_UPLOAD_BYTES`。另外看数据卷的空间：文件是边收边写到 `/data/upload-tmp/` 再存起来的（用对象存储时也是先落盘再传到桶里），不占内存，但要占得下这个文件的磁盘空间。
 - **备份目录权限**：`backups/` 由容器内 root 写入，宿主机定时任务读取/清理时注意权限。
 - **换域名**：改 `.env.production` 的 `DOMAIN` 后重启；证书会重新签发，原有数据不受影响。
 
 ## 7. 本机演练记录（2026-11-22）
 
 - 备份：`node server/backup.js R:\Temp\p4-backup` 生成 SQLite 在线快照 + files + manifest。
-- 恢复：连续执行两次 `node server/restore.js <备份> --yes`，第二次正确生成 `yuntu.pre-restore-<时间>.sqlite` 和 `files.pre-restore-<时间>`。
+- 恢复：连续执行两次 `node server/restore.js <备份> --yes`，第二次正确生成 `lantu.pre-restore-<时间>.sqlite` 和 `files.pre-restore-<时间>`。
 - 恢复后校验：users/projects/designs/comments/events/shares 数量与源库一致。
 - 恢复后启动：`127.0.0.1:8791` health=200，owner 会话 `/api/me` 正常，项目列表返回 1 个项目。
 - 生产镜像（`WITH_CHROMIUM=0`）：约 555 MB；容器 healthy，`renderer.available=false`；底板切图、缓存、download 权限和 CLI 在容器内通过。
@@ -295,10 +300,10 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - Webhook 失败与重试（2026-11-25）：失败端点连续 3 次 500，投递记录为失败并产生 `webhook.failed` 通知；项目进回收站后通知隐藏，恢复后通知回来、`notifyFailures` 仍开，把地址改成成功端点后重发原失败记录成功。另一个项目第一次投递返回 500、重试返回 200，在重试等待期间把项目移进回收站，重试仍完成并记录 2 次尝试成功，恢复后交付记录可见。
 - 清理幂等（2026-11-25）：过期项目同时触发 6 次打开回收站和 6 次手动彻底删除，所有请求均无 5xx，项目/文件行和 blob 为 0，只写 1 条 `project.auto_purged`（或手动 `project.purged`）和 1 条 `project.deleted`；非过期项目的 6 次并发手动删除也只真正清理一次。
 - 多页导入默认视图（2026-11-25）：29MB/72 板 Sketch 导入后不再落在 1 张封面，而是打开 10 板的「典型页面」、7% 适配；54 板图标总表不会被选中。完整真实 `.fig` 流程（上传→标注→审批→版本对比→密码分享/水印→交付→回收站）约 9 秒；72 板上传/解析约 2.2 秒，GC 后内存约 23–34MB。
-- 交付 ZIP 与 CLI（2026-11-25）：真实 5 板 `.fig` 的 `package?files=1&assets=1` 与 `yuntu pull --delivery --files` 导出的设计稿、交付清单、清单 JSON 完全一致（5 板/78 图层/1 条评论），原始 `.fig` 下载后 SHA-256 与上传文件相同。
+- 交付 ZIP 与 CLI（2026-11-25）：真实 5 板 `.fig` 的 `package?files=1&assets=1` 与 `lantu pull --delivery --files` 导出的设计稿、交付清单、清单 JSON 完全一致（5 板/78 图层/1 条评论），原始 `.fig` 下载后 SHA-256 与上传文件相同。
 - Webhook：保存配置、测试消息、HMAC 签名、设计稿/评论事件、评论解决/重新打开事件、投递记录、手动重发、500 重试、关闭后不投递、飞书格式、非法协议和内网 SSRF 拦截全部通过；项目设置「关联」能显示未配置状态并进入集成页，测试消息会出现在最近投递列表，可按成功/失败和事件筛选，清空后列表为空，重发后接收端再收到一次；连续失败 3 次后项目管理员收到站内通知，关闭失败提醒后不再通知但记录保留，通知里的「重发」能让接收端再次收到事件。
 - Figma 插件：mock Figma 生成 1 板/2 图层，`/api/plugin/designs` 返回 201，CORS `*`，Cookie-only 401，只读 Token 403；`GET /api/plugin/designs` 能列出已有设计稿，按 id 再发一次会覆盖同一份并新增版本。
-- CI relay：正确签名 → 202 + `repository_dispatch`；错误签名 401；事件/项目白名单忽略；GitHub 500 → 502；`yuntu pull --delivery` 拉取 6 个设计稿和 6 份交付 JSON。
+- CI relay：正确签名 → 202 + `repository_dispatch`；错误签名 401；事件/项目白名单忽略；GitHub 500 → 502；`lantu pull --delivery` 拉取 6 个设计稿和 6 份交付 JSON。
 - 蓝湖迁移：差异显示「变化 1 · 未变 1」，默认只勾选变化；导入后合并回同一蓝湖设计稿（2 板），取消导入保留旧设计。
 - 评论审批：默认关闭，未启用时指派验收人返回 `approval_disabled`；项目设置打开后，待处理 → 已通过；非验收人编辑 403，项目管理员可通过；重新打开清空审批；作者/验收人通知和审计事件正常。
 - 版本对比：同一设计稿 2 板 → 3 板，差异清单显示文字变化和新增画板，并排/叠加视图正常；真实 5 板 `.fig` 修改一段文字和一个填充色后，历史面板显示「变化图层 2」、旧文 → 新文和颜色变化，差异清单同步显示 ~2 / 文字 1。
@@ -308,7 +313,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - 整理助手：缺口稿自动整理 6 项（默认名、重名切图、字体/字重/文字色/行高），提醒 5 → 0，剩余 1 个缺源图片错误保持不变；服务端已保存新版本。
 - 代码草稿：首页 375×812 生成 HTML/CSS/React 三份代码，颜色、字体、圆角、阴影与图层一致，图片用 assets 占位，切换标签和复制/下载正常。
 - 切图标记：形状图层「按钮」标记为切图并改名「主按钮」，勾选 @1x/@3x 后写回设计稿；「所有切图」只显示已标记项，取消标记也同步保存。
-- 标记切图 API/CLI：`mode=marked` 生成 3 张切图（封面图 @1x/@2x、标题文字 @3x）；`yuntu slices --marked` 无浏览器导出同名 ZIP。
+- 标记切图 API/CLI：`mode=marked` 生成 3 张切图（封面图 @1x/@2x、标题文字 @3x）；`lantu slices --marked` 无浏览器导出同名 ZIP。
 - 缩略图/封面：项目树画板出现真实缩略图；右键「设置为项目封面」后项目封面存为 JPEG，工作台卡片显示同一张图；非法格式和超大封面被服务端拒绝。
 - 多选与批量：Shift 连选 3 张、Ctrl 加选 2 张，底部批量条出现；批量复制、移动至另一分组、删除 2 张均成功，删除后可 Ctrl Z 撤销。
 - 项目收藏：卡片星标和右键菜单都能收藏，顶部「收藏」只显示收藏项目；取消收藏后从列表移除，刷新后服务端状态仍保留，未登录调用 `star` 返回 401。
@@ -316,7 +321,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - 资源库：项目汇总 5 个颜色、1 种字体、圆角 8px、阴影 1 条；搜索 `#1F2126` 只剩 1 个颜色，复制 CSS 变量成功。团队资源跨 2 个项目汇总 2 份设计稿，蓝色出现 2 次并保留两个来源；项目下拉筛选和项目名搜索都只显示对应来源，点来源跳到设计稿；复制 CSS 变量、导出 JSON（3 个颜色、含蓝色）和 SCSS（`$color-1`、`$radius-1`）成功。团队资源只保留内部查看和导出；外部评审继续使用项目分享链接，不再生成团队级公开设计规范页。
 - XD 插件：mock 场景图转换成 4 个图层（分组、文字、形状、图片填充），相对坐标、字重、字距、透明度、描边、圆角、阴影和旋转正确；覆盖目标字段和设计稿列表已接入 `/api/plugin/designs`；插件文件语法和 manifest 通过校验。真实 XD + UDT 尚未测试。
 - 异地备份：本地 S3 mock 连续上传 3 份快照，远端只保留最新 2 份；`restore:remote --yes` 下载最新快照并恢复出数据库标记。
-- 监控：`/api/health` 返回备份 `ok/ageSeconds`；`/metrics` 返回 `yuntu_up 1`、`yuntu_backup_ok 1`、数据库/存储/进程指标。
+- 监控：从容器内读取的 `/api/health` 返回备份 `ok/ageSeconds`；`/metrics` 返回 `lantu_up 1`、`lantu_backup_ok 1`、数据库/存储/进程指标。
 - 非 root 镜像：入口修正 `/data`、`/backups` 归属后用 `gosu node` 运行；容器 healthy，注册写库成功，SQLite 文件属主为 `node`。
 - 负载冒烟：API 200 请求 / 20 并发 0 错误；无头 Chrome 5 标签同时打开同一项目 2.1–2.9 秒完成、无异常。
 - 200 板切换：7 个分组全部切过，41 板/6494 图层约 385ms，117 板分组约 342ms，无异常。

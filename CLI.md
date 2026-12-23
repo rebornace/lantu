@@ -1,4 +1,4 @@
-﻿# 云图 CLI / API
+﻿# 蓝兔 CLI / API
 
 给前端 CI、脚本和本地交付使用。只读，不会修改云端设计稿。
 
@@ -17,94 +17,94 @@ Token 只属于当前项目；服务端只保存 SHA-256 哈希。
 ## 2. 登录（推荐）
 
 ```bash
-node cli/yuntu.js login --base https://design.example.com --token ytk_xxx
-node cli/yuntu.js whoami
-node cli/yuntu.js logout
+node cli/lantu.js login --base https://design.example.com --token ytk_xxx
+node cli/lantu.js whoami
+node cli/lantu.js logout
 ```
 
-`login` 会先用 Token 访问 `/api/v1/token` 验证，然后写入 `~/.yuntu/config.json`（权限 0600；Windows 下由用户目录权限保护；可用 `YUNTU_CONFIG` 改路径）。之后命令不再需要环境变量。
+`login` 会先用 Token 访问 `/api/v1/token` 验证，然后写入 `~/.lantu/config.json`（权限 0600；Windows 下由用户目录权限保护；可用 `LANTU_CONFIG` 改路径）。之后命令不再需要环境变量。
 
-优先级：命令行参数 > 环境变量 > 配置文件。
+优先级：命令行参数 > 环境变量 > 配置文件。改名之前保存在 `~/.yuntu/config.json` 里的登录不会被读取，重新 `lantu login` 一次即可。
 
 ## 3. 环境变量
 
 ```bash
-export YUNTU_BASE=https://design.example.com
-export YUNTU_TOKEN=ytk_xxxxxxxx
-export YUNTU_PROJECT=<项目 id>
+export LANTU_BASE=https://design.example.com
+export LANTU_TOKEN=ytk_xxxxxxxx
+export LANTU_PROJECT=<项目 id>
 ```
 
 也可以每次用参数：
 
 ```bash
-node cli/yuntu.js designs --base https://design.example.com --token ytk_xxx --project <pid>
+node cli/lantu.js designs --base https://design.example.com --token ytk_xxx --project <pid>
 ```
 
 ## 4. 命令
 
 ```bash
 # 当前 Token 能访问的项目
-node cli/yuntu.js projects
+node cli/lantu.js projects
 
 # 设计稿列表
-node cli/yuntu.js designs --project <pid>
+node cli/lantu.js designs --project <pid>
 
 # 评论
-node cli/yuntu.js comments --project <pid>
+node cli/lantu.js comments --project <pid>
 
 # 项目已确认组件清单（可加 --json 导出 components.json）
-node cli/yuntu.js components --project <pid>
+node cli/lantu.js components --project <pid>
 
 # 导出单份设计稿 JSON
-node cli/yuntu.js export --project <pid> --design <designId> --out ./export
+node cli/lantu.js export --project <pid> --design <designId> --out ./export
 
 # 导出交付用标注 JSON（画板、图层、文字、颜色、评论、文件、交付检查）
-node cli/yuntu.js delivery --project <pid> --design <designId> --out ./export
+node cli/lantu.js delivery --project <pid> --design <designId> --out ./export
 
 # 导出交付 ZIP（design.json + delivery.json + checklist.json + components.json + components.md + manifest.json）
-node cli/yuntu.js pack --project <pid> --design <designId> --out ./export
+node cli/lantu.js pack --project <pid> --design <designId> --out ./export
 
 # 交付 ZIP 里再加入 data URL 图层图片 / 原始文件
-node cli/yuntu.js pack --project <pid> --design <designId> --assets --files --out ./export
+node cli/lantu.js pack --project <pid> --design <designId> --assets --files --out ./export
 
 # 导入单份设计稿 JSON（Token 需要「允许写入」）
-node cli/yuntu.js import --project <pid> --file ./design.json
+node cli/lantu.js import --project <pid> --file ./design.json
 
 # 批量导入 pull 导出的 designs 目录
-node cli/yuntu.js import --project <pid> --dir ./yuntu-export/designs
+node cli/lantu.js import --project <pid> --dir ./lantu-export/designs
 
 # 拉取整个项目：manifest + 所有设计稿 JSON
-node cli/yuntu.js pull --project <pid> --out ./yuntu-export
+node cli/lantu.js pull --project <pid> --out ./lantu-export
 
 # 同时导出每份设计稿的交付标注 JSON
-node cli/yuntu.js pull --project <pid> --out ./yuntu-export --delivery
+node cli/lantu.js pull --project <pid> --out ./lantu-export --delivery
 
 # 连原始文件一起拉取（Token 需要「允许下载」）
-node cli/yuntu.js pull --project <pid> --out ./yuntu-export --files
+node cli/lantu.js pull --project <pid> --out ./lantu-export --files
 
 # 切图：自动识别图片图层（找不到时退回整板），输出 1x/2x
-node cli/yuntu.js slices --project <pid> --design <designId> --out ./slices
+node cli/lantu.js slices --project <pid> --design <designId> --out ./slices
 
 # 只导出标注页「标记为切图」的图层，并使用每张切图自己的倍率/名称
-node cli/yuntu.js slices --project <pid> --design <designId> --marked --out ./slices
+node cli/lantu.js slices --project <pid> --design <designId> --marked --out ./slices
 
 # 整板切图，指定倍率
-node cli/yuntu.js slices --project <pid> --design <designId> \
+node cli/lantu.js slices --project <pid> --design <designId> \
   --mode board --board 0 --scales 1,2,3 --out ./slices
 
 # 纯矢量画板：强制 Headless 浏览器重绘
-node cli/yuntu.js slices --project <pid> --design <designId> \
+node cli/lantu.js slices --project <pid> --design <designId> \
   --mode board --render full --scales 1,2 --out ./slices
 
 # 手动切图（可重复 --box）
-node cli/yuntu.js slices --project <pid> --design <designId> \
+node cli/lantu.js slices --project <pid> --design <designId> \
   --box 封面:24,120,327,180 --scales 1,2 --out ./slices
 ```
 
 输出结构：
 
 ```text
-yuntu-export/
+lantu-export/
   manifest.json
   designs/
     <designId>.json
@@ -144,10 +144,10 @@ Authorization: Bearer ytk_xxx
 ## 6. CI 示例
 
 ```bash
-YUNTU_BASE=https://design.example.com \
-YUNTU_TOKEN=$YUNTU_TOKEN \
-YUNTU_PROJECT=$PROJECT_ID \
-node cli/yuntu.js pull --out design-export --files
+LANTU_BASE=https://design.example.com \
+LANTU_TOKEN=$LANTU_TOKEN \
+LANTU_PROJECT=$PROJECT_ID \
+node cli/lantu.js pull --out design-export --files
 
 # 后续构建直接读 design-export/designs/*.json
 ```
@@ -155,7 +155,7 @@ node cli/yuntu.js pull --out design-export --files
 反向导入（Token 需要「允许写入」）：
 
 ```bash
-node cli/yuntu.js import --project $PROJECT_ID --dir ./design-export/designs
+node cli/lantu.js import --project $PROJECT_ID --dir ./design-export/designs
 ```
 
 Token 失效、过期或被撤销时，API 返回 401，CLI 以非 0 退出码结束。
@@ -165,7 +165,7 @@ Token 失效、过期或被撤销时，API 返回 401，CLI 以非 0 退出码�
 Phase 1 只裁画板底板图片（蓝湖原图 / Figma 预览 / 位图导入），Phase 2 增加 Headless 重绘：
 
 ```bash
-node cli/yuntu.js slices --project <pid> --design <designId> \
+node cli/lantu.js slices --project <pid> --design <designId> \
   --board 0 --scales 1,2 --out ./slices
 ```
 

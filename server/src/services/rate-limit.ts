@@ -1,4 +1,5 @@
-/* Small in-process limiter for the expensive write endpoints. One instance
+/* Small in-process limiter for the expensive write endpoints, and for the one
+   read an anonymous visitor makes that costs a database lookup. One instance
    means the team deployment does not need Redis; if the app is ever run as
    several processes, each process keeps its own window. */
 
@@ -13,6 +14,14 @@ const RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (pat
   { bucket: "write", limit: 180, windowMs: 60_000, test: (path) => path.startsWith("/api/") }
 ];
 
+/* A share page is read without an account — its link, each board, each file —
+   so without a limit of its own those reads, and the guesses at its password,
+   would be unbounded. Opening a page is two requests and every board after that
+   is one, so a visitor never meets this; a script meets it quickly. */
+const READ_RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (path: string) => boolean }> = [
+  { bucket: "share-read", limit: 120, windowMs: 60_000, test: (path) => path.startsWith("/api/share/") }
+];
+
 interface Entry {
   count: number;
   reset: number;
@@ -20,10 +29,11 @@ interface Entry {
 
 export function createRateLimiter() {
   const entries = new Map<string, Entry>();
+  let sweptAt = 0;
 
   function bucketFor(method: string, path: string): { bucket: string; limit: number; windowMs: number } | null {
-    if (!/^(POST|PUT|PATCH|DELETE)$/i.test(method)) return null;
-    const rule = RULES.find((item) => item.test(path));
+    const rules = /^(POST|PUT|PATCH|DELETE)$/i.test(method) ? RULES : READ_RULES;
+    const rule = rules.find((item) => item.test(path));
     return rule || null;
   }
 
@@ -31,7 +41,9 @@ export function createRateLimiter() {
     const rule = bucketFor(method, path);
     if (!rule) return { ok: true, retry: 0 };
     const now = Date.now();
-    if (entries.size > 5000) {
+    /* A burst from many addresses must not turn every request into a sweep. */
+    if (entries.size > 5000 && now - sweptAt > 1000) {
+      sweptAt = now;
       for (const [key, entry] of entries) {
         if (entry.reset <= now) entries.delete(key);
       }

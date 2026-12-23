@@ -11,7 +11,7 @@ const sharp = require("sharp");
 const appDir = path.join(__dirname, "..");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-slices-"));
 const port = 9800 + Math.floor(Math.random() * 150);
-const externalBase = process.env.YUNTU_TEST_BASE || "";
+const externalBase = process.env.LANTU_TEST_BASE || "";
 const base = externalBase || "http://127.0.0.1:" + port;
 
 function findBrowser() {
@@ -31,8 +31,8 @@ function findBrowser() {
   ].some((file) => { try { return fs.statSync(file).isFile(); } catch (error) { return false; } });
 }
 
-const hasBrowser = process.env.YUNTU_TEST_RENDERER === "0" ? false
-  : process.env.YUNTU_TEST_RENDERER === "1" ? true
+const hasBrowser = process.env.LANTU_TEST_RENDERER === "0" ? false
+  : process.env.LANTU_TEST_RENDERER === "1" ? true
     : findBrowser();
 
 const server = externalBase ? null : spawn(process.execPath, [path.join(appDir, "server", "index.js")], {
@@ -135,7 +135,7 @@ async function waitJob(jobId, headers) {
 
 function runCli(args, env) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(appDir, "cli", "yuntu.js")].concat(args), {
+    const child = spawn(process.execPath, [path.join(appDir, "cli", "lantu.js")].concat(args), {
       cwd: appDir,
       env: env || process.env,
       stdio: ["ignore", "pipe", "pipe"]
@@ -464,7 +464,7 @@ function runCli(args, env) {
     /* The CLI is the acceptance path: no browser, only a token. */
     const outDir = path.join(temp, "cli-out");
     const cli = spawn(process.execPath, [
-      path.join(appDir, "cli", "yuntu.js"), "slices",
+      path.join(appDir, "cli", "lantu.js"), "slices",
       "--project", "proj-slices",
       "--design", "design-slice",
       "--board", "0",
@@ -473,7 +473,7 @@ function runCli(args, env) {
       "--out", outDir
     ], {
       cwd: appDir,
-      env: Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: token }),
+      env: Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: token }),
       stdio: ["ignore", "pipe", "pipe"]
     });
     let cliOutput = "";
@@ -489,14 +489,14 @@ function runCli(args, env) {
 
     const markedOut = path.join(temp, "cli-marked");
     const cliMarked = spawn(process.execPath, [
-      path.join(appDir, "cli", "yuntu.js"), "slices",
+      path.join(appDir, "cli", "lantu.js"), "slices",
       "--project", "proj-slices",
       "--design", "design-slice",
       "--marked",
       "--out", markedOut
     ], {
       cwd: appDir,
-      env: Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: token }),
+      env: Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: token }),
       stdio: ["ignore", "pipe", "pipe"]
     });
     let markedOutput = "";
@@ -515,7 +515,7 @@ function runCli(args, env) {
     if (hasBrowser) {
       const fullOut = path.join(temp, "cli-full");
       const cliFull = spawn(process.execPath, [
-        path.join(appDir, "cli", "yuntu.js"), "slices",
+        path.join(appDir, "cli", "lantu.js"), "slices",
         "--project", "proj-slices",
         "--design", "design-vector",
         "--mode", "board",
@@ -524,7 +524,7 @@ function runCli(args, env) {
         "--out", fullOut
       ], {
         cwd: appDir,
-        env: Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: token }),
+        env: Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: token }),
         stdio: ["ignore", "pipe", "pipe"]
       });
       let fullOutput = "";
@@ -548,7 +548,7 @@ function runCli(args, env) {
       artboards: [{ name: "首页", width: 375, height: 812, layers: [{ name: "矩形", kind: "shape", x: 0, y: 0, w: 10, h: 10 }] }]
     }));
     const cliImport = await runCli(["import", "--project", "proj-slices", "--file", importFile],
-      Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: writeToken }));
+      Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: writeToken }));
     const importedCliRead = await request("/api/v1/projects/proj-slices/designs/imported-cli", { headers: api });
 
     const importDir = path.join(temp, "import-dir");
@@ -563,7 +563,7 @@ function runCli(args, env) {
       }));
     }
     const cliImportDir = await runCli(["import", "--project", "proj-slices", "--dir", importDir],
-      Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: writeToken }));
+      Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: writeToken }));
     const dirA = await request("/api/v1/projects/proj-slices/designs/imported-dir-a", { headers: api });
     const dirB = await request("/api/v1/projects/proj-slices/designs/imported-dir-b", { headers: api });
     results.cliImport = {
@@ -577,7 +577,7 @@ function runCli(args, env) {
 
     const pullOut = path.join(temp, "cli-pull");
     const cliPull = await runCli(["pull", "--project", "proj-slices", "--out", pullOut, "--delivery"],
-      Object.assign({}, process.env, { YUNTU_BASE: base, YUNTU_TOKEN: token }));
+      Object.assign({}, process.env, { LANTU_BASE: base, LANTU_TOKEN: token }));
     let pullManifest = null;
     try { pullManifest = JSON.parse(fs.readFileSync(path.join(pullOut, "manifest.json"), "utf8")); } catch (error) { pullManifest = null; }
     results.cliPull = {
@@ -589,10 +589,10 @@ function runCli(args, env) {
     };
 
     const cliConfig = path.join(temp, "cli-config.json");
-    const cleanEnv = Object.assign({}, process.env, { YUNTU_CONFIG: cliConfig });
-    delete cleanEnv.YUNTU_BASE;
-    delete cleanEnv.YUNTU_TOKEN;
-    delete cleanEnv.YUNTU_PROJECT;
+    const cleanEnv = Object.assign({}, process.env, { LANTU_CONFIG: cliConfig });
+    delete cleanEnv.LANTU_BASE;
+    delete cleanEnv.LANTU_TOKEN;
+    delete cleanEnv.LANTU_PROJECT;
     const login = await runCli(["login", "--base", base, "--token", token], cleanEnv);
     const loginFile = fs.existsSync(cliConfig);
     const whoami = await runCli(["whoami"], cleanEnv);

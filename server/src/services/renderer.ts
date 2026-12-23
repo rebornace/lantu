@@ -121,11 +121,15 @@ function processAlive(pid: number) {
 
 /* A killed server can leave its temporary browser profile behind. Remove the
    profiles of processes that are no longer alive; the next launch of this
-   process also clears its own directory first. */
+   process also clears its own directory first. Builds before the rename wrote
+   their profiles under the other prefix, so those are swept as well. */
+const PROFILE_PREFIX = "lantu-render-";
+const PROFILE_NAME = /^(?:lantu|yuntu)-render-(\d+)$/;
+
 function cleanupStaleProfiles() {
   try {
     for (const name of fs.readdirSync(os.tmpdir())) {
-      const match = /^yuntu-render-(\d+)$/.exec(name);
+      const match = PROFILE_NAME.exec(name);
       if (!match) continue;
       const pid = Number(match[1]);
       if (pid === process.pid || processAlive(pid)) continue;
@@ -235,7 +239,7 @@ export function createRenderer(deps: RendererDeps) {
   async function launch() {
     if (!available()) throw new RenderError("Headless 浏览器不可用：" + reason(), "renderer_unavailable");
     const port = await freePort();
-    profileDir = path.join(os.tmpdir(), "yuntu-render-" + process.pid);
+    profileDir = path.join(os.tmpdir(), PROFILE_PREFIX + process.pid);
     try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch (error) { /* previous run may still hold it */ }
     fs.mkdirSync(profileDir, { recursive: true });
     browserOutput = "";

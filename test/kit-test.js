@@ -10,6 +10,10 @@ const port = 9793;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
 const file = path.join(__dirname, "fixtures", "antdesign-kit.sketch");
+if (!fs.existsSync(file)) {
+  console.log("test/fixtures/antdesign-kit.sketch is not in this checkout; nothing to upload (see README).");
+  process.exit(0);
+}
 fs.mkdirSync(outDir, { recursive: true });
 
 const child = spawn(edge, [

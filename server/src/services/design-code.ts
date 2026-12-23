@@ -8,6 +8,7 @@ import { buildCodeTree, Box, CodeNode, ListInfo } from "./code-layout";
 import { RasterShape, knownRaster } from "./raster-shape";
 import { ComponentCodeMap, CodeFramework } from "./component-code-map";
 import { emitNative, NativeDraft, NativeLang } from "./code-native";
+import { sanitizeSvg } from "./svg-sanitize";
 
 export type CodeUnit = "px" | "rem" | "vw" | "rpx";
 export type CodeTarget = "html" | "vue" | "react";
@@ -651,10 +652,6 @@ function nodeDecls(node: CodeNode, parent: CodeNode | null, ctx: Ctx): string[] 
 
 /* ------------------------------ markup ------------------------------ */
 
-function cleanSvg(markup: string): string {
-  return String(markup || "").replace(/<script[\s\S]*?<\/script\s*>/gi, "").replace(/\son[a-z-]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-}
-
 function attrsOf(list: Attr[], target: Syntax): string {
   let out = "";
   for (const attr of list) {
@@ -859,7 +856,7 @@ function emit(node: CodeNode, ctx: Ctx, target: Syntax, depth: number, values: M
   if (node.kind === "text") return pad + "<div" + attrsOf(attr, target) + ">" + textInner(node, ctx, values, target) + "</div>\n";
   let inner = "";
   if (node.kind === "vector" && layer.svg) {
-    const svg = '<svg viewBox="0 0 ' + (layer.vw || node.box.w) + " " + (layer.vh || node.box.h) + '" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style="display:block;overflow:visible">' + cleanSvg(layer.svg) + "</svg>";
+    const svg = '<svg viewBox="0 0 ' + (layer.vw || node.box.w) + " " + (layer.vh || node.box.h) + '" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style="display:block;overflow:visible">' + sanitizeSvg(layer.svg) + "</svg>";
     if (target === "react") attr.push({ name: "dangerouslySetInnerHTML", value: "{ __html: " + JSON.stringify(svg) + " }", code: true });
     else inner = indent(depth + 1) + svg + "\n";
   } else {
@@ -1037,7 +1034,7 @@ function readmeOf(draft: CodeDraft, pictures: number): string {
     "",
     "- 代码只描述设计稿里有的内容，不含交互；事件和状态需要自己接。",
     "- 字体使用设计稿里的字体名并带回退栈；用了专用字体时请自己引入 `@font-face`。",
-    "- 自动布局是按位置推断的，改文字或加元素前先看一眼结构；要像素级还原时在 LanhuCraft 里切到「绝对定位」重新生成。",
+    "- 自动布局是按位置推断的，改文字或加元素前先看一眼结构；要像素级还原时在 Lantu 里切到「绝对定位」重新生成。",
     ...draft.warnings.map((warning) => "- " + warning),
     ""
   ].join("\n");

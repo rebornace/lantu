@@ -9,11 +9,11 @@
 //       projectId   JSONPath $.project.id
 //     Optional filter: event matches design.saved|design.restored
 //     Optional filter: projectId equals your project id
-// - Webhook URL in Yuntu:
+// - Webhook URL in Lantu:
 //     https://jenkins.example.com/generic-webhook-trigger/invoke?token=<token>
-// - Credentials: yuntu-token (Secret text). YUNTU_BASE / YUNTU_PROJECT can be
+// - Credentials: lantu-token (Secret text). LANTU_BASE / LANTU_PROJECT can be
 //   global environment variables or job parameters.
-// - Vendor cli/yuntu.js as scripts/yuntu.js in the repo.
+// - Vendor cli/lantu.js as scripts/lantu.js in the repo.
 
 pipeline {
   agent any
@@ -23,12 +23,12 @@ pipeline {
   }
 
   stages {
-    stage('Pull Yuntu export') {
+    stage('Pull Lantu export') {
       steps {
-        withCredentials([string(credentialsId: 'yuntu-token', variable: 'YUNTU_TOKEN')]) {
+        withCredentials([string(credentialsId: 'lantu-token', variable: 'LANTU_TOKEN')]) {
           sh '''
             set -eu
-            node scripts/yuntu.js pull --project "$YUNTU_PROJECT" --out design-export --delivery
+            node scripts/lantu.js pull --project "$LANTU_PROJECT" --out design-export --delivery
             node -e "const m=require('./design-export/manifest.json'); if (!m.designs || !m.designs.length) { console.error('no designs'); process.exit(1); } console.log('designs=' + m.designs.length);"
           '''
         }

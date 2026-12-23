@@ -1463,9 +1463,10 @@
       inner = '<div style="position:absolute;inset:0;overflow:hidden;border-radius:inherit"><img data-di-asset="' + assetKey(layer.src) + '" alt="" draggable="false" style="' + imgStyle + '"></div>';
     }
     if (layer.kind === "vector" && layer.svg && (!transparent || layer.overlay)) {
+      vectorSeq += 1;
       inner = '<svg class="pj-di-vector" viewBox="0 0 ' + (layer.vw || layer.w) + " " + (layer.vh || layer.h) +
         '" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" ' +
-        'style="display:block;overflow:visible">' + layer.svg + "</svg>";
+        'style="display:block;overflow:visible">' + safeSvg(layer.svg, "dv" + vectorSeq + "-") + "</svg>";
     }
     if (layer.kind === "group") {
       style += ";pointer-events:none";
@@ -1882,6 +1883,37 @@
     });
   }
 
+  /* Every project id the database holds a record for, whichever store it is
+     in. The local backup asks for this, to find designs whose project is no
+     longer in the list. */
+  async function storedProjects() {
+    var seen = {};
+    var db = await dbOpen();
+    if (!db) return [];
+    await new Promise(function (resolve) {
+      var stores = ["projects", "uploads", "designs"].filter(function (name) {
+        return db.objectStoreNames.contains(name);
+      });
+      if (!stores.length) { resolve(); return; }
+      var left = stores.length;
+      var done = function () { left -= 1; if (!left) resolve(); };
+      try {
+        var tx = db.transaction(stores, "readonly");
+        stores.forEach(function (name) {
+          var request = tx.objectStore(name).getAll();
+          request.onsuccess = function () {
+            (request.result || []).forEach(function (row) { if (row && row.pid) seen[row.pid] = true; });
+            done();
+          };
+          request.onerror = done;
+        });
+      } catch (error) {
+        resolve();
+      }
+    });
+    return Object.keys(seen);
+  }
+
   async function reparseSource(pid, design, onStep) {
     var source = await loadSource(pid, design.id);
     if (!source || !source.blob) return null;
@@ -1916,9 +1948,17 @@
   }
 
   var dbPromise = null;
+  var openBlocked = false;
 
+  /* The database keeps the name it was first given: everything a browser has
+     stored for this site is filed under it, so another name would hide it all.
+     This is the only place that opens it. */
   function dbOpen() {
     if (dbPromise) return dbPromise;
+    /* An open that was blocked waits for a connection elsewhere to close, and
+       every later request queues behind it without an event of its own. Asking
+       again would only hang, so this page goes on without the database. */
+    if (openBlocked) return Promise.resolve(null);
     dbPromise = new Promise(function (resolve) {
       if (!window.indexedDB) { dbPromise = null; resolve(null); return; }
       var request;
@@ -1949,7 +1989,7 @@
         resolve(db);
       };
       request.onerror = function () { dbPromise = null; resolve(null); };
-      request.onblocked = function () { dbPromise = null; resolve(null); };
+      request.onblocked = function () { openBlocked = true; dbPromise = null; resolve(null); };
     });
     return dbPromise;
   }
@@ -2226,6 +2266,18 @@
       '</svg>';
   }
 
+  /* A vector's markup is rebuilt from an allow-list before it goes into the
+     page (vendor/svg-sanitize.js, the same code the server saves a design
+     with). Its ids go under a prefix of their own, so a vector can't put an
+     element into the page that answers to an id of the app's own, and two
+     vectors never share a gradient by accident. Without that script a vector
+     draws nothing rather than something nobody looked at. */
+  var vectorSeq = 0;
+  function safeSvg(markup, prefix) {
+    var sanitize = window.SVG_SAFE && window.SVG_SAFE.sanitizeSvg;
+    return sanitize ? sanitize(markup, prefix || "") : "";
+  }
+
   function sampleFile() {
     return new File([sampleSvg()], "示例设计稿.svg", { type: "image/svg+xml" });
   }
@@ -2236,6 +2288,8 @@
     fileKind: fileKind,
     fileToDataUrl: fileToDataUrl,
     boardHtml: boardHtml,
+    /* the same rebuild, for markup that leaves the page as a file */
+    sanitizeSvg: safeSvg,
     attachBoard: attachBoard,
     visualOf: visualOf,
     tokens: tokensFor,
@@ -2251,6 +2305,7 @@
     parserVersion: PARSER_VERSION,
     saveSource: saveSource,
     loadSource: loadSource,
+    storedProjects: storedProjects,
     reparse: reparseSource,
     isStale: isStale,
     kindLabel: function (kind) { return KIND_LABEL[kind] || "图层"; }

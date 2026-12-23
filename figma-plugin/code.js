@@ -1,4 +1,4 @@
-/* 云图 Figma 插件主线程：读取选中的画板，导出 2x/3x PNG，生成云图设计稿 JSON，
+/* 蓝兔 Figma 插件主线程：读取选中的画板，导出 2x/3x PNG，生成蓝兔设计稿 JSON，
    再交给 UI 通过 /api/plugin/designs 发送。Token 只保存在 Figma clientStorage。 */
 (function () {
   "use strict";

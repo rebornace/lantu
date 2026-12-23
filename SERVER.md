@@ -9,21 +9,21 @@
 ## 启动
 
 ```bash
-cd app
+# 在仓库根目录里执行
 npm install
 npm run build
 npm run serve
 # http://127.0.0.1:8787
 ```
 
-`npm run serve` 会同时提供 `dist/` 静态文件和 `/api/*` 接口，所以浏览器打开的就是重建后的站点，不需要另外起前端服务。
+`npm run serve` 会同时提供 `dist/` 静态文件和 `/api/*` 接口，所以浏览器打开的就是蓝兔的页面，不需要另外起前端服务。
 
-如果先打开的是 Craft Anything 的静态预览，右上角会出现“本地”小标签。点它，把服务端地址填进去（比如 `http://127.0.0.1:8787`），连接后标签变成“云端”，账号和项目会与数据库同步。
+如果先打开的是 `dist/` 里的静态页面（没有连服务端），右上角会出现“本地”小标签。点它，把服务端地址填进去（比如 `http://127.0.0.1:8787`），连接后标签变成“云端”，账号和项目会与数据库同步。
 
 ## 数据库
 
-SQLite（Node 22 内置的 `node:sqlite`，不需要编译原生模块），文件默认在 `server/data/yuntu.sqlite`。
-表结构在 `server/db.js` 里，首次启动自动建表：
+SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/yuntu.sqlite`。
+表结构和迁移在 `server/src/db.ts` 里，首次启动自动建表：
 
 | 表 | 用途 |
 | --- | --- |
@@ -55,7 +55,7 @@ node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new 
 
 ```bash
 STORAGE_DRIVER=s3 \
-S3_BUCKET=yuntu-designs \
+S3_BUCKET=lantu-designs \
 S3_REGION=oss-cn-hangzhou \
 S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com \
 S3_ACCESS_KEY=... \
@@ -67,13 +67,13 @@ npm run serve
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/health` | 服务、数据库、存储、Headless 渲染器和最近备份状态（页面顶部的“云端”标签用它探测） |
-| GET | `/metrics` | Prometheus 文本指标（项目/文件/评论、DB/存储大小、内存、备份状态）；设置 `METRICS_TOKEN` 后需要 Bearer，未设置只允许直连 loopback |
+| GET | `/api/health` | 未登录、又不是从服务器自己的地址发来的请求，只得到 `ok`、`service`、`version`（页面顶部的“云端”标签用它探测）；登录会话或服务器自己地址上的请求再得到运行时长、数据库计数、存储、Headless 渲染器和最近备份状态。见「安全边界」 |
+| GET | `/metrics` | Prometheus 文本指标（项目/文件/评论、DB/存储大小、内存、备份状态）；设置 `METRICS_TOKEN` 后需要 Bearer，未设置时只允许从服务器自己的地址直接读取 |
 | POST | `/api/auth/register` | 注册：**空服务器上的第一个账号**创建团队；之后默认关闭，需邀请或 `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |
 | POST | `/api/auth/logout` | 注销 |
-| POST | `/api/auth/device` | **旧的免密登录，默认关闭**（410）；仅本地演示可设 `AUTH_ALLOW_DEVICE=1` |
+| POST | `/api/auth/device` | **旧的免密登录，默认关闭**（410）；仅本地演示可设 `AUTH_ALLOW_DEVICE=1`。开启后也只对没有密码的账号生效：设过密码的账号返回 403 `password_required`，只能用密码登录 |
 | GET | `/api/me` | 当前账号与团队 |
 | GET / POST | `/api/projects` | 列出 / 新建项目 |
 | GET | `/api/search?q=登录` | 跨项目搜索项目名、设计稿名、画板/图层名、文字和颜色；结果带命中行；`starred=1` 只搜收藏项目（只查当前账号有权限的项目，设计稿 `limit` 默认 20、最大 50，`offset` 分页；项目 `projectLimit` 默认 8、`projectOffset` 分页） |
@@ -121,7 +121,7 @@ npm run serve
 | DELETE | `/api/figma/cache` | 清空 Figma 高清图缓存 |
 | POST | `/api/projects/:id/share` | 创建或修改分享链接：`expiresInDays`（0/省略 = 永久）、`password`（空串 = 取消密码）、`allowDownload`、`allowVersions`（访客可看历史版本，默认关）、`watermark`（画布叠加水印，默认关）；响应里 `webPath` 是给访客的页面地址 |
 | GET | `/api/projects/:id/share` | 链接设置与统计（访问次数、最后访问、是否有密码、是否允许下载/历史版本/水印） |
-| GET | `/api/share/:token` | 访客读取：项目、设计稿元数据、原始文件、评论；有密码时要 `x-share-password` 头或 `?password=`；成功后记一次访问（只有这个接口计访问，设计稿与文件下载不计） |
+| GET | `/api/share/:token` | 访客读取：项目、设计稿元数据、原始文件、评论；有密码时要 `x-share-password` 头或 `?password=`；成功后记一次访问（只有这个接口计访问，设计稿与文件下载不计）。密码同一地址错 5 次暂停 60 秒；15 分钟内从任何地址累计错 20 次，这条链接的密码锁 15 分钟，项目管理员保存一次分享设置即解锁。分享页的读取按地址每分钟 120 次 |
 | GET | `/api/share/:token/designs/:designId` | 访客读取一份设计稿的完整解析结果（画板 + 图层树），用于分享页的画布查看 |
 | GET | `/api/share/:token/designs/:designId/versions` | 访客列出历史版本（链接需开启 `allowVersions`，否则 403 `versions_disabled`） |
 | GET | `/api/share/:token/designs/:designId/versions/:versionNo` | 访客读取某一历史版本的设计稿 JSON，用于只读查看 |
@@ -168,6 +168,18 @@ AI 命名是可选能力，默认关闭；只发送候选名、路径、尺寸�
 node server/reset-password.js someone@example.com 'new password'
 ```
 
+### 安全边界
+
+- **谁是客户端**：`X-Forwarded-For` 只在请求来自受信任的代理时才读，并且只取代理写下的最后一跳。默认受信任的是回环地址和内网地址上的对端（同机的 Caddy / nginx、内网的网关）；`TRUST_PROXY` 可以写成 `never`（前面没有代理）、`loopback`、地址或网段（`10.0.0.5,10.0.0.0/8`）。写错的值会让服务在启动时报错，不会悄悄放行。限流、分享密码锁定和访问审计里的地址都以此为准。
+- **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，其他写接口 180。分享页的读取（`/api/share/*`）每分钟 120 次。超限返回 429 和 `Retry-After`。限流状态在进程内存里，多进程部署时各算各的。
+- **出站请求**：蓝湖和 Figma 的图片、接口代理不跟随跳转，每一跳都重新过白名单（https、443 端口、蓝湖或 Figma 自己的主机），最多三跳；蓝湖 Cookie 只发往 `lanhuapp.com`，Figma 令牌只发往接口本身。Webhook 默认不投递到内网和回环地址（`WEBHOOK_ALLOW_PRIVATE=1` 才放开），也不跟随跳转。
+- **设计稿里的矢量**：图层的 SVG 标记在保存时按白名单重建（`server/src/services/svg-sanitize.ts`），只留绘图要用的元素和属性，不带脚本、事件、样式表和外部地址；生成代码时再重建一次，页面画出来时还会重建一次，所以在这之前存进库里的设计稿也是安全的。每个矢量的 `id` 带自己的前缀，不会和页面的元素重名。
+- **页面策略**：每个页面都带 `Content-Security-Policy`，只允许运行本站的脚本，不允许内联脚本、内联事件和 `eval`。`index.html` 里有同样一份 meta，不经服务端打开（从磁盘、静态托管）时也生效；这种页面可以连另一个地址的服务端，所以 meta 里的图片和请求来源是放宽的，服务端发出的响应头才收紧。图片只从本站、`data:`、`blob:`、导入来源的主机（蓝湖和 Figma 的图片域名，和两个代理的白名单一致——导入的设计稿把图片留在这些主机上，页面直接向它们加载，没登录的分享页访客也能看到）加载；用 S3 存储时自动加上桶的地址，自己的 CDN 用 `CSP_IMG_SOURCES` 追加。设计稿里指向其他网站的远程图片不会再让访客的浏览器去请求。页面唯一直接访问的外部地址是 Figma 的接口（粘贴 Figma 令牌导入时）。Figma `.fig` 文件的解析不生成、不执行代码（`src/kiwi-interpreter.js` 按 schema 读取）。
+- **上传的文件**：HTML、SVG 等主动内容一律作为附件下载，只有 PNG/JPG/WebP/GIF/AVIF 允许内联显示。
+- **上传时占用的内存和磁盘**：文件边收边写到 `DATA_DIR/upload-tmp/` 里的临时文件，边写边算哈希，从不整份放进内存（实测上传 256 MB 的文件，内存峰值只多 21 MB；早先要再多 502 MB）。超过 `MAX_UPLOAD_BYTES` 时收到上限就停止读取并回答 413，声明的长度已经超限时立刻回答。客户端中途断开、或服务器在途中被杀，都不会留下半截文件；服务启动时会删掉其中一天以上的残留。磁盘上要有放得下最大文件的空间：本机存储默认和数据目录在同一块磁盘，临时文件改名就位；`STORAGE_DIR` 在另一块磁盘时先复制再就位，上传期间要两倍的空间。用对象存储时文件也是先落到数据盘再传到桶里。
+- **请求体**：只有上传接口读取非 JSON 的请求体（文件带的是浏览器给的类型，或者没有类型）。其他接口遇到非 JSON、非纯文本的请求体直接回答 415 `不支持的请求类型`，一个字节也不读。早先这些请求体会被整份读进内存（上限同样是 `MAX_UPLOAD_BYTES`）再被丢掉，不用登录就能做到。设计稿 JSON 仍然是整份读入后解析，上限 `MAX_DESIGN_BYTES`（默认 128 MB），同时导入几份大的设计稿仍然吃内存。
+- **健康检查与指标对外说什么**：`/api/health` 对任何人只回答服务在不在、是什么、哪个版本。运行时长，用户 / 项目 / 文件 / 评论的数量，数据库和存储的位置，渲染器和备份的状态，只给登录会话，或从服务器自己的地址直接发来的请求（同机的 curl、容器的健康检查）。“自己的地址”要求连接对端是回环地址，并且经过可信代理换算后的客户端地址也是回环地址：同机反向代理转过来的公网请求按客户端地址算，内网里伪造 `X-Forwarded-For: 127.0.0.1` 也不算。`/metrics` 未设 `METRICS_TOKEN` 时用同一条规则。
+
 ## 部署
 
 生产推荐用仓库里的 Docker Compose + Caddy（自动 HTTPS）：
@@ -182,23 +194,25 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 只在本机试跑：
 
 ```bash
-docker build -t yuntu -f server/Dockerfile .
+docker build -t lantu -f server/Dockerfile .
 docker run -p 8787:8787 \
   -v yuntu-data:/data \
   -e DATA_DIR=/data \
   -e STORAGE_DIR=/data/files \
-  yuntu
+  lantu
 ```
 
 镜像分两段：构建阶段装 devDependencies 跑 `npm run build && npm run server:build`，运行阶段只留生产依赖，`node server/index.js` 直接加载 `server/build`。
 
 `docker-compose.yml` 里已经写好同样的挂载与环境变量；把 `S3_*` 填上就改用对象存储。
 
-环境变量都在 `.env.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`。
+环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`RENDER_ENABLED`、`CHROME_PATH`。可选的还有：组件库的 AI 命名（`AI_NAMING_URL` / `AI_NAMING_KEY` / `AI_NAMING_MODEL`，或 `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`，见 [`deploy/README.md`](deploy/README.md) 的 0.5 节），以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
 
 Figma 高清图缓存在 `DATA_DIR/figma-cache/`，默认上限 2GB；超过后自动删最旧的文件。`GET /api/figma/cache` 查看文件数与占用，`DELETE /api/figma/cache` 清空。缓存命中不需要 Figma 令牌，首次生成才需要。
 
-上公网前必须：`AUTH_ALLOW_DEVICE` 保持默认（关闭）、`COOKIE_SECURE=1`、`CORS_ORIGIN` 固定为正式域名、反代加 HTTPS、确认 `OPEN_REGISTRATION` 是否需要（默认第一个账号之后关闭注册）。
+上传中的文件写在 `DATA_DIR/upload-tmp/`，存好后移走；服务启动时删除其中一天以上的残留。
+
+上公网前必须：`AUTH_ALLOW_DEVICE` 保持默认（关闭）、`COOKIE_SECURE=1`、`CORS_ORIGIN` 固定为正式域名、反代加 HTTPS、确认 `OPEN_REGISTRATION` 是否需要（默认第一个账号之后关闭注册）。服务在反向代理后面时确认 `TRUST_PROXY` 覆盖了代理的地址（同机或内网的代理留空即可）；服务直接面对公网时设 `TRUST_PROXY=never`。安全边界见上文「安全边界」。
 
 ### 日志
 

@@ -129,7 +129,7 @@ function cookieOf(response) {
     results.deviceEndpoint = { status: device.status, code: device.json && device.json.error && device.json.error.code };
 
     results.checks = {
-      firstAccountCreatesTeam: results.firstRegister.status === 201 && results.firstRegister.hasCookie && results.firstRegister.team === "云图团队",
+      firstAccountCreatesTeam: results.firstRegister.status === 201 && results.firstRegister.hasCookie && results.firstRegister.team === "蓝兔团队",
       registrationClosesAfterFirst: results.closedRegistration.status === 403 && results.closedRegistration.code === "registration_closed",
       weakPasswordRefused: results.weakPassword.status === 400 && results.weakPassword.code === "weak_password",
       wrongPasswordRejected: results.wrongPassword.status === 401 && results.wrongPassword.code === "invalid_credentials",

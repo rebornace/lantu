@@ -93,7 +93,7 @@ async function waitForPage() {
     const registered = await fetch(base + "/api/auth/register", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ account: "designer@example.com", password: "cloud flow password", name: "云图设计师" })
+      body: JSON.stringify({ account: "designer@example.com", password: "cloud flow password", name: "蓝兔设计师" })
     }).then((response) => response.json());
     const token = registered && registered.token;
     const page = await waitForPage();

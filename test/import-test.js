@@ -12,7 +12,7 @@ const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
 fs.mkdirSync(outDir, { recursive: true });
 
-const sourcePng = "./LanhuCraft\\checks\\dashboard\\final3-1440.png";
+const sourcePng = "./Desktop\\Lantu\\checks\\dashboard\\final3-1440.png";
 if (fs.existsSync(sourcePng)) fs.copyFileSync(sourcePng, path.join(fixtureDir, "picture.png"));
 
 fs.writeFileSync(path.join(fixtureDir, "card.svg"),

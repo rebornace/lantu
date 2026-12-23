@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { now } from "../db";
-import { bearerToken, fail } from "../http";
+import { bearerToken, fail, requestMeta } from "../http";
 import type { Context } from "../context";
 import type { ProjectRow } from "../types";
 import { purgeExpiredProjects, purgeProject, TRASH_RETENTION_DAYS } from "../services/project-purge";
@@ -19,17 +19,6 @@ export function trashRoutes(app: FastifyInstance, ctx: Context) {
 
   async function currentUser(req: Parameters<typeof bearerToken>[0]) {
     return auth.userFromToken(bearerToken(req));
-  }
-
-  function requestMeta(req: Parameters<typeof bearerToken>[0]) {
-    var forwarded = req.headers["x-forwarded-for"];
-    var forwardedText = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    var ip = String(forwardedText || req.ip || "").split(",")[0].trim();
-    var agent = req.headers["user-agent"];
-    return {
-      ip,
-      userAgent: String(Array.isArray(agent) ? agent[0] : agent || "").slice(0, 300)
-    };
   }
 
   app.get("/api/trash", async (req, reply) => {

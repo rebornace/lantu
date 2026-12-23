@@ -84,7 +84,7 @@ const hookRecords = [];
       req.on("data", (chunk) => chunks.push(chunk));
       req.on("end", () => {
         hookRecords.push({
-          event: String(req.headers["x-yuntu-event"] || ""),
+          event: String(req.headers["x-lantu-event"] || ""),
           body: Buffer.concat(chunks).toString("utf8")
         });
         if (hookFail) {
@@ -100,7 +100,7 @@ const hookRecords = [];
     hookUrl = "http://127.0.0.1:" + hookServer.address().port + "/hook";
 
     const owner = await request("POST", "/api/auth/register", "", {
-      account: "owner@example.com", password: "owner password", name: "云图所有者"
+      account: "owner@example.com", password: "owner password", name: "蓝兔所有者"
     });
     const token = owner.json.token;
     const teamId = owner.json.team.id;
@@ -477,7 +477,7 @@ const hookRecords = [];
     results.checks = {
       membersRealData: results.settings.visible === true &&
         results.settings.count === "2 名项目成员" &&
-        results.settings.names.join(",") === "云图所有者,林设计" &&
+        results.settings.names.join(",") === "蓝兔所有者,林设计" &&
         results.settings.roles.join(",") === "manager,editor" &&
         results.settings.mine === 1 && results.settings.selects === 1 &&
         results.settings.name === "移动端改版",

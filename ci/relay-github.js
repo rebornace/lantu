@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-/* Yuntu → GitHub Actions relay.
+/* Lantu → GitHub Actions relay.
 
-   Yuntu webhooks are signed bodies with fixed headers; GitHub's
+   Lantu webhooks are signed bodies with fixed headers; GitHub's
    repository_dispatch API needs an Authorization header. This tiny service
-   verifies the Yuntu HMAC and calls repository_dispatch for a frontend repo.
+   verifies the Lantu HMAC and calls repository_dispatch for a frontend repo.
 
    Env:
      PORT, HOST
-     YUNTU_WEBHOOK_SECRET   (required)
+     LANTU_WEBHOOK_SECRET   (required)
      GITHUB_TOKEN           (required, repo dispatch permission)
      GITHUB_REPO            owner/repo (required)
-     GITHUB_EVENT_TYPE      default yuntu-design
+     GITHUB_EVENT_TYPE      default lantu-design
      GITHUB_API_BASE        default https://api.github.com
      ALLOW_EVENTS           default design.saved,design.restored
-     YUNTU_PROJECT          optional project id allowlist
+     LANTU_PROJECT          optional project id allowlist
 */
 "use strict";
 
@@ -22,20 +22,20 @@ const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT || 8799);
 const HOST = process.env.HOST || "0.0.0.0";
-const SECRET = process.env.YUNTU_WEBHOOK_SECRET || "";
+const SECRET = process.env.LANTU_WEBHOOK_SECRET || "";
 const TOKEN = process.env.GITHUB_TOKEN || "";
 const REPO = process.env.GITHUB_REPO || "";
-const EVENT_TYPE = process.env.GITHUB_EVENT_TYPE || "yuntu-design";
+const EVENT_TYPE = process.env.GITHUB_EVENT_TYPE || "lantu-design";
 const API_BASE = (process.env.GITHUB_API_BASE || "https://api.github.com").replace(/\/+$/, "");
 const ALLOW_EVENTS = String(process.env.ALLOW_EVENTS || "design.saved,design.restored")
   .split(",")
   .map((item) => item.trim())
   .filter(Boolean);
-const PROJECT = String(process.env.YUNTU_PROJECT || "").trim();
+const PROJECT = String(process.env.LANTU_PROJECT || "").trim();
 const MAX_BODY = 1024 * 1024;
 
 if (!SECRET || !TOKEN || !REPO) {
-  console.error("relay: YUNTU_WEBHOOK_SECRET, GITHUB_TOKEN and GITHUB_REPO are required");
+  console.error("relay: LANTU_WEBHOOK_SECRET, GITHUB_TOKEN and GITHUB_REPO are required");
   process.exit(1);
 }
 
@@ -53,7 +53,7 @@ async function dispatch(payload) {
       authorization: "Bearer " + TOKEN,
       accept: "application/vnd.github+json",
       "content-type": "application/json",
-      "user-agent": "yuntu-ci-relay"
+      "user-agent": "lantu-ci-relay"
     },
     body: JSON.stringify({
       event_type: EVENT_TYPE,
@@ -79,10 +79,12 @@ function json(res, status, body) {
 
 const server = http.createServer((req, res) => {
   if (req.method === "GET" && req.url === "/health") {
-    json(res, 200, { ok: true, service: "yuntu-ci-relay" });
+    json(res, 200, { ok: true, service: "lantu-ci-relay" });
     return;
   }
-  if (req.method !== "POST" || (String(req.url || "").split("?")[0] !== "/" && String(req.url || "").split("?")[0] !== "/yuntu")) {
+  /* Webhooks saved before the rename post to /yuntu. */
+  const pathname = String(req.url || "").split("?")[0];
+  if (req.method !== "POST" || ["/", "/lantu", "/yuntu"].indexOf(pathname) < 0) {
     json(res, 404, { error: "not found" });
     return;
   }
@@ -103,7 +105,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     const raw = Buffer.concat(chunks);
-    if (!verify(raw, req.headers["x-yuntu-signature"])) {
+    if (!verify(raw, req.headers["x-lantu-signature"])) {
       json(res, 401, { error: "bad signature" });
       return;
     }
@@ -134,5 +136,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log("yuntu ci relay on " + HOST + ":" + PORT + " -> " + REPO + " (" + EVENT_TYPE + ")");
+  console.log("lantu ci relay on " + HOST + ":" + PORT + " -> " + REPO + " (" + EVENT_TYPE + ")");
 });

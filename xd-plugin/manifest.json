@@ -1,11 +1,11 @@
 {
   "manifestVersion": 4,
-  "id": "com.yuntu.xd",
-  "name": "云图 · 发送到云图",
+  "id": "com.lantu.xd",
+  "name": "蓝兔 · 发送到蓝兔",
   "version": "1.0.0",
-  "description": "把 Adobe XD 画板导出为 PNG 和文字/形状图层，发送到私有部署的云图。",
-  "summary": "XD 画板发送到云图",
-  "author": "Yuntu",
+  "description": "把 Adobe XD 画板导出为 PNG 和文字/形状图层，发送到私有部署的蓝兔。",
+  "summary": "XD 画板发送到蓝兔",
+  "author": "Lantu",
   "host": {
     "app": "XD",
     "minVersion": "36.0.0"
@@ -14,9 +14,9 @@
   "entryPoints": [
     {
       "type": "panel",
-      "id": "yuntuPanel",
+      "id": "lantuPanel",
       "label": {
-        "default": "云图"
+        "default": "蓝兔"
       }
     }
   ],

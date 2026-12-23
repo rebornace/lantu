@@ -1,5 +1,5 @@
 {
-  "name": "云图 · 发送到云图",
+  "name": "蓝兔 · 发送到蓝兔",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
@@ -7,6 +7,6 @@
   "documentAccess": "dynamic-page",
   "networkAccess": {
     "allowedDomains": ["*"],
-    "reasoning": "把选中的画板发送到你自己的云图服务器；服务器地址由使用者在插件里填写。"
+    "reasoning": "把选中的画板发送到你自己的蓝兔服务器；服务器地址由使用者在插件里填写。"
   }
 }

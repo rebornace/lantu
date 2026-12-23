@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
-import net from "node:net";
+import { isPrivateAddress } from "./trust-proxy";
 import type { WebhookDeliveryRow, WebhookRow } from "../types";
 import type { webhooksRepo } from "../repositories/webhooks";
 
@@ -56,46 +56,6 @@ export interface WebhookProject {
   id: string;
   name: string;
   teamId?: string;
-}
-
-function ipv4Parts(address: string): number[] | null {
-  const parts = address.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-  return parts;
-}
-
-function isPrivateV4(address: string) {
-  const parts = ipv4Parts(address);
-  if (!parts) return false;
-  const [a, b, c] = parts;
-  return a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 192 && b === 0 && c === 0) ||
-    (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224;
-}
-
-function isPrivateV6(address: string) {
-  const lower = address.toLowerCase();
-  if (lower === "::" || lower === "::1") return true;
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-  if (/^fe[89ab]/.test(lower)) return true;
-  if (lower.startsWith("2001:db8")) return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
-  if (mapped) return isPrivateV4(mapped[1]);
-  return false;
-}
-
-function isPrivateAddress(address: string) {
-  const version = net.isIP(address);
-  if (version === 4) return isPrivateV4(address);
-  if (version === 6) return isPrivateV6(address);
-  return true;
 }
 
 function isMetadataAddress(address: string) {
@@ -258,7 +218,7 @@ export function createWebhookService(deps: {
   }
 
   function summary(project: WebhookProject, event: string, data: Record<string, unknown>) {
-    const lines = ["【云图】" + project.name, EVENT_LABELS[event] || event];
+    const lines = ["【蓝兔】" + project.name, EVENT_LABELS[event] || event];
     if (data.name) lines.push("设计稿：" + data.name);
     else if (data.designId) lines.push("设计稿：" + data.designId);
     if (data.excerpt) lines.push("评论：" + data.excerpt);
@@ -339,11 +299,11 @@ export function createWebhookService(deps: {
     await assertSafeUrl(row.url);
     const headers: Record<string, string> = {
       "content-type": "application/json",
-      "user-agent": "Yuntu-Webhook/1.0",
-      "x-yuntu-event": event,
-      "x-yuntu-delivery": deliveryId
+      "user-agent": "Lantu-Webhook/1.0",
+      "x-lantu-event": event,
+      "x-lantu-delivery": deliveryId
     };
-    if (row.secret) headers["x-yuntu-signature"] = signature(row.secret, body);
+    if (row.secret) headers["x-lantu-signature"] = signature(row.secret, body);
     const response = await fetch(row.url, {
       method: "POST",
       headers,
@@ -437,7 +397,7 @@ export function createWebhookService(deps: {
     const row = await deps.repo.byProject(project.id);
     if (!row) throw new WebhookError(400, "还没有配置 Webhook", "no_webhook");
     const deliveryId = "wh_test_" + crypto.randomBytes(6).toString("base64url");
-    const data = { message: "云图 Webhook 测试" };
+    const data = { message: "蓝兔 Webhook 测试" };
     const payload = {
       id: deliveryId,
       event: "webhook.test",

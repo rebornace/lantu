@@ -75,7 +75,7 @@ let browser = null;
     await waitForServer();
 
     const owner = await request("POST", "/api/auth/register", "", {
-      account: "owner@example.com", password: "owner password", name: "云图所有者"
+      account: "owner@example.com", password: "owner password", name: "蓝兔所有者"
     });
     const token = owner.json.token;
     const teamId = owner.json.team.id;
@@ -402,10 +402,10 @@ let browser = null;
     await ev(`document.querySelector('[data-adm-action="rename-team"]').click()`);
     await sleep(200);
     await ev(`(() => {
-      document.getElementById('admTeamInput').value = '云图设计组';
+      document.getElementById('admTeamInput').value = '蓝兔设计组';
       document.querySelector('[data-adm-dialog-ok]').click();
     })()`);
-    await waitFor(`document.getElementById('admTeamName').textContent === '云图设计组'`);
+    await waitFor(`document.getElementById('admTeamName').textContent === '蓝兔设计组'`);
     results.renameTeam = (await request("GET", "/api/teams/" + teamId, token)).json.team.name;
 
     /* narrow screen: the page shell must not scroll sideways */
@@ -421,10 +421,10 @@ let browser = null;
     const serverMembers = (await request("GET", "/api/teams/" + teamId + "/members", token)).json.members;
     results.checks = {
       membersUseRealData: results.members.rows === 4 &&
-        results.members.names.join(",") === "林设计,陈产品,云图所有者,王观察" &&
+        results.members.names.join(",") === "林设计,陈产品,蓝兔所有者,王观察" &&
         results.members.roles.join(",") === "管理员,成员,所有者,只读" &&
         results.members.groups.join(",") === "交互设计,视觉设计,未分组,未分组" &&
-        results.members.team === "云图团队" &&
+        results.members.team === "蓝兔团队" &&
         results.members.activeNav.indexOf("is-active") > -1 &&
         results.members.mineBadge === 1 &&
         results.members.dots === 3,
@@ -464,8 +464,8 @@ let browser = null;
       accessBatchWorks: results.accessBatchRole.member === "viewer" &&
         results.accessBatchRole.outsider === "viewer" &&
         results.accessBatchRemove === false,
-      settingsPersist: results.settings.name === "云图团队" && results.settings.join === "已关闭" &&
-        results.settings.switchOn === false && results.renameTeam === "云图设计组",
+      settingsPersist: results.settings.name === "蓝兔团队" && results.settings.join === "已关闭" &&
+        results.settings.switchOn === false && results.renameTeam === "蓝兔设计组",
       mobileNoSideScroll: results.mobile.scrollW <= results.mobile.clientW && results.mobile.adminVisible
     };
     results.ok = Object.keys(results.checks).every((k) => results.checks[k]);

@@ -202,13 +202,13 @@ function cleanDesign() {
     const cliOut = path.join(temp, "cli-export");
     const cliResult = await new Promise((resolve) => {
       const child = spawn(process.execPath, [
-        path.join(appDir, "cli", "yuntu.js"), "pull", "--project", "check-proj", "--out", cliOut, "--delivery"
+        path.join(appDir, "cli", "lantu.js"), "pull", "--project", "check-proj", "--out", cliOut, "--delivery"
       ], {
         cwd: appDir,
         env: Object.assign({}, process.env, {
-          YUNTU_BASE: base,
-          YUNTU_TOKEN: apiToken,
-          YUNTU_CONFIG: path.join(temp, "cli-config.json")
+          LANTU_BASE: base,
+          LANTU_TOKEN: apiToken,
+          LANTU_CONFIG: path.join(temp, "cli-config.json")
         }),
         stdio: ["ignore", "pipe", "pipe"]
       });

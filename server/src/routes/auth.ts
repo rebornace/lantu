@@ -15,6 +15,7 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     const account = String(body.account || "").trim();
     if (!validAccount(account)) return fail(reply, 400, "请输入有效的邮箱或手机号", "invalid_account");
     const session = await auth.signIn(account, body.name);
+    if (auth.isFailure(session)) return fail(reply, 403, session.message, session.error);
     setSessionCookie(reply, config, session.token);
     await events.record(session.user.id, "auth.device", { account: account.slice(0, 3) + "***" }, now());
     return reply.send(session);

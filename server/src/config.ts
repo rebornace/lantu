@@ -47,6 +47,15 @@ export interface Config {
   corsOrigin: string;
   cookieSecure: boolean;
   metricsToken: string;
+  /* Which peers are reverse proxies trusted on X-Forwarded-For; see
+     trustProxyFrom. Unset means a peer on a loopback or private address. */
+  trustProxy: string;
+  /* More origins a page may load a picture from (Content-Security-Policy);
+     see services/csp. Empty means this origin, data: and blob: only. */
+  cspImageSources: string;
+  /* Where a file is written while it is being uploaded; see
+     services/upload-spool. */
+  uploadTmpDir: string;
   version: string;
 }
 
@@ -55,6 +64,7 @@ export const config: Config = {
   publicDir: process.env.PUBLIC_DIR || path.join(root, "dist"),
   dataDir: process.env.DATA_DIR || path.join(__dirname, "..", "data"),
   dbPath: "",
+  uploadTmpDir: "",
   port: int(process.env.PORT, 8787),
   host: process.env.HOST || "0.0.0.0",
   sessionDays: int(process.env.SESSION_DAYS, 30),
@@ -91,7 +101,12 @@ export const config: Config = {
   corsOrigin: process.env.CORS_ORIGIN || "",
   cookieSecure: process.env.COOKIE_SECURE === "1",
   metricsToken: process.env.METRICS_TOKEN || "",
+  trustProxy: process.env.TRUST_PROXY || "",
+  cspImageSources: process.env.CSP_IMG_SOURCES || "",
   version: packageVersion()
 };
 
 config.dbPath = process.env.DB_PATH || path.join(config.dataDir, "yuntu.sqlite");
+/* Next to the database, which is on the same disk as the files by default:
+   a stored upload is then moved into place, not copied. */
+config.uploadTmpDir = path.join(config.dataDir, "upload-tmp");

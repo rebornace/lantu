@@ -135,7 +135,7 @@ async function waitForServer() {
     };
 
     /* rename, and the new name shows up in the team payload */
-    const renamedTeam = await request("PATCH", "/api/teams/" + teamId, ownerToken, { name: "云图设计团队", joinApproval: false });
+    const renamedTeam = await request("PATCH", "/api/teams/" + teamId, ownerToken, { name: "蓝兔设计团队", joinApproval: false });
     results.renamedTeam = renamedTeam.json.team;
 
     /* ownership transfer: the member becomes owner, the old owner an admin */
@@ -167,7 +167,7 @@ async function waitForServer() {
       requestVisible: results.join.inbox.length === 1 && results.join.inbox[0].name === "示例成员" && results.join.inbox[0].status === "pending",
       approveAddsMember: results.join.approved.status === "approved" && results.join.isMember === true,
       alreadyMemberShortcut: results.join.again.joined === true && results.join.again.pending === false,
-      teamRenamed: results.renamedTeam.name === "云图设计团队" && results.renamedTeam.joinApproval === false,
+      teamRenamed: results.renamedTeam.name === "蓝兔设计团队" && results.renamedTeam.joinApproval === false,
       transferSwapsRoles: results.transfer.status === 200 &&
         results.transfer.roles.some((r) => r.account === "member@example.com" && r.role === "owner") &&
         results.transfer.roles.some((r) => r.account === "owner@example.com" && r.role === "admin"),

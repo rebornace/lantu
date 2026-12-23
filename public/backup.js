@@ -1,15 +1,17 @@
-/* Project backup across preview addresses.
+/* Project backup across addresses.
 
-   The rebuild keeps its projects in localStorage and the imported designs in
-   IndexedDB, both of which browser vendors scope to an origin. Craft Anything
-   serves each preview from a fresh 127.0.0.1 port, so the same person opening
-   the new address sees an empty project list while the old data is still there
-   under the old origin. This module writes that data to one JSON file and merges
-   a file back, which is the only way across origins without a server. */
+   Local projects live in localStorage and the imported designs in IndexedDB,
+   both of which browsers scope to an origin (protocol + host + port). Opening
+   the same site under another address or port therefore shows an empty project
+   list while the old data is still there under the old origin. This module
+   writes that data to one JSON file and merges a file back, which is the only
+   way across origins without a server. */
 (function () {
   "use strict";
 
-  var FORMAT = "lanhu-craft-backup";
+  var FORMAT = "lantu-backup";
+  /* Files written before the rename carry the other tag and still load. */
+  var FORMATS = { "lantu-backup": true, "lanhu-craft-backup": true };
   var VERSION = 1;
   var DESIGN_PREFIX = "yt_designs_";
 
@@ -48,54 +50,23 @@
   }
 
   /* Every project id we may hold designs for: the list, the per-project
-     localStorage keys, and whatever IndexedDB carries even if the list lost it. */
+     localStorage keys, and whatever the importer's database carries even if
+     the list lost it. The importer owns that database, so it is asked; opening
+     it from here as well once kept the importer out with a second connection. */
   async function knownPids() {
     var seen = {};
     readProjects().forEach(function (project) {
       if (project && project.id) seen[project.id] = true;
     });
     designKeys().forEach(function (pid) { seen[pid] = true; });
-    try {
-      var db = await openDb();
-      if (db) {
-        var pids = await new Promise(function (resolve) {
-          try {
-            var request = db.transaction("projects", "readonly").objectStore("projects").getAll();
-            request.onsuccess = function () {
-              resolve((request.result || []).map(function (row) { return row && row.pid; }).filter(Boolean));
-            };
-            request.onerror = function () { resolve([]); };
-          } catch (error) {
-            resolve([]);
-          }
-        });
-        pids.forEach(function (pid) { seen[pid] = true; });
+    if (window.DI && window.DI.storedProjects) {
+      try {
+        (await window.DI.storedProjects()).forEach(function (pid) { seen[pid] = true; });
+      } catch (error) {
+        /* the other two sources still count */
       }
-    } catch (error) {
-      /* IndexedDB may be unavailable; the other two sources still count */
     }
     return Object.keys(seen);
-  }
-
-  function openDb() {
-    return new Promise(function (resolve) {
-      if (!window.indexedDB) { resolve(null); return; }
-      var request;
-      try {
-        request = window.indexedDB.open("yuntu-designs", 2);
-      } catch (error) {
-        resolve(null);
-        return;
-      }
-      request.onupgradeneeded = function () {
-        var db = request.result;
-        if (!db.objectStoreNames.contains("projects")) db.createObjectStore("projects", { keyPath: "pid" });
-        if (!db.objectStoreNames.contains("sources")) db.createObjectStore("sources", { keyPath: "key" });
-      };
-      request.onsuccess = function () { resolve(request.result); };
-      request.onerror = function () { resolve(null); };
-      request.onblocked = function () { resolve(null); };
-    });
   }
 
   async function loadDesigns(pid) {
@@ -159,7 +130,7 @@
     var url = URL.createObjectURL(blob);
     var link = document.createElement("a");
     link.href = url;
-    link.download = "lanhu-backup-" + stamp() + ".json";
+    link.download = "lantu-backup-" + stamp() + ".json";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -168,7 +139,7 @@
 
   /* Existing projects and designs win; a file only adds what is missing. */
   async function merge(data) {
-    if (!data || data.format !== FORMAT) throw new Error("这不是项目备份文件");
+    if (!data || !FORMATS[data.format]) throw new Error("这不是项目备份文件");
     var current = readProjects();
     var known = {};
     current.forEach(function (project) { if (project && project.id) known[project.id] = true; });

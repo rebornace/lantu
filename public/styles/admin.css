@@ -1,5 +1,4 @@
-/* Team admin pages, derived from the Craft Anything replica
-   (LanhuPages/admin-pages). Every selector is scoped under .adm so the fixed
+/* Team admin pages. Every selector is scoped under .adm so the fixed
    admin view can sit beside the workbench without leaking styles. */
 
 .adm {

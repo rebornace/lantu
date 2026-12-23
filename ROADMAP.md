@@ -1,11 +1,11 @@
-# 云图 · 项目整体规划
+# 蓝兔 · 项目整体规划
 
 > 更新：2026-11-25  
 > 相关文档：[ARCHITECTURE.md](ARCHITECTURE.md)（边界与架构）、[SERVER.md](SERVER.md)（服务端/部署）、[README.md](README.md)（功能清单）、[STACK.md](STACK.md)（技术选型）
 
 ## 1. 一句话目标
 
-把团队每天要用的「设计稿交付 + 标注 + 切图 + 评论 + 分享 + 版本 + 权限」搬到自建服务器上，替代蓝湖的日常使用；历史设计稿能迁进来，后续新稿也在同一平台查看，数据自持。
+把团队每天要用的「设计稿交付 + 标注 + 切图 + 评论 + 分享 + 版本 + 权限」搬到自建服务器上；已经在蓝湖里的历史设计稿能迁进来，后续新稿也在同一平台查看，数据自持。
 
 ## 2. 范围边界（需要确认）
 
@@ -78,7 +78,7 @@
 - ✅ 蓝湖阴影：外阴影/内阴影、spread、透明度乘入颜色；圆角蒙版支持单角与四角半径（真实画板 4/6 的 2px 圆角已生效）。
 - 🟡 非矩形蒙版（带 `ddsImage` 的异形蒙版）目前按包围盒 + 圆角裁切；Figma/Sketch 的同位置边界继续对齐。
 - ✅ 键盘快捷键（Tab 切换图层、+/-/0 缩放、I/M 切换标注模式）、390px 底部图层抽屉、分享页只读标注（位置/尺寸/四边距/样式/文本/复制，下载开关生效）。标注页手机端 390/768 提供评论入口：点顶部评论图标进入评论模式，画板任意位置落点，底部弹层可直接输入并发布；图层抽屉行高 44px、搜索框 16px，评论输入 16px、发布按钮 40px。
-- **验收**：拿一个真实项目，设计师 + 前端只打开云图就能完成一次完整交付，不需要回蓝湖。
+- **验收**：拿一个真实项目，设计师 + 前端只打开蓝兔就能完成一次完整交付，不需要回蓝湖。
 - **状态（2026-11-22）**：P2 已按真实项目走通验收；非矩形蒙版按包围盒裁切作为已知边界保留。
 
 ### P3. 协作与权限打磨
@@ -145,13 +145,13 @@
 
 - ✅ 项目级 API Token：只读 / 可下载 / 可写入、有效期、创建时显示一次、可撤销；项目设置「开发者」页管理。
 - ✅ v1 API：项目、设计稿列表/完整 JSON、交付标注 JSON、评论、文件列表、原图下载；`POST /api/v1/projects/:id/designs` 可用 write Token 导入/覆盖设计稿。
-- ✅ CLI：`login / whoami / logout`、`projects`、`designs`、`comments`、`export`、`import`、`delivery`、`pack`、`slices`、`pull [--files] [--delivery]`；支持 `YUNTU_BASE/TOKEN/PROJECT` 和 `~/.yuntu/config.json`。
+- ✅ CLI：`login / whoami / logout`、`projects`、`designs`、`comments`、`export`、`import`、`delivery`、`pack`、`slices`、`pull [--files] [--delivery]`；支持 `LANTU_BASE/TOKEN/PROJECT` 和 `~/.lantu/config.json`。
 - ✅ OpenAPI 3.0 JSON：`/api/v1/openapi.json`；另有 `/api/v1/docs` 简要文档页。
 - ✅ 交付 ZIP API / CLI：`package` 打包 design.json、delivery.json、manifest.json；可选 `assets=1` 打包 data URL 图层图片、`files=1` 打包原始文件（需 download Token）。
 - ✅ 切图 Phase 1：底板裁剪 API + 任务轮询 + ZIP/单张下载 + 4GB 缓存 + `upscaled` 标记 + CLI `slices`；纯矢量画板明确返回 `422`。
 - ✅ 切图 Phase 2：`renderMode=full` 用 Headless Chrome/Edge 重绘，复用 `boardHtml`；`auto` 没有底板时自动重绘；生产镜像默认不装 Chromium，`WITH_CHROMIUM=1` 时安装 Chromium + WQY 中文字体；容器内已验证 full 渲染。
 - ✅ 切图标记：任意图层标记为切图，保存名称和 @1x/@2x/@3x；批量下载与「所有切图」优先使用标记，交付 JSON 输出 `slice` 元数据；服务端 `mode=marked` 与 CLI `slices --marked` 直接导出标记切图。
-- ✅ CLI 登录：`login / whoami / logout`，Token 存 `~/.yuntu/config.json`（`YUNTU_CONFIG` 可改路径）。
+- ✅ CLI 登录：`login / whoami / logout`，Token 存 `~/.lantu/config.json`（`LANTU_CONFIG` 可改路径）。
 - ✅ Token 使用审计：创建、撤销和最近使用写入项目访问审计，支持按操作筛选和 CSV 导出。
 - ✅ 设计稿导入：write Token + `POST /api/v1/projects/:id/designs` + CLI `import --file/--dir`；只接受已解析的 JSON，覆盖时保留历史版本。
 - ✅ 像素级对比：同一画板在浏览器 PNG 导出（SVG foreignObject）和服务端 Headless 截图之间，750×1624 同尺寸，平均差 0.12/255，差值 >16 的像素 0.22%；差异集中在文字抗锯齿和阴影边缘。
@@ -163,8 +163,8 @@
 - ✅ Figma 插件：选中 Frame / Component / Instance → 导出 PNG + 文字/形状图层 → 用写入 Token 发送到 `/api/plugin/designs`；验证 Token 时通过 `GET /api/plugin/designs` 列出项目现有设计稿，可选择覆盖同一份并自动归档旧版；插件 iframe 走 `Access-Control-Allow-Origin: *`，只接受 Bearer，不接受 Cookie。
 - 🟡 Adobe XD 插件：面板选择画板 → PNG + 文字/形状/分组图层 → 写入 Token 发送；支持 1x/2x/3x，可选择覆盖已有设计稿并记住上次目标；图片填充保留在底板，原型不导入。mock 场景图转换和文件校验已完成，待真实 XD + UDT 验证。
 - ✅ 蓝湖迁移助手：导入前「检查差异」按 lanhuId/名称对比，标出新增/变化/未变/蓝湖已删除；默认只导入变化项，并合并回同一蓝湖设计稿，未选中的画板保留。
-- ✅ CI 集成：Webhook → `ci/relay-github.js` / Jenkins Generic Webhook → `yuntu pull --delivery`；GitHub Actions 和 Jenkinsfile 示例，relay 校验 HMAC、事件/项目白名单。
-- **验收**：设计师在 Figma 里点一次就能同步到云图；前端收到 Webhook 后自动拉取。
+- ✅ CI 集成：Webhook → `ci/relay-github.js` / Jenkins Generic Webhook → `lantu pull --delivery`；GitHub Actions 和 Jenkinsfile 示例，relay 校验 HMAC、事件/项目白名单。
+- **验收**：设计师在 Figma 里点一次就能同步到蓝兔；前端收到 Webhook 后自动拉取。
 
 #### P5.4 评审与交付工作流
 

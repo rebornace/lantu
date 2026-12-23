@@ -1,8 +1,7 @@
 /* ================================================================== *
  *  Project settings page and the share popover                        *
- *  Layout and sizes come from the Craft Anything replica              *
- *  (LanhuPages/project-settings): 56px bar, 856px column, 40px head,  *
- *  72px rows; the share popover is 520px at top right.                *
+ *  Layout and sizes: 56px bar, 856px column, 40px head, 72px rows;   *
+ *  the share popover is 520px at top right.                          *
  * ================================================================== */
 
 .ps {

@@ -134,7 +134,7 @@ let browser = null;
     await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__staleSeen=false;document.addEventListener('DOMContentLoaded',function(){function check(){if(Array.from(document.querySelectorAll('.wb-card-name')).some(function(n){return n.textContent.trim()==='过期缓存项目';}))window.__staleSeen=true;}check();new MutationObserver(check).observe(document.body,{childList:true,subtree:true});});" });
     await send("Page.reload", { ignoreCache: true });
     await sleep(1400);
-    await waitFor("document.getElementById('wbTeamName') && document.getElementById('wbTeamName').textContent === '云图团队'");
+    await waitFor("document.getElementById('wbTeamName') && document.getElementById('wbTeamName').textContent === '蓝兔团队'");
     results.staleSeen = await ev("window.__staleSeen === true");
     results.allNode = await ev("!!document.querySelector('#wbTree [data-folder=all]')");
     await ev("(() => { const row = document.querySelector('[data-tree-project=team-one-project]'); row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 260, clientY: 320 })); return true; })()");
@@ -176,7 +176,7 @@ let browser = null;
 
     const checks = [
       [results.createStatus === 201, "team creation API works"],
-      [results.first.team === "云图团队" && results.first.tree.indexOf("团队一项目") > -1 && results.first.tree.indexOf("团队二项目") < 0, "first team shows only its own tree"],
+      [results.first.team === "蓝兔团队" && results.first.tree.indexOf("团队一项目") > -1 && results.first.tree.indexOf("团队二项目") < 0, "first team shows only its own tree"],
       [results.treeMoreMenu.join(",") === results.cardMenuItems.join(",") && results.treeMoreMenu.indexOf("重命名") > -1 && results.treeMoreMenu.indexOf("复制项目") > -1 && results.treeMoreMenu.indexOf("移动至文件夹") > -1 && results.treeMoreMenu.indexOf("删除") > -1, "team-space and card project menus expose the same full action set"],
       [!results.allNode, "team space has no misleading All files node"],
       [!results.staleSeen, "cached cloud projects never flash before the server list arrives"],
@@ -186,7 +186,7 @@ let browser = null;
       [results.second.team === "第二团队" && results.second.tree.indexOf("团队二项目") > -1 && results.second.tree.indexOf("团队一项目") < 0, "switching team reloads folders and projects"],
       [results.second.cards.length === 1 && results.second.cards[0] === "团队二项目", "project cards are scoped to the selected team"],
       [results.resourceProjects.join(",") === "team-two-project" && results.componentProjects.join(",") === "team-two-project", "team resources and components are scoped to the selected team"],
-      [results.teams.join(",") === "云图团队,第二团队,第三团队", "creating a team from the menu persists it"],
+      [results.teams.join(",") === "蓝兔团队,第二团队,第三团队", "creating a team from the menu persists it"],
       [errors.length === 0, "no uncaught page errors: " + errors.join(" | ")]
     ];
     checks.forEach((check) => console.log((check[0] ? "ok   - " : "FAIL - ") + check[1]));

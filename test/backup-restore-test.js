@@ -167,9 +167,9 @@ const b64 = (value) => Buffer.from(String(value), "utf8").toString("base64url");
       backupHealth: results.after.backupOk === true,
       metrics: results.after.metricsStatus === 200 &&
         results.after.metricsDenied === 401 &&
-        results.after.metricsText.indexOf("yuntu_up 1") > -1 &&
-        results.after.metricsText.indexOf("yuntu_backup_ok 1") > -1,
-      oldDataKeptAside: results.preRestoreCopies.some((name) => name.indexOf("yuntu.pre-restore") === 0) &&
+        results.after.metricsText.indexOf("lantu_up 1") > -1 &&
+        results.after.metricsText.indexOf("lantu_backup_ok 1") > -1,
+      oldDataKeptAside: results.preRestoreCopies.some((name) => name.indexOf("lantu.pre-restore") === 0) &&
         results.preRestoreCopies.some((name) => name.indexOf("files.pre-restore") === 0)
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);

@@ -83,7 +83,8 @@
         "</span></div>" +
         '<pre class="cm-preview" data-cm-preview></pre>' +
         '<p class="cm-error" data-cm-error hidden></p>' +
-        (canEdit ? '<div class="cm-actions"><button type="button" class="cm-primary" data-cm-save>保存映射</button><button type="button" class="cm-danger" data-cm-delete>删除映射</button></div>' : "") +
+        /* a mapping not saved yet has nothing to delete: it is given up, not removed */
+        (canEdit ? '<div class="cm-actions"><button type="button" class="cm-primary" data-cm-save>保存映射</button>' + (opts.isNew ? '<button type="button" class="cm-cancel" data-cm-cancel>取消</button>' : '<button type="button" class="cm-danger" data-cm-delete>删除映射</button>') + "</div>" : "") +
       "</div>";
     var refresh = function () {
       var draft = read(host);
@@ -151,6 +152,7 @@
         });
         return;
       }
+      if (event.target.closest("[data-cm-cancel]") && opts.onCancel) opts.onCancel();
       if (event.target.closest("[data-cm-delete]") && opts.onDelete) {
         var removal = opts.onDelete(host._cmHash);
         if (removal && typeof removal.catch === "function") removal.catch(function (failure) {

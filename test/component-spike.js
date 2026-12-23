@@ -204,8 +204,16 @@ function sketchReport(file) {
 }
 
 const figma = figmaReport(path.join(fixtureDir, "medium-complex.fig"));
-const sketchFiles = ["real-symbols.sketch", "real-library-symbols.sketch", "antdesign-kit.sketch"];
+/* The Ant Design kit is a third-party file that is not distributed with the
+   repository (README, "测试"). Its checks are left out without the file. */
+const hasKit = fs.existsSync(path.join(fixtureDir, "antdesign-kit.sketch"));
+const sketchFiles = ["real-symbols.sketch", "real-library-symbols.sketch"].concat(hasKit ? ["antdesign-kit.sketch"] : []);
 const sketch = sketchFiles.map((name) => sketchReport(path.join(fixtureDir, name)));
+
+function kit(name, test) {
+  if (!hasKit) return [name, true, true];
+  return [name, test(sketch.find((entry) => entry.file === "antdesign-kit.sketch")), false];
+}
 
 const checks = [
   ["figma symbols found", figma.totals.symbols >= 1],
@@ -216,19 +224,11 @@ const checks = [
     const item = sketch.find((entry) => entry.file === "real-symbols.sketch");
     return item.totals.masterRecords >= 1 && item.totals.instances === 1 && item.totals.resolvedInstances === 1;
   })()],
-  ["antdesign kit exposes library masters", (() => {
-    const item = sketch.find((entry) => entry.file === "antdesign-kit.sketch");
-    return item.totals.foreignMasters >= 40 && item.totals.masterRecords >= 40;
-  })()],
-  ["antdesign kit resolves real instances and classifies empty placeholders", (() => {
-    const item = sketch.find((entry) => entry.file === "antdesign-kit.sketch");
-    return item.totals.instances >= 500 && item.totals.resolvedInstances >= 250 &&
-      item.totals.emptySymbolIds >= 200 && item.totals.missingMasters === 0;
-  })()],
-  ["name alone is not a unique component key", (() => {
-    const item = sketch.find((entry) => entry.file === "antdesign-kit.sketch");
-    return item.totals.duplicateNames > 0;
-  })()],
+  kit("antdesign kit exposes library masters", (item) => item.totals.foreignMasters >= 40 && item.totals.masterRecords >= 40),
+  kit("antdesign kit resolves real instances and classifies empty placeholders", (item) =>
+    item.totals.instances >= 500 && item.totals.resolvedInstances >= 250 &&
+    item.totals.emptySymbolIds >= 200 && item.totals.missingMasters === 0),
+  kit("name alone is not a unique component key", (item) => item.totals.duplicateNames > 0),
   ["component names are present", sketch.every((item) => item.sampleComponents.every((entry) => entry.name && entry.key))]
 ];
 
@@ -236,7 +236,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   figma,
   sketch,
-  checks: checks.map(([name, ok]) => (ok ? "ok   - " : "FAIL - ") + name),
+  checks: checks.map(([name, ok, skipped]) => (skipped ? "skip - " : ok ? "ok   - " : "FAIL - ") + name),
   ok: checks.every(([, ok]) => ok)
 };
 fs.writeFileSync(path.join(outDir, "component-spike.json"), JSON.stringify(report, null, 2));

@@ -113,10 +113,10 @@
   </style>
 </head>
 <body>
-  <h1>发送到云图</h1>
-  <p class="sub">把选中的 Frame / Component / Instance 导出为 PNG，并作为设计稿发送到你的云图项目。图片用于显示，文字/形状图层用于标注。</p>
+  <h1>发送到蓝兔</h1>
+  <p class="sub">把选中的 Frame / Component / Instance 导出为 PNG，并作为设计稿发送到你的蓝兔项目。图片用于显示，文字/形状图层用于标注。</p>
 
-  <label for="server">云图服务端</label>
+  <label for="server">蓝兔服务端</label>
   <input id="server" type="url" placeholder="https://design.example.com">
 
   <label for="token">项目 API Token（需要「允许写入」）</label>
@@ -148,7 +148,7 @@
 
   <div class="row" style="margin-top: 14px;">
     <button id="read" type="button">读取选中画板</button>
-    <button id="send" class="primary" type="button" disabled>发送到云图</button>
+    <button id="send" class="primary" type="button" disabled>发送到蓝兔</button>
   </div>
 
   <div id="status" class="status">请选择画板，然后点击「读取选中画板」。</div>
@@ -351,7 +351,7 @@
         if (msg.type === "design") {
           design = msg.design;
           $("send").disabled = false;
-          setStatus("已读取 " + (msg.count || (design.artboards || []).length) + " 张画板，点击「发送到云图」。", "ok");
+          setStatus("已读取 " + (msg.count || (design.artboards || []).length) + " 张画板，点击「发送到蓝兔」。", "ok");
           return;
         }
         if (msg.type === "error") {

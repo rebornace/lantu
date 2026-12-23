@@ -1,5 +1,5 @@
-/* 云图 Adobe XD 插件：把选中的画板导出 PNG + 图层树，通过
-   /api/plugin/designs 发送到自己的云图服务器。Token 只保存在本机 XD 插件里。 */
+/* 蓝兔 Adobe XD 插件：把选中的画板导出 PNG + 图层树，通过
+   /api/plugin/designs 发送到自己的蓝兔服务器。Token 只保存在本机 XD 插件里。 */
 "use strict";
 
 const application = require("application");
@@ -43,8 +43,8 @@ let designNames = {};
 
 async function loadDesigns() {
   if (!panel) return;
-  const base = String(panel.querySelector("#yuntuBase").value || "").trim().replace(/\/+$/, "");
-  const token = String(panel.querySelector("#yuntuToken").value || "").trim();
+  const base = String(panel.querySelector("#lantuBase").value || "").trim().replace(/\/+$/, "");
+  const token = String(panel.querySelector("#lantuToken").value || "").trim();
   if (!base || !token) return;
   try {
     const response = await fetch(base + "/api/plugin/designs", {
@@ -53,7 +53,7 @@ async function loadDesigns() {
     const body = await response.json().catch(function () { return null; });
     if (!response.ok) return;
     const rows = (body && body.designs) || [];
-    const select = panel.querySelector("#yuntuTarget");
+    const select = panel.querySelector("#lantuTarget");
     designNames = {};
     const options = ['<option value="">新建设计稿</option>'].concat(rows.map(function (row) {
       designNames[row.id] = row.name || row.id;
@@ -107,7 +107,7 @@ function selectedArtboards(selection, root, all) {
 
 async function exportArtboard(artboard, scale) {
   const folder = await fs.getTemporaryFolder();
-  const name = "yuntu-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".png";
+  const name = "lantu-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".png";
   const file = await folder.createFile(name, { overwrite: true });
   await application.createRenditions([{
     node: artboard,
@@ -158,7 +158,7 @@ async function buildDesign(artboards, values) {
 }
 
 function setStatus(text, isError) {
-  const el = panel && panel.querySelector("#yuntuStatus");
+  const el = panel && panel.querySelector("#lantuStatus");
   if (!el) return;
   el.textContent = text || "";
   el.className = isError ? "is-error" : "";
@@ -166,11 +166,11 @@ function setStatus(text, isError) {
 
 async function send(useAll) {
   if (busy) return;
-  const baseInput = panel.querySelector("#yuntuBase");
-  const tokenInput = panel.querySelector("#yuntuToken");
-  const nameInput = panel.querySelector("#yuntuName");
-  const scaleInput = panel.querySelector("#yuntuScale");
-  const targetInput = panel.querySelector("#yuntuTarget");
+  const baseInput = panel.querySelector("#lantuBase");
+  const tokenInput = panel.querySelector("#lantuToken");
+  const nameInput = panel.querySelector("#lantuName");
+  const scaleInput = panel.querySelector("#lantuScale");
+  const targetInput = panel.querySelector("#lantuTarget");
   const values = {
     base: String(baseInput.value || "").trim().replace(/\/+$/, ""),
     token: String(tokenInput.value || "").trim(),
@@ -179,7 +179,7 @@ async function send(useAll) {
     target: String(targetInput.value || "")
   };
   saveSettings(values);
-  if (!values.base) return setStatus("请先填写云图服务器地址", true);
+  if (!values.base) return setStatus("请先填写蓝兔服务器地址", true);
   if (!values.token) return setStatus("请先在项目设置 → 开发者创建写入 Token", true);
   const artboards = selectedArtboards(scenegraph.selection, scenegraph.root, useAll);
   if (!artboards.length) return setStatus(useAll ? "当前文档没有画板" : "请先选择至少一个画板", true);
@@ -213,7 +213,7 @@ async function send(useAll) {
       values.target = body.design.id;
       saveSettings(values);
       await loadDesigns();
-      if (panel.querySelector("#yuntuTarget")) panel.querySelector("#yuntuTarget").value = values.target;
+      if (panel.querySelector("#lantuTarget")) panel.querySelector("#lantuTarget").value = values.target;
     }
   } catch (error) {
     setStatus((error && error.message) || String(error), true);
@@ -226,51 +226,51 @@ async function send(useAll) {
 function createPanel() {
   const values = settings();
   const root = document.createElement("div");
-  root.className = "yuntu-panel";
+  root.className = "lantu-panel";
   root.innerHTML = `
     <style>
-      .yuntu-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 12px; color: #2f2e3f; }
-      .yuntu-title { font-size: 14px; font-weight: 700; }
-      .yuntu-sub { color: #8a8f99; line-height: 1.5; font-size: 11px; }
-      .yuntu-field { display: flex; flex-direction: column; gap: 4px; }
-      .yuntu-field span { color: #5f6b7a; font-size: 11px; }
-      .yuntu-field input, .yuntu-field select { height: 28px; padding: 0 7px; border: 1px solid #d9dde5; border-radius: 5px; background: #fff; color: #2f2e3f; font-size: 12px; }
-      .yuntu-row { display: flex; gap: 6px; }
-      .yuntu-row button { flex: 1 1 0; min-height: 30px; border: 1px solid #2878ff; border-radius: 6px; background: #2878ff; color: #fff; font-size: 12px; }
-      .yuntu-row button.secondary { background: #fff; color: #2878ff; }
-      .yuntu-row button:disabled { opacity: .5; }
-      .yuntu-status { min-height: 18px; color: #1d9e63; font-size: 11px; line-height: 1.5; }
-      .yuntu-status.is-error { color: #c0392b; }
-      .yuntu-select { display: flex; gap: 8px; align-items: center; }
-      .yuntu-select select { flex: 1 1 auto; }
+      .lantu-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 12px; color: #2f2e3f; }
+      .lantu-title { font-size: 14px; font-weight: 700; }
+      .lantu-sub { color: #8a8f99; line-height: 1.5; font-size: 11px; }
+      .lantu-field { display: flex; flex-direction: column; gap: 4px; }
+      .lantu-field span { color: #5f6b7a; font-size: 11px; }
+      .lantu-field input, .lantu-field select { height: 28px; padding: 0 7px; border: 1px solid #d9dde5; border-radius: 5px; background: #fff; color: #2f2e3f; font-size: 12px; }
+      .lantu-row { display: flex; gap: 6px; }
+      .lantu-row button { flex: 1 1 0; min-height: 30px; border: 1px solid #2878ff; border-radius: 6px; background: #2878ff; color: #fff; font-size: 12px; }
+      .lantu-row button.secondary { background: #fff; color: #2878ff; }
+      .lantu-row button:disabled { opacity: .5; }
+      .lantu-status { min-height: 18px; color: #1d9e63; font-size: 11px; line-height: 1.5; }
+      .lantu-status.is-error { color: #c0392b; }
+      .lantu-select { display: flex; gap: 8px; align-items: center; }
+      .lantu-select select { flex: 1 1 auto; }
     </style>
-    <div class="yuntu-title">云图 · 发送到云图</div>
-    <div class="yuntu-sub">选中画板后发送 PNG 和文字/形状图层。图片填充保留在画板预览里，原型交互不导入。</div>
-    <label class="yuntu-field"><span>服务器</span><input id="yuntuBase" type="url" value="${values.base.replace(/"/g, "&quot;")}" placeholder="https://design.example.com"></label>
-    <label class="yuntu-field"><span>写入 Token</span><input id="yuntuToken" type="password" value="${values.token.replace(/"/g, "&quot;")}" placeholder="ytk_..."></label>
-    <label class="yuntu-field"><span>设计稿名称（可选）</span><input id="yuntuName" type="text" value="${values.name.replace(/"/g, "&quot;")}" placeholder="留空使用 XD 文档名"></label>
-    <label class="yuntu-field"><span>目标设计稿</span><select id="yuntuTarget"><option value="">新建设计稿</option></select></label>
-    <div class="yuntu-select"><span class="yuntu-field"><span>导出倍率</span></span><select id="yuntuScale"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select></div>
-    <div class="yuntu-row">
-      <button id="yuntuSend" type="button">发送选中的画板</button>
-      <button id="yuntuAll" type="button" class="secondary">发送全部画板</button>
+    <div class="lantu-title">蓝兔 · 发送到蓝兔</div>
+    <div class="lantu-sub">选中画板后发送 PNG 和文字/形状图层。图片填充保留在画板预览里，原型交互不导入。</div>
+    <label class="lantu-field"><span>服务器</span><input id="lantuBase" type="url" value="${values.base.replace(/"/g, "&quot;")}" placeholder="https://design.example.com"></label>
+    <label class="lantu-field"><span>写入 Token</span><input id="lantuToken" type="password" value="${values.token.replace(/"/g, "&quot;")}" placeholder="ytk_..."></label>
+    <label class="lantu-field"><span>设计稿名称（可选）</span><input id="lantuName" type="text" value="${values.name.replace(/"/g, "&quot;")}" placeholder="留空使用 XD 文档名"></label>
+    <label class="lantu-field"><span>目标设计稿</span><select id="lantuTarget"><option value="">新建设计稿</option></select></label>
+    <div class="lantu-select"><span class="lantu-field"><span>导出倍率</span></span><select id="lantuScale"><option value="1">1x</option><option value="2">2x</option><option value="3">3x</option></select></div>
+    <div class="lantu-row">
+      <button id="lantuSend" type="button">发送选中的画板</button>
+      <button id="lantuAll" type="button" class="secondary">发送全部画板</button>
     </div>
-    <div class="yuntu-status" id="yuntuStatus"></div>
-    <div class="yuntu-sub">Token 只保存在本机插件设置，不写入设计稿。一次最多 20 张画板。</div>
+    <div class="lantu-status" id="lantuStatus"></div>
+    <div class="lantu-sub">Token 只保存在本机插件设置，不写入设计稿。一次最多 20 张画板。</div>
   `;
-  root.querySelector("#yuntuScale").value = String(values.scale);
-  root.querySelector("#yuntuSend").addEventListener("click", function () { send(false); });
-  root.querySelector("#yuntuAll").addEventListener("click", function () { send(true); });
-  ["yuntuBase", "yuntuToken", "yuntuName", "yuntuScale", "yuntuTarget"].forEach(function (id) {
+  root.querySelector("#lantuScale").value = String(values.scale);
+  root.querySelector("#lantuSend").addEventListener("click", function () { send(false); });
+  root.querySelector("#lantuAll").addEventListener("click", function () { send(true); });
+  ["lantuBase", "lantuToken", "lantuName", "lantuScale", "lantuTarget"].forEach(function (id) {
     root.querySelector("#" + id).addEventListener("change", function () {
       saveSettings({
-        base: String(root.querySelector("#yuntuBase").value || "").trim(),
-        token: String(root.querySelector("#yuntuToken").value || "").trim(),
-        name: String(root.querySelector("#yuntuName").value || "").trim(),
-        scale: Number(root.querySelector("#yuntuScale").value) || 2,
-        target: String(root.querySelector("#yuntuTarget").value || "")
+        base: String(root.querySelector("#lantuBase").value || "").trim(),
+        token: String(root.querySelector("#lantuToken").value || "").trim(),
+        name: String(root.querySelector("#lantuName").value || "").trim(),
+        scale: Number(root.querySelector("#lantuScale").value) || 2,
+        target: String(root.querySelector("#lantuTarget").value || "")
       });
-      if (id === "yuntuBase" || id === "yuntuToken") loadDesigns();
+      if (id === "lantuBase" || id === "lantuToken") loadDesigns();
     });
   });
   return root;
@@ -301,6 +301,6 @@ function update(selection) {
 
 module.exports = {
   panels: {
-    yuntuPanel: { show: show, hide: hide, update: update }
+    lantuPanel: { show: show, hide: hide, update: update }
   }
 };

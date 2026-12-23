@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { bearerToken, fail } from "../http";
 import type { Context } from "../context";
 import { decodeEntities } from "../html-entities";
+import { fetchChecked } from "../services/fetch-guard";
 
 /* Lanhu's own web client reads a project through these endpoints. We reuse
    them so a project can be migrated without exporting anything by hand. The
@@ -90,6 +91,21 @@ function isLanhuApi(target: string): boolean {
   }
 }
 
+/* Where a request to Lanhu may go: https on 443, a host of Lanhu's own or of
+   its picture CDN. It is checked before the request is sent and again for
+   every redirect (fetchChecked), so a picture or an API answer that leads to
+   another host, or down to plain http, is refused instead of followed. */
+function lanhuTargetAllowed(url: URL): boolean {
+  return url.protocol === "https:" && !url.username && !url.password &&
+    (!url.port || url.port === "443") && imageHostAllowed(url.hostname);
+}
+
+/* The Cookie is Lanhu's login: it goes to Lanhu's own API and to no other host,
+   not even one a redirect from there names. */
+function lanhuHeaders(url: URL, cookie: string, extra: Record<string, string>): Record<string, string> {
+  return { ...LANHU_HEADERS, ...extra, ...(cookie && isLanhuApi(url.href) ? { Cookie: cookie } : {}) };
+}
+
 async function fetchResponse(target: string, cookie: string, accept = "application/json"): Promise<Response> {
   let lastStatus = "";
   /* Only Lanhu's own API needs the Cookie and the request spacing. Layer
@@ -107,9 +123,9 @@ async function fetchResponse(target: string, cookie: string, accept = "applicati
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
     try {
-      const response = await fetch(target, {
-        headers: { ...LANHU_HEADERS, Accept: accept, ...(api && cookie ? { Cookie: cookie } : {}) },
-        redirect: "follow",
+      const response = await fetchChecked(target, {
+        allow: lanhuTargetAllowed,
+        headers: (url) => lanhuHeaders(url, cookie, { Accept: accept }),
         signal: controller.signal
       });
       if (response.status === 418 || response.status === 429) {
@@ -148,11 +164,11 @@ async function postLanhuJson(pathname: string, cookie: string, body: unknown, wh
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    const response = await fetch(target, {
+    const response = await fetchChecked(target, {
+      allow: lanhuTargetAllowed,
       method: "POST",
-      headers: { ...LANHU_HEADERS, Cookie: cookie, "content-type": "application/json", "real-path": "/item" },
+      headers: (url) => lanhuHeaders(url, cookie, { "content-type": "application/json", "real-path": "/item" }),
       body: JSON.stringify(body || {}),
-      redirect: "follow",
       signal: controller.signal
     });
     if (response.status === 401 || response.status === 403) throw new Error("蓝湖登录已过期，请重新复制 Cookie");
@@ -274,7 +290,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post<{ Body: { teamId?: string; cookie?: string; folderId?: string } }>("/api/lanhu/team-tree", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号", "unauthorized");
     const teamId = String((req.body || {}).teamId || "").trim();
     if (!teamId) return fail(reply, 400, "缺少蓝湖团队 id", "bad_team");
     let cookie: string;
@@ -293,7 +309,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post<{ Body: { cookie?: string } }>("/api/lanhu/teams", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号后才能读取蓝湖团队", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号后才能读取蓝湖团队", "unauthorized");
     let cookie: string;
     try {
       cookie = cleanCookie((req.body || {}).cookie);
@@ -327,7 +343,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post<{ Body: { teamId?: string; cookie?: string } }>("/api/lanhu/team-projects", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号后才能读取蓝湖项目", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号后才能读取蓝湖项目", "unauthorized");
     const teamId = String((req.body || {}).teamId || "").trim();
     if (!teamId) return fail(reply, 400, "缺少蓝湖团队 id", "bad_team");
     let cookie: string;
@@ -367,7 +383,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post<{ Body: { url?: string; cookie?: string } }>("/api/lanhu/project", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号后才能导入蓝湖项目", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号后才能导入蓝湖项目", "unauthorized");
     let parsed;
     try {
       parsed = parseProjectUrl(String((req.body || {}).url || ""));
@@ -452,7 +468,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post<{ Body: { url?: string; cookie?: string; designId?: string } }>("/api/lanhu/design", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号后才能导入蓝湖项目", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号后才能导入蓝湖项目", "unauthorized");
     let parsed;
     try {
       parsed = parseProjectUrl(String((req.body || {}).url || ""));
@@ -507,7 +523,7 @@ export function lanhuRoutes(app: FastifyInstance, ctx: Context) {
 
   app.get<{ Querystring: { url?: string; process?: string } }>("/api/lanhu/image", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录云图账号后才能导入蓝湖项目", "unauthorized");
+    if (!user) return fail(reply, 401, "需要先登录蓝兔账号后才能导入蓝湖项目", "unauthorized");
     let target;
     try {
       target = safeImageUrl(String((req.query || {}).url || ""));

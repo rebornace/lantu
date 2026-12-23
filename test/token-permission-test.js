@@ -93,7 +93,7 @@ function design(text) {
     req.on("end", () => {
       let parsed = null;
       try { parsed = JSON.parse(body || "{}"); } catch (error) { parsed = { raw: body }; }
-      hookReceived.push({ event: String(req.headers["x-yuntu-event"] || ""), body: parsed });
+      hookReceived.push({ event: String(req.headers["x-lantu-event"] || ""), body: parsed });
       res.writeHead(200, { "content-type": "text/plain" });
       res.end("ok");
     });

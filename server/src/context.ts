@@ -15,12 +15,14 @@ import { createNotifier } from "./services/notifier";
 import { createSliceService } from "./services/slices";
 import { createRenderer } from "./services/renderer";
 import { createWebhookService } from "./services/webhooks";
+import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
 
 export interface Context {
   config: Config;
   db: Db;
   auth: Auth;
   storage: StorageDriver;
+  uploads: UploadSpool;
   users: ReturnType<typeof usersRepo>;
   sessions: ReturnType<typeof sessionsRepo>;
   teams: ReturnType<typeof teamsRepo>;
@@ -93,6 +95,7 @@ export async function createContext(): Promise<Context> {
     db,
     auth,
     storage: createStorage(config.storage),
+    uploads: createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes }),
     users,
     sessions,
     teams,

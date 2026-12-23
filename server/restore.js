@@ -50,7 +50,7 @@ function main() {
   fs.mkdirSync(dataDir, { recursive: true });
   const at = stamp();
   if (fs.existsSync(dbPath)) {
-    const keep = path.join(dataDir, "yuntu.pre-restore-" + at + ".sqlite");
+    const keep = path.join(dataDir, "lantu.pre-restore-" + at + ".sqlite");
     fs.copyFileSync(dbPath, keep);
     console.log("当前数据库已另存: " + keep);
   }

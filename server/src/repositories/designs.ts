@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 import { sql } from "kysely";
 import type { Db } from "../db";
 import type { DesignRow } from "../types";
+import { sanitizeDesignVectors } from "../services/svg-sanitize";
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -362,7 +363,10 @@ export function designsRepo(db: Db) {
        earlier copy instead of stacking a second one. The copy it replaces is
        kept in design_versions, so nothing is lost. */
     async save(projectId: string, fileId: string | null, input: DesignInput, at: string): Promise<DesignMeta> {
-      const json = JSON.stringify(input.body);
+      /* The vectors are rebuilt from an allow-list here, so what is stored can
+         be drawn, exported and turned into code without another look. */
+      const body = sanitizeDesignVectors(input.body);
+      const json = JSON.stringify(body);
       const packed = await gzip(Buffer.from(json, "utf8"));
       const existing = await db
         .selectFrom("designs")
@@ -391,7 +395,7 @@ export function designsRepo(db: Db) {
           .where("project_id", "=", projectId)
           .where("id", "=", input.id)
           .execute();
-        await indexDesign(input.id, projectId, designSearchText(input.body, input.name), unchanged ? existing.updated_at : at);
+        await indexDesign(input.id, projectId, designSearchText(body, input.name), unchanged ? existing.updated_at : at);
         return {
           id: input.id,
           name: input.name,
@@ -423,7 +427,7 @@ export function designsRepo(db: Db) {
           updated_at: at
         })
         .execute();
-      await indexDesign(input.id, projectId, designSearchText(input.body, input.name), at);
+      await indexDesign(input.id, projectId, designSearchText(body, input.name), at);
       return {
         id: input.id,
         name: input.name,

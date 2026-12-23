@@ -11,7 +11,7 @@ const designA = {
     name: "首页", width: 375, height: 812, background: "#F5F7FA",
     palette: [{ hex: "#2878FF", alpha: 1 }],
     layers: [
-      { name: "标题", kind: "text", x: 24, y: 40, w: 220, h: 30, text: { content: "开始使用云图", family: "PingFang SC", size: 24, weight: "600", lineHeight: 32, letterSpacing: 0, color: { hex: "#1F2126", alpha: 1 } } },
+      { name: "标题", kind: "text", x: 24, y: 40, w: 220, h: 30, text: { content: "开始使用蓝兔", family: "PingFang SC", size: 24, weight: "600", lineHeight: 32, letterSpacing: 0, color: { hex: "#1F2126", alpha: 1 } } },
       { name: "按钮", kind: "shape", x: 24, y: 120, w: 160, h: 44, radius: 8, fill: { hex: "#2878FF", alpha: 1 }, shadow: "0 4px 12px rgba(40, 120, 255, 0.3)" },
       { name: "渐变", kind: "shape", x: 24, y: 200, w: 200, h: 80, gradient: "linear-gradient(90deg, #FF6B35 0%, #F7C948 100%)" },
       { name: "透明", kind: "shape", x: 0, y: 0, w: 10, h: 10, fill: { hex: "#FFFFFF", alpha: 0.5 }, radius: 8 },
@@ -52,7 +52,7 @@ const checks = [
   [blue && blue.count === 2 && blue.designs.length === 1, "colour count and source"],
   [alpha && alpha.count === 1, "alpha colour kept separately"],
   [tokens.colors.some((color) => color.hex === "#FF6B35") && tokens.colors.some((color) => color.hex === "#F7C948"), "gradient colours"],
-  [title && title.family === "PingFang SC" && title.count === 1 && title.sample === "开始使用云图", "typography"],
+  [title && title.family === "PingFang SC" && title.count === 1 && title.sample === "开始使用蓝兔", "typography"],
   [body && body.weight === "400" && body.count === 1, "body typography"],
   [tokens.typography.every((type) => type.size !== 99), "placeholder skipped"],
   [tokens.radii.some((radius) => radius.value === "8px" && radius.count === 2), "radius count"],

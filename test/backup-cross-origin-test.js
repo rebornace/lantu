@@ -11,7 +11,7 @@ const zlib = require("zlib");
 const browser = process.env.BROWSER || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const root = path.join(__dirname, "..", "dist");
 const outDir = path.join(__dirname, "out");
-const downloads = path.join(os.tmpdir(), "lanhu-backup-dl-" + Date.now());
+const downloads = path.join(os.tmpdir(), "lantu-backup-dl-" + Date.now());
 const profile = path.join(os.tmpdir(), "chrome-backup-" + Date.now());
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(downloads, { recursive: true });
@@ -41,7 +41,7 @@ function makePng(w, h) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
-const pngPath = path.join(os.tmpdir(), "lanhu-backup-png-" + Date.now() + ".png");
+const pngPath = path.join(os.tmpdir(), "lantu-backup-png-" + Date.now() + ".png");
 fs.writeFileSync(pngPath, makePng(200, 140));
 
 const debugPort = 9801;
@@ -204,9 +204,22 @@ const getJson = (port, p) => new Promise((res, rej) => http.get({ host: "127.0.0
     })`);
     await shot("backup-05-opened-B");
 
+    /* --- 6. a file written before the rename still loads; other tags do not */
+    results.formatTags = await ev(`(async () => {
+      const out = {};
+      const cases = [["old", "lanhu-craft-backup"], ["current", "lantu-backup"], ["other", "something-else"]];
+      for (const [name, format] of cases) {
+        try { await window.LHBackup.merge({ format: format, projects: [] }); out[name] = "merged"; }
+        catch (error) { out[name] = error.message; }
+      }
+      return out;
+    })()`);
+
     results.checks = {
-      backupWritten: results.backupFile.format === "lanhu-craft-backup" && results.backupFile.designs >= 1 &&
+      backupWritten: results.backupFile.format === "lantu-backup" && results.backupFile.designs >= 1 &&
         results.backupFile.projects.indexOf("备份测试项目") > -1,
+      formatTags: results.formatTags.old === "merged" && results.formatTags.current === "merged" &&
+        results.formatTags.other === "这不是项目备份文件",
       newOriginStartsEmpty: results.atB_before.cards.length === 0 &&
         results.atB_before.projects.indexOf("备份测试项目") === -1,
       restoredProject: results.atB_after.projects.indexOf("备份测试项目") > -1,

@@ -1,13 +1,22 @@
 {
-  "name": "lanhu-workbench-rebuild",
+  "name": "lantu",
   "version": "1.0.0",
   "private": true,
-  "description": "Static rebuild of the Lanhu sign-in page and signed-in workbench",
+  "description": "蓝兔（Lantu）：可私有部署的设计稿标注、评审与交付平台",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rebornace/lantu.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "node build.js",
+    "notices": "node third-party-notices.js",
     "server:build": "tsc -p server/tsconfig.json",
     "serve": "node --no-warnings server/index.js",
-    "cli": "node cli/yuntu.js",
+    "cli": "node cli/lantu.js",
     "backup": "node server/backup.js",
     "restore": "node server/restore.js",
     "restore:remote": "node server/restore-remote.js",
@@ -32,6 +41,8 @@
     "test:ci": "node --no-warnings test/ci-relay-test.js",
     "test:lanhu": "node --no-warnings test/lanhu-diff-test.js",
     "test:lanhu-api": "node --no-warnings test/lanhu-api-test.js",
+    "test:hardening": "node --no-warnings test/hardening-test.js",
+    "test:svg-safe": "node --no-warnings test/svg-sanitize-test.js",
     "test:lanhu-team-tree": "node --no-warnings test/lanhu-team-tree-test.js",
     "test:lanhu-directory-ui": "node --no-warnings test/lanhu-directory-ui-test.js",
     "test:lanhu-single-import": "node --no-warnings test/lanhu-single-import-test.js",
@@ -84,7 +95,8 @@
     "test:component-library": "node --no-warnings test/component-library-test.js",
     "test:component-code-map": "node --no-warnings test/component-code-map-test.js",
     "test:component-map-ui": "node --no-warnings test/component-map-ui-test.js",
-    "scan:components": "node --no-warnings test/component-scan.js"
+    "scan:components": "node --no-warnings test/component-scan.js",
+    "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1171.0",
@@ -95,10 +107,8 @@
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.8",
     "kysely": "^0.29.9",
-    "mqtt": "^5.14.1",
     "openfig-core": "^0.4.1",
-    "sharp": "^0.35.5",
-    "trystero": "^0.27.0"
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

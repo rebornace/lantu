@@ -12,7 +12,8 @@ function json(body) {
 }
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = async function (input, init) {
+
+async function answer(input, init) {
   const url = String(input);
   const headers = (init && init.headers) || {};
   const cookie = headers.Cookie || headers.cookie || "";
@@ -121,8 +122,35 @@ globalThis.fetch = async function (input, init) {
       }
     });
   }
-  if (url.indexOf("https://cdn.lanhuapp.com/cover.png") === 0) {
+  if (url.indexOf("https://cdn.lanhuapp.com/cover.png") === 0 || url.indexOf("http://cdn.lanhuapp.com/cover.png") === 0) {
     return new Response(png, { status: 200, headers: { "content-type": "image/png" } });
   }
+  /* A CDN address that leads somewhere else: to a host inside the server's own
+     network, to the same picture over plain http, or to another allowed address. */
+  if (url.indexOf("https://cdn.lanhuapp.com/redirect.png") === 0) {
+    return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } });
+  }
+  if (url.indexOf("http://169.254.169.254/latest/meta-data/") === 0) {
+    return new Response("instance-metadata", { status: 200, headers: { "content-type": "text/plain" } });
+  }
+  if (url.indexOf("https://cdn.lanhuapp.com/down.png") === 0) {
+    return new Response(null, { status: 302, headers: { location: "http://cdn.lanhuapp.com/cover.png" } });
+  }
+  if (url.indexOf("https://cdn.lanhuapp.com/moved.png") === 0) {
+    return new Response(null, { status: 302, headers: { location: "https://cdn.lanhuapp.com/cover.png" } });
+  }
   return realFetch(input, init);
+}
+
+/* Like the real fetch: a redirect is followed for a caller that did not say
+   `redirect: "manual"`, and every hop of it is written to the log. */
+globalThis.fetch = async function (input, init) {
+  const response = await answer(input, init);
+  const status = response.status;
+  if ((status === 301 || status === 302 || status === 303 || status === 307 || status === 308) &&
+    !(init && init.redirect === "manual")) {
+    const location = response.headers.get("location");
+    if (location) return globalThis.fetch(location, init);
+  }
+  return response;
 };

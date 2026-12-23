@@ -892,7 +892,7 @@
     }).catch(function () { return ""; });
   }
 
-  /* Compare a Lanhu project list with artboards already imported into Yuntu.
+  /* Compare a Lanhu project list with artboards already imported into Lantu.
      `existing` is [{ designId, designName, board }]; a board is matched by
      lanhuId first, then by name. A changed Lanhu update time wins over size. */
   function diffProject(project, designs, existing) {
