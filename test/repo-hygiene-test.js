@@ -93,6 +93,9 @@ check("no private key or service token is in the files" + (secrets.length ? ": "
 const ignore = text.get(".gitignore") || "";
 check(".gitignore keeps the local configuration and data out", /^\.env\s*$/m.test(ignore) && /^server\/data\/\s*$/m.test(ignore) && /^\.zcode\/\s*$/m.test(ignore));
 check("package-lock.json is kept, so that an install can be repeated", files.includes("package-lock.json"));
+/* kept out on purpose: the plans and designs made with an agent stay on the machine of the owner */
+const notes = files.filter((file) => file.startsWith("docs/superpowers/"));
+check("the planning notes under docs/superpowers/ are not in the repository", notes.length === 0, notes.slice(0, 6).join(", "));
 
 /* ---------- the private strings ---------- */
 const fromConfig = git(["config", "--get", "hygiene.deny"]);
