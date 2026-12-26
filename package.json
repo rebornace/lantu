@@ -20,6 +20,7 @@
     "backup": "node server/backup.js",
     "restore": "node server/restore.js",
     "restore:remote": "node server/restore-remote.js",
+    "test": "node test/run-all.js",
     "test:server": "node --no-warnings test/server-test.js",
     "test:cloud": "node --no-warnings test/cloud-flow.js",
     "test:design-delete": "node --no-warnings test/design-delete-test.js",

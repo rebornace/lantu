@@ -121,6 +121,8 @@ npm run serve       # http://127.0.0.1:8787 ；服务端源码有变动时会自
 
 ## 测试
 
+`npm test` 按顺序跑完 `package.json` 里全部 `test:*` 脚本，同一时刻只跑一个；每个测试的完整输出和汇总写在 `test/out/all/`。只跑其中几个用 `ONLY=cloud,live npm test`（名字不带 `test:` 前缀），单个测试的时限默认 5 分钟，用 `TEST_LIMIT_MS` 调整；超时的测试会连同它启动的服务端和浏览器一起被结束。`.github/workflows/ci.yml` 在每次推送到 `main` 和每个 pull request 上做同样的事（Linux，用运行器自带的 Chrome）。
+
 用无头浏览器走的测试都经 `test/browser.js` 找 Chrome / Edge：按系统探测默认安装位置（Windows、macOS、Linux），装在别处时设置 `CHROME_PATH` 指向可执行文件（与服务端切图渲染读的是同一个变量）；浏览器的用户目录建在系统临时目录下，不落在仓库里。
 
 `test/hardening-test.js`（`npm run test:hardening`）用一次性数据库起真实服务端，验证代理信任（`TRUST_PROXY` 不设、`never`、`loopback` 和内网地址对端）、分享密码的两种锁定、分享页读取限流、蓝湖图片代理不跟随跳转到内网地址或降级到 http、出站读取的逐跳校验、`Content-Security-Policy` 响应头与 `index.html` 的 meta 一致、设备登录不打开设有密码的账号、健康检查与指标对外说什么，以及上传：256 MB 的文件上传时服务器内存峰值只多二十来 MB、超限和中断不留临时文件、启动时清理残留、S3 收到的字节和发送的一致且是一次普通的 PUT、非 JSON 的请求体只有上传接口读取；最后核对示例配置的默认值和生产编排的透传。`test/svg-sanitize-test.js`（`npm run test:svg-safe`）验证矢量 SVG 的白名单重建（恶意样本、随机串、页面打包与服务端一致、导入器写出的每个矢量重建后不变、真实页面和分享页绘制时不带事件、标注页/代码页/演示/分享页不违反内容安全策略、从磁盘直接打开时策略同样生效）。`test/kiwi-safe-test.js`（`npm run test:kiwi-safe`）把 Figma `.fig` 的 schema 读取与原库做差分：三份真实文件、随机损坏的字节、每种字段类型的随机消息，以及整条导入链路前后产物一致。
