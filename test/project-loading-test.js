@@ -60,9 +60,26 @@ function getJson(p) {
     await ev("window.__resolveDesigns([]); true");
     await sleep(500);
     results.empty = await ev("(() => { const loading = document.getElementById('pjLoading'); return { loading: !!loading && !loading.hidden, empty: !document.getElementById('pjEmpty').hidden, world: document.getElementById('pjWorld').style.display }; })()");
+
+    /* The same while the first check of the server connection is still on its
+       way: the designs are read from the server once it is over, so until then
+       the page keeps waiting and does not show the project as empty. */
+    await ev("window.__realStatus = YTCloud.status; YTCloud.status = function () { return Object.assign({}, window.__realStatus(), { checking: true }); }; true");
+    await ev("location.hash = '#/item'; true");
+    await sleep(300);
+    await ev("location.hash = '#/item/project/stage?tid=demo-team&pid=empty-project'; true");
+    await sleep(250);
+    await ev("window.__resolveDesigns([]); true");
+    await sleep(500);
+    results.checking = await ev("(() => { const loading = document.getElementById('pjLoading'); return { loading: !!loading && !loading.hidden, empty: !document.getElementById('pjEmpty').hidden, world: document.getElementById('pjWorld').style.display }; })()");
+    await ev("YTCloud.status = window.__realStatus; window.dispatchEvent(new CustomEvent('yt-cloud', { detail: window.__realStatus() })); true");
+    await sleep(500);
+    results.checked = await ev("(() => { const loading = document.getElementById('pjLoading'); return { loading: !!loading && !loading.hidden, empty: !document.getElementById('pjEmpty').hidden, world: document.getElementById('pjWorld').style.display }; })()");
     const checks = [
       [results.pending.loading && !results.pending.empty && results.pending.world === "none", "project detail shows loading instead of the upload empty state"],
       [!results.empty.loading && results.empty.empty, "a genuinely empty project shows the upload state after loading"],
+      [results.checking.loading && !results.checking.empty, "while the server connection is still being checked, the project waits in the loading state"],
+      [!results.checked.loading && results.checked.empty, "once the check is over without a server, an empty project shows the upload state"],
       [errors.length === 0, "no uncaught page errors: " + errors.join(" | ")]
     ];
     checks.forEach((check) => console.log((check[0] ? "ok   - " : "FAIL - ") + check[1]));

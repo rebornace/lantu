@@ -197,6 +197,9 @@ let browser = null;
     await waitFor("!document.getElementById('pjShareDialog').hidden");
     check("share opens the shared dialog on the prototype link", await ev("(() => { const a=document.querySelector('#pjShareMode [data-share-mode].is-active'); return !!a && a.getAttribute('data-share-mode') === 'prototype' && document.querySelector('#pjShareMode [data-share-mode=project]'); })()"));
     check("the share dialog sits over the still-running demo", await ev("!document.getElementById('pjPrototypeDemo').hidden"));
+    /* the box first holds the address of the browser, then the link the server gave;
+       the switch has to follow the latter, so that one is waited for */
+    await waitFor("document.getElementById('pjShareLink').value.indexOf('/prototype') >= 0");
     await ev("document.querySelector('#pjShareMode [data-share-mode=project]').click(); true");
     check("share dialog switches back to the project link", await ev("document.querySelector('#pjShareMode [data-share-mode].is-active').getAttribute('data-share-mode') === 'project' && document.getElementById('pjShareLink').value.indexOf('/prototype') < 0"));
     await ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); true");

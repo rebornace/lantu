@@ -5346,7 +5346,9 @@
         cloud.getProject(state.pid)
       ]).then(function (results) {
         shareInfo.project = results[2] || null;
-        shareInfo.share = results[1] || results[0] || null;
+        /* the settings carry no address of their own: the link is the one the write gave */
+        var settings = results[1] || results[0] || null;
+        shareInfo.share = settings && results[0] && results[0].url ? Object.assign({ url: results[0].url }, settings) : settings;
         if (results[0] && results[0].url) $("pjShareLink").value = shareLinkForMode(results[0].url);
         renderShareSettings();
       });
@@ -17088,6 +17090,8 @@
         var cloudUpdated = 0;
         var cloudRemoved = 0;
         try {
+          await cloudChecked();
+          if (loadSeq !== state.loadSeq || state.pid !== pid) return;
           var synced = await syncDesignsFromCloud(pid, list);
           if (synced) {
             list = synced.list;
@@ -17169,6 +17173,25 @@
         else window.setTimeout(poll, 80);
       };
       poll();
+    });
+  }
+
+  /* Resolves once the connection to the server has been checked. A project
+     opened while that first check is still on its way would be read as having
+     no designs, and shown empty. */
+  function cloudChecked() {
+    var cloud = window.YTCloud;
+    if (!cloud || !cloud.status || !cloud.status().checking) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var timer = 0;
+      var finish = function () {
+        window.removeEventListener("yt-cloud", finish);
+        window.clearTimeout(timer);
+        resolve();
+      };
+      /* the check gives up on its own after a moment; this is for a page that missed it */
+      timer = window.setTimeout(finish, 5000);
+      window.addEventListener("yt-cloud", finish);
     });
   }
 
