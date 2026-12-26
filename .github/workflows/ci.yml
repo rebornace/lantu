@@ -1,5 +1,8 @@
 # The whole suite on every push to main and every pull request, on Linux, with
-# the Chrome the runner brings along.
+# the Chrome the runner brings along. test/repo-hygiene-test.js reads the
+# strings that are private to the owner from the repository's secret
+# HYGIENE_DENY, and looks through the whole history as well, so the checkout is
+# a complete one.
 name: ci
 
 on:
@@ -14,8 +17,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      HYGIENE_DENY: ${{ secrets.HYGIENE_DENY }}
+      HYGIENE_HISTORY: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22

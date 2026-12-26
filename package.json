@@ -98,6 +98,7 @@
     "test:component-code-map": "node --no-warnings test/component-code-map-test.js",
     "test:component-map-ui": "node --no-warnings test/component-map-ui-test.js",
     "scan:components": "node --no-warnings test/component-scan.js",
+    "test:repo-hygiene": "node --no-warnings test/repo-hygiene-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },
   "dependencies": {
