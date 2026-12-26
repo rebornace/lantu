@@ -171,6 +171,32 @@ function getJson(p) {
     results.asked = { onTab, onNetwork, signedOut, whileOnline, timed };
     await ev("YTCloud.status = window.__realStatus; YTCloud.setBase(''); YTCloud.probe = window.__realProbe; localStorage.removeItem('yt_account'); DI.save = window.__realSave; true");
 
+    /* An ask for the account that comes to nothing while the page is on its
+       way out, as it does when a refresh cuts it off, is no answer about the
+       saved session: the sign-in stays for the page that comes. One that comes
+       to nothing while the page stays goes as a start goes with a session the
+       server does not know. The health check is answered in the page, and the
+       sign-in and the sign-out are stood in for; the rest is the real thing. */
+    const saved = "({ account: localStorage.getItem('yt_account'), token: localStorage.getItem('yt_cloud_token'), signedOut: window.__signedOut, hash: location.hash })";
+    const standIn = "window.__realSignIn = YTCloud.signIn; window.__realSignOut = YTCloud.signOut; window.__realFetch = window.fetch;" +
+      "window.fetch = function (input) { var url = typeof input === 'string' ? input : (input && input.url) || ''; return /\\/api\\/health/.test(url)" +
+      " ? Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) : window.__realFetch.apply(this, arguments); };" +
+      "YTCloud.signOut = function () { window.__signedOut += 1; localStorage.removeItem('yt_cloud_token'); localStorage.removeItem('yt_cloud_account'); };" +
+      "YTCloud.signIn = function () { return Promise.resolve(null); };";
+    const keepThePage = "localStorage.setItem('yt_account', 'owner@example.com'); localStorage.setItem('yt_cloud_token', 'saved-session'); window.__signedOut = 0;";
+    const before = await ev("location.hash");
+    await ev(standIn + "YTCloud.setBase('http://127.0.0.1:9'); " + keepThePage + "window.dispatchEvent(new Event('pagehide')); YTCloud.probe(); true");
+    await sleep(700);
+    results.leaving = await ev(saved);
+    await ev("window.dispatchEvent(new Event('pageshow')); YTCloud.probe(); true");
+    await sleep(700);
+    results.staying = await ev(saved);
+    /* the start's own check of the session, made when the workbench opens */
+    await ev(keepThePage + "window.dispatchEvent(new Event('pagehide')); location.hash = '#/item'; true");
+    await sleep(700);
+    results.leavingAtStart = await ev(saved);
+    await ev("window.dispatchEvent(new Event('pageshow')); window.fetch = window.__realFetch; YTCloud.setBase(''); localStorage.removeItem('yt_account'); true");
+
     const checks = [
       [results.pending.loading && !results.pending.empty && results.pending.world === "none", "project detail shows loading instead of the upload empty state"],
       [!results.empty.loading && results.empty.empty, "a genuinely empty project shows the upload state after loading"],
@@ -184,6 +210,9 @@ function getJson(p) {
       [results.inStep.designs.join() === "cloud-design-1" && results.inStep.listCalls === 1, "a project read from the server in the first place is not read again"],
       [onTab === 1 && onNetwork === 2 && signedOut === 2 && whileOnline === 2, "coming back to the tab or to the network asks again, for a browser that signed in and only while out of reach"],
       [timed === 3, "a stretch out of reach is asked again by itself a few seconds on"],
+      [results.leaving.account === "owner@example.com" && results.leaving.token === "saved-session" && results.leaving.signedOut === 0 && results.leaving.hash === before, "an ask for the account that comes to nothing while the page is on its way out does not throw the saved sign-in away"],
+      [!results.staying.account && !results.staying.token && results.staying.signedOut === 1 && /^#\/main\/home\?scene=password/.test(results.staying.hash), "one that comes to nothing while the page stays clears it and goes to the password step, as a start does"],
+      [results.leavingAtStart.account === "owner@example.com" && results.leavingAtStart.token === "saved-session" && results.leavingAtStart.signedOut === 0 && results.leavingAtStart.hash === "#/item", "the start's own check of the session keeps it the same way"],
       [errors.length === 0, "no uncaught page errors: " + errors.join(" | ")]
     ];
     checks.forEach((check) => console.log((check[0] ? "ok   - " : "FAIL - ") + check[1]));

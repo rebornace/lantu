@@ -3703,6 +3703,7 @@
       }
       return window.YTCloud.signIn(account).then(function (user) {
         if (!user) {
+          if (cloudPageLeaving) return null;
           state.signedIn = false;
           state.sessionExpired = true;
           clearSavedAccount();
@@ -3757,6 +3758,13 @@
   var cloudOutageAt = 0;
   var cloudResumeTimer = 0;
   var cloudResuming = false;
+
+  /* Set from the moment the page is on its way out (a refresh, a closing tab)
+     until it is shown again. The asks it still has on their way come to
+     nothing then, which is no answer about the saved session: to clear it for
+     that would send the person back to the password step for a refresh made
+     while the account was being checked again. */
+  var cloudPageLeaving = false;
 
   /* An account that was signed in on this browser; the one typed on the
      password step is not saved, and nothing is to be made up for it. */
@@ -3818,6 +3826,7 @@
     window.YTCloud.signIn(account).then(function (user) {
       if (user) return cloudSignedIn();
       if (!window.YTCloud.status().online) return null;
+      if (cloudPageLeaving) return null;
       /* the server is there and does not know the saved session: what a start
          does with it */
       state.signedIn = false;
@@ -3840,6 +3849,8 @@
   }
 
   function initCloudRetry() {
+    window.addEventListener("pagehide", function () { cloudPageLeaving = true; });
+    window.addEventListener("pageshow", function () { cloudPageLeaving = false; });
     if (!window.YTCloud || !window.YTCloud.onChange) return;
     window.YTCloud.onChange(onCloudStatus);
     window.addEventListener("online", function () { retryCloud(5000); });
