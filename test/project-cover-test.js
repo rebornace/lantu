@@ -107,7 +107,7 @@ let browser = null;
     const preset = await request("PATCH", "/api/projects/cover-proj", token, { cover: "web" });
     results.preset = { status: preset.status, cover: preset.json && preset.json.project && preset.json.project.cover };
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-cover-" + Date.now())}`,

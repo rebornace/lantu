@@ -153,7 +153,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       }
     }
 
-    const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+    const edge = require("./browser").executable;
     browser = spawn(edge, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
       "--remote-debugging-port=" + debugPort, "--window-size=1600,1000",
       "--user-data-dir=" + path.join(temp, "edge"), base + "/#/item"], { stdio: "ignore" });

@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const figurl = require("../src/figma-url.js");
 
-const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chrome = require("./browser").executable;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
 fs.mkdirSync(outDir, { recursive: true });
@@ -100,7 +100,7 @@ design.render = "layers";
 (async () => {
   const port = 9300 + Math.floor(Math.random() * 400);
   const child = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--remote-debugging-port=${port}`,
-    "--window-size=1200,900", `--user-data-dir=./AppData/Local\\Temp\\edge-fidelity-${Date.now()}`,
+    "--window-size=1200,900", `--user-data-dir=${require("./browser").profileDir("edge-fidelity-")}`,
     "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?tid=demo-team&pid=demo-project"], { stdio: "ignore" });
   try {
     let target;

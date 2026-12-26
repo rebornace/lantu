@@ -8,12 +8,12 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const chrome = process.env.CHROME || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chrome = require("./browser").executable;
 const root = path.join(__dirname, "..", "dist");
 // The rebuild no longer imports .fig, so the upload half uses a real .sketch.
 const fig = process.env.FIG || path.join(__dirname, "fixtures", "training-cases.sketch");
 const outDir = path.join(__dirname, "out");
-const profile = path.join(process.env.TEMP || "./AppData/Local\\Temp", "chrome-origin-" + Date.now());
+const profile = require("./browser").profileDir("chrome-origin-");
 fs.mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

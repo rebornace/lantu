@@ -117,7 +117,7 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     await request("PATCH", "/api/projects/live-proj", ownerToken, { approvalEnabled: true });
     await request("PUT", "/api/projects/live-proj/designs/live-design", ownerToken, designWithText("第一版标题"));
 
-    browser = spawn("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "edge-live-project-" + Date.now())}`,
@@ -223,7 +223,13 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     const reviewRow = commentRows.json.comments.filter((row) => row.body.indexOf("验收评论") > -1)[0];
     const otherRow = commentRows.json.comments.filter((row) => row.body.indexOf("实时评论") > -1)[0];
     await ev(`document.getElementById('pjDeliveryBtn').click()`);
-    await waitFor(`!document.getElementById('pjDeliveryBoard').hidden && document.querySelectorAll('#pjBoardBody .pj-board-card').length >= 1`, 15000);
+    /* the board opens on what it was last told and follows the live channel from
+       there: wait for the second comment to have reached it before reading */
+    await waitFor(`(() => {
+      if (document.getElementById('pjDeliveryBoard').hidden) return false;
+      if (document.querySelectorAll('#pjBoardBody .pj-board-card').length < 1) return false;
+      return document.getElementById('pjBoardSummary').innerText.replace(/\\s+/g, ' ').indexOf('评论待处理 2') > -1;
+    })()`, 25000);
     results.deliveryBefore = await ev(`document.getElementById('pjBoardSummary').innerText.replace(/\\s+/g, ' ').trim()`);
     await request("PATCH", "/api/projects/live-proj/comments/" + encodeURIComponent(reviewRow.id), memberToken, { status: "approved" });
     await request("PATCH", "/api/projects/live-proj/comments/" + encodeURIComponent(otherRow.id), memberToken, { status: "approved" });

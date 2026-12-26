@@ -13,7 +13,7 @@ const dbPath = path.join(temp, "cloud.sqlite");
 const storageDir = path.join(temp, "files");
 const port = 9100 + Math.floor(Math.random() * 200);
 const base = "http://127.0.0.1:" + port;
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const fig = path.join(appDir, "test", "fixtures", "medium-complex.fig");
 const sketch = path.join(appDir, "test", "fixtures", "login.sketch");
 fs.mkdirSync(outDir, { recursive: true });
@@ -59,7 +59,7 @@ const debugPort = 9400 + Math.floor(Math.random() * 200);
 const browser = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
-  `--user-data-dir=./AppData/Local\\Temp\\edge-cloud-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-cloud-")}`,
   base + "/#/item"
 ], { stdio: "ignore" });
 

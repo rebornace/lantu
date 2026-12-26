@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = Number(process.env.PORT || 9809);
 const url = process.argv[2] || "http://127.0.0.1:60809/";
 const width = Number(process.argv[3] || 390);
@@ -14,7 +14,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, `--window-size=${width},900`,
-  `--user-data-dir=./AppData/Local\\Temp\\edge-phone-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-phone-")}`,
   url
 ], { stdio: "ignore" });
 

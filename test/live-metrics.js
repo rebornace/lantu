@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = Number(process.env.PORT || 9805);
 const url = process.argv[2] || "https://lanhuapp.com/sso/";
 const tag = process.argv[3] || "orig";
@@ -14,7 +14,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, "--window-size=1440,900",
-  `--user-data-dir=./AppData/Local\\Temp\\edge-metrics-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-metrics-")}`,
   url
 ], { stdio: "ignore" });
 

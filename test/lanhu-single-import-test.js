@@ -6,7 +6,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const appDir = path.join(__dirname, "..");
 const port = 9950 + Math.floor(Math.random() * 9);
 const dist = path.join(appDir, "dist", "index.html");

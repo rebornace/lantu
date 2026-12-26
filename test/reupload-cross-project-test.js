@@ -86,7 +86,7 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     const teamId = createdA.json.project.teamId;
     await request("POST", "/api/projects", token, { id: "cross-b", name: "跨项目乙" });
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-cross-" + Date.now())}`,

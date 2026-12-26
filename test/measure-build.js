@@ -3,7 +3,7 @@ const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9893;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const width = Number(process.argv[2] || 1440);
@@ -12,7 +12,7 @@ const height = Number(process.argv[3] || 900);
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, `--window-size=${width},${height}`,
-  `--user-data-dir=./AppData/Local\\Temp\\edge-measure-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-measure-")}`,
   "file:///" + dist.replace(/\\/g, "/") + "#/item"
 ], { stdio: "ignore" });
 

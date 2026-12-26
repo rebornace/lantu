@@ -122,7 +122,7 @@ const hookRecords = [];
     await request("POST", "/api/projects/ps-proj/members", token, { userId: byAccount["designer@example.com"].userId, role: "editor" });
     const createdShare = await request("POST", "/api/projects/ps-proj/share", token, { expiresInDays: 14, allowDownload: false, password: "oldpass" });
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-ps-" + Date.now())}`,

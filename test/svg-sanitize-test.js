@@ -20,7 +20,7 @@ const dbPath = path.join(temp, "svg.sqlite");
 const port = 14420 + Math.floor(Math.random() * 80);
 const debugPort = port + 300;
 const base = "http://127.0.0.1:" + port;
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const checks = [];
 const check = (name, ok, detail) => { checks.push([name, !!ok, detail]); };
@@ -336,14 +336,27 @@ function pageChecks(ev, waitFor, send, teamId, shareToken) {
        and the browser is sent there for them — a visitor of a share link is
        not signed in and cannot ask the proxy. Those requests are answered
        here, so nothing leaves for Lanhu; a site the design merely names is
-       not asked at all. The cache is off, so each page asks for itself. */
+       not asked at all. The cache is off, and the share link is opened in a
+       document of its own: a picture a document has loaded already it keeps
+       in memory, and is not sent for again. */
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
     await send("Fetch.enable", { patterns: REMOTE.map((item) => ({ urlPattern: "*" + item.host + "*", requestStage: "Request" })) });
     asked.length = 0;
     const remote = async (open) => {
-      await ev(WATCH);
       asked.length = 0;
+      let listener = "";
+      if (open.load) {
+        /* the listener has to be in the new document before its first picture;
+           the blank page in between makes it a whole load, not a change of the
+           hash of the document that is open */
+        listener = (await send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH })).result.identifier;
+        await send("Page.navigate", { url: "about:blank" });
+        await waitFor("location.href === 'about:blank' && document.readyState === 'complete'");
+        await send("Page.navigate", { url: open.load });
+      } else {
+        await ev(WATCH);
+      }
       await open.open();
       await waitFor("document.querySelectorAll(" + JSON.stringify(open.root + " img[data-di-asset], " + open.root + " [data-di-bg]") + ").length >= 3");
       await sleep(1200);
@@ -355,6 +368,7 @@ function pageChecks(ev, waitFor, send, teamId, shareToken) {
       check(open.label + ": a site the design merely names is neither asked nor drawn", !asked.some((url) => /pictures\.example\.com/.test(url)) &&
         violations.some((line) => /img-src/.test(line) && /pictures\.example\.com/.test(line)) && widths.filter((width) => width === 0).length === 1,
         JSON.stringify(violations) + " " + asked.join(",") + " " + widths.join(","));
+      if (listener) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: listener });
     };
     await remote({
       label: "the annotation page",
@@ -370,8 +384,8 @@ function pageChecks(ev, waitFor, send, teamId, shareToken) {
     await remote({
       label: "the share page",
       root: "#shpvFrame",
+      load: base + "/#/share/" + shareToken,
       open: async () => {
-        await ev("location.hash = '#/share/" + shareToken + "'; true");
         await waitFor("!document.getElementById('sharePage').hidden && !document.getElementById('shpContent').hidden && !!document.querySelector('[data-shp-design]')");
         await ev("(() => { const all = Array.from(document.querySelectorAll('[data-shp-design]')); (all.find(n => n.textContent.indexOf('远程图片') > -1) || all[0]).click(); return true; })()");
       }

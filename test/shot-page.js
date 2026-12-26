@@ -20,7 +20,7 @@ const outDir = path.join(__dirname, "out");
 fs.mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const child = spawn(process.env.BROWSER || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+const child = spawn(require("./browser").executable, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, `--window-size=${width},${height}`,
   `--user-data-dir=${path.join(os.tmpdir(), "chrome-shot-" + Date.now())}`,

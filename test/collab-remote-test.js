@@ -4,7 +4,7 @@ const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const base = "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?pid=demo-project&room=REMOTE77";
 const ports = [9851, 9852];
@@ -13,7 +13,7 @@ function launch(port) {
   return spawn(edge, [
     "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
     `--remote-debugging-port=${port}`, "--window-size=1440,900",
-    `--user-data-dir=./AppData/Local\\Temp\\edge-remote-${port}-${Date.now()}`,
+    `--user-data-dir=${require("./browser").profileDir("edge-remote-")}`,
     base
   ], { stdio: "ignore" });
 }

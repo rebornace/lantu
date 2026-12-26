@@ -99,7 +99,7 @@ let browser = null;
     await request("POST", "/api/projects", token, { id: "slice-proj", name: "切图标记测试", category: "mobile" });
     await request("PUT", "/api/projects/slice-proj/designs/slice-design", token, design);
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-slice-mark-" + Date.now())}`,

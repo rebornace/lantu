@@ -7,7 +7,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const browser = process.env.BROWSER || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const browser = require("./browser").executable;
 const port = 9803;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -11,7 +11,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-project-delete-ui-"));
 const port = 12180 + Math.floor(Math.random() * 60);
 const debugPort = port + 300;
 const base = "http://127.0.0.1:" + port;
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")], {

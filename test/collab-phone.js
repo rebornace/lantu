@@ -2,11 +2,11 @@ const { spawn } = require("child_process");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9861;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const out = path.join(__dirname, "out");
-const child = spawn(edge, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", `--remote-debugging-port=${port}`, "--window-size=390,844", `--user-data-dir=./AppData/Local\\Temp\\edge-cp-${Date.now()}`, "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?pid=demo-project&room=PHONE1"], { stdio: "ignore" });
+const child = spawn(edge, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", `--remote-debugging-port=${port}`, "--window-size=390,844", `--user-data-dir=${require("./browser").profileDir("edge-cp-")}`, "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?pid=demo-project&room=PHONE1"], { stdio: "ignore" });
 function getJson(p) { return new Promise((res, rej) => { http.get({ host: "127.0.0.1", port, path: p }, r => { let d = ""; r.on("data", c => d += c); r.on("end", () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on("error", rej); }); }
 (async () => {
   let page;

@@ -6,7 +6,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const chrome = require("./browser").executable;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
 fs.mkdirSync(outDir, { recursive: true });
@@ -59,7 +59,7 @@ const mockSource = `(() => {
 (async () => {
   const port = 9700 + Math.floor(Math.random() * 200);
   const child = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--remote-debugging-port=${port}`,
-    "--window-size=1440,900", `--user-data-dir=./AppData/Local\\Temp\\chrome-upgrade-${Date.now()}`,
+    "--window-size=1440,900", `--user-data-dir=${require("./browser").profileDir("chrome-upgrade-")}`,
     "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?tid=demo-team&pid=demo-project"], { stdio: "ignore" });
   try {
     let target;

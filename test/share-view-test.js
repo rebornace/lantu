@@ -152,7 +152,7 @@ let browser = null;
     results.currentTitle = current.json && current.json.design.artboards[0].layers[0].text.content;
 
     /* browser: version picker, old board and watermark */
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-share-view-" + Date.now())}`,

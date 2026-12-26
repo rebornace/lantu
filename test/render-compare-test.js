@@ -15,20 +15,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-compare-"));
 const port = 9860 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;
 const debugPort = port + 100;
-const edgeCandidates = [
-  process.env.CHROME_PATH,
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable"
-];
-const browserPath = edgeCandidates.find((file) => {
-  if (!file) return false;
-  try { return fs.statSync(file).isFile(); } catch (error) { return false; }
-});
+const browserPath = require("./browser").find();
 
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(downloadDir, { recursive: true });

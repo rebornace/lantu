@@ -123,7 +123,7 @@ let browser = null;
     });
     await request("PATCH", "/api/projects/board-proj/comments/" + approved.json.comment.id, token, { status: "approved" });
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-delivery-board-" + Date.now())}`,

@@ -6,11 +6,11 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9848 + Math.floor(Math.random() * 20);
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const child = spawn(edge, ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=" + port,
-  "--window-size=1440,900", "--user-data-dir=./AppData/Local\\Temp\\edge-detail-route-" + Date.now(),
+  "--window-size=1440,900", `--user-data-dir=${require("./browser").profileDir("edge-detail-route-")}`,
   "file:///" + dist.replace(/\\/g, "/") + "#/item/project/stage?tid=demo-team&pid=demo-project"], { stdio: "ignore" });
 
 function getJson(p) {

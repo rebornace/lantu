@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9800;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
@@ -13,7 +13,7 @@ const fig = "test/fixtures/large-sample.fig";
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, "--window-size=1440,900",
-  `--user-data-dir=./AppData/Local\\Temp\\edge-figstage-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-figstage-")}`,
   "file:///" + dist.replace(/\\/g, "/") + "#/item"
 ], { stdio: "ignore" });
 

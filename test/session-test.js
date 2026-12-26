@@ -5,10 +5,10 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const url = process.env.APP_URL || "http://127.0.0.1:63465/";
 const outDir = path.join(__dirname, "out");
-const profile = "./AppData/Local\\Temp\\edge-session-" + Date.now();
+const profile = require("./browser").profileDir("edge-session-");
 fs.mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

@@ -103,7 +103,7 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     const put = await api("/api/projects/proj-cloud-designs/designs/design-cloud-1", { method: "PUT", body: design }, token);
     results.seeded = { putStatus: put.status, artboards: put.json && put.json.design && put.json.design.artboards };
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-cloud-designs-" + Date.now())}`,

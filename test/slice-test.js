@@ -14,26 +14,9 @@ const port = 9800 + Math.floor(Math.random() * 150);
 const externalBase = process.env.LANTU_TEST_BASE || "";
 const base = externalBase || "http://127.0.0.1:" + port;
 
-function findBrowser() {
-  const explicit = process.env.CHROME_PATH;
-  if (explicit) {
-    try { return fs.statSync(explicit).isFile(); } catch (error) { return false; }
-  }
-  return [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable"
-  ].some((file) => { try { return fs.statSync(file).isFile(); } catch (error) { return false; } });
-}
-
 const hasBrowser = process.env.LANTU_TEST_RENDERER === "0" ? false
   : process.env.LANTU_TEST_RENDERER === "1" ? true
-    : findBrowser();
+    : !!require("./browser").find();
 
 const server = externalBase ? null : spawn(process.execPath, [path.join(appDir, "server", "index.js")], {
   cwd: appDir,

@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const browser = process.env.BROWSER || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const browser = require("./browser").executable;
 const root = path.join(__dirname, "..", "dist");
 const outDir = path.join(__dirname, "out");
 const downloads = path.join(os.tmpdir(), "lantu-backup-dl-" + Date.now());

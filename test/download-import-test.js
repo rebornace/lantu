@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9798;
 const outDir = path.join(__dirname, "out");
 const downloadDir = path.join(outDir, "downloads-import");
@@ -29,7 +29,7 @@ fs.mkdirSync(downloadDir, { recursive: true });
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, "--window-size=1440,900",
-  `--user-data-dir=./AppData/Local\\Temp\\edge-download-import-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-download-import-")}`,
   `http://127.0.0.1:${sitePort}/#/item/project/stage?tid=demo-team&pid=qa-import`
 ], { stdio: "ignore" });
 server.listen(sitePort);

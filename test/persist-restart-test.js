@@ -5,11 +5,11 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const url = process.env.APP_URL || "http://127.0.0.1:63465/";
 const fig = process.env.FIG || path.join(__dirname, "fixtures", "medium-complex.fig");
 const outDir = path.join(__dirname, "out");
-const profile = "./AppData/Local\\Temp\\edge-persist2-" + Date.now();
+const profile = require("./browser").profileDir("edge-persist2-");
 fs.mkdirSync(outDir, { recursive: true });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

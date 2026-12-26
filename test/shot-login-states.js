@@ -4,7 +4,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 
-const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const edge = require("./browser").executable;
 const port = 9899;
 const dist = path.join(__dirname, "..", "dist", "index.html");
 const outDir = path.join(__dirname, "out");
@@ -15,7 +15,7 @@ const [width, height, view, file] = [Number(process.argv[2] || 1440), Number(pro
 const child = spawn(edge, [
   "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
   `--remote-debugging-port=${port}`, `--window-size=${width},${height}`,
-  `--user-data-dir=./AppData/Local\\Temp\\edge-login-${Date.now()}`,
+  `--user-data-dir=${require("./browser").profileDir("edge-login-")}`,
   "file:///" + dist.replace(/\\/g, "/") + "#/main/" + view
 ], { stdio: "ignore" });
 

@@ -10,7 +10,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-tooltips-"));
 const port = 14220 + Math.floor(Math.random() * 60);
 const debugPort = port + 300;
 const base = "http://127.0.0.1:" + port;
-const edge = path.join(process.env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe");
+const edge = require("./browser").executable;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")], {
   cwd: appDir,
@@ -129,7 +129,8 @@ let browser = null;
 
     /* nothing icon-only on the annotation page is left without a label */
     await ev("location.hash = '#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=tooltip-proj&inspect=1&design=design-a&artboard=0'; true");
-    await waitFor("!document.getElementById('pjSpec').hidden");
+    /* the panel shows at once; the canvas and its zoom bar wait for the designs, and the count is of the whole page */
+    await waitFor("!document.getElementById('pjSpec').hidden && document.getElementById('pjLoading').hidden");
     results.audit = await ev(`(() => {
       let iconOnly = 0; const unlabeled = [];
       document.querySelectorAll("button, a, [role=button]").forEach((n) => {

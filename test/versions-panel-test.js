@@ -107,7 +107,7 @@ async function waitForServer() {
     const seeded = await api("/api/projects/proj-versions/designs/design-versions/versions", {}, token);
     results.seeded = { versions: seeded.json.versions.length, currentText: (await api("/api/projects/proj-versions/designs/design-versions", {}, token)).json.artboards[0].layers[0].text.content };
 
-    browser = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
+    browser = spawn(require("./browser").executable, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
       `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
       `--user-data-dir=${path.join(os.tmpdir(), "chrome-versions-" + Date.now())}`,
