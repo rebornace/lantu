@@ -163,7 +163,8 @@ let browser = null;
     await sleep(1200);
     await ev(`localStorage.setItem('yt_cloud_token', ${JSON.stringify(token)}); localStorage.setItem('yt_cloud_account', 'owner@example.com'); true`);
     await send("Page.navigate", { url: base + "/#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=board-proj" });
-    await waitFor(`!document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-screen').length > 0`);
+    /* the navigation is answered before the page has finished loading */
+    await waitFor(`document.getElementById('projectPage') && !document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-screen').length > 0`);
     await sleep(2500);
 
     await ev(`document.getElementById('pjDeliveryBtn').click()`);

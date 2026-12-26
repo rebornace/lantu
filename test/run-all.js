@@ -103,7 +103,9 @@ function run(name) {
     console.log("\n[" + result.status + "] " + result.name + "  (" + (result.ms / 1000).toFixed(1) + "s)");
     if (result.reason) console.log("  " + result.reason);
     const lines = String(result.output || "").split("\n").filter((line) => line.trim() !== "");
-    for (const line of lines.slice(-15)) console.log("  | " + line.slice(0, 400));
+    /* a line is cut late: the reason of an exception thrown in the page comes
+       at the end of one long line */
+    for (const line of lines.slice(-15)) console.log("  | " + line.slice(0, 2000));
   }
   if (results.some((result) => result.status !== "pass")) console.log("\nlogs: test/out/all/");
   process.exit(results.length && results.every((result) => result.status === "pass") ? 0 : 1);

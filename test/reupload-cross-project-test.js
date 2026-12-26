@@ -133,7 +133,8 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     };
     const openProject = async (pid) => {
       await send("Page.navigate", { url: base + "/#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=" + encodeURIComponent(pid) });
-      await waitFor(`!document.getElementById('projectPage').hidden`, 20000);
+      /* the navigation is answered before the page has finished loading */
+      await waitFor(`document.getElementById('projectPage') && !document.getElementById('projectPage').hidden`, 20000);
     };
     const uploadFirst = async () => {
       await waitFor(`!document.getElementById('pjEmptyUpload').hidden`, 15000);

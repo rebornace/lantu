@@ -171,7 +171,8 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     await sleep(1200);
     await waitFor(`Boolean(window.YTCloud.eventsState && window.YTCloud.eventsState().connected)`, 25000);
     await send("Page.navigate", { url: base + "/#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=live-proj" });
-    await waitFor(`!document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-board-item').length >= 1`, 25000);
+    /* the navigation is answered before the page has finished loading */
+    await waitFor(`document.getElementById('projectPage') && !document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-board-item').length >= 1`, 25000);
     await sleep(1200);
     results.opened = await ev(`({
       boards: document.querySelectorAll('.pj-board-item').length,

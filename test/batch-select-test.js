@@ -134,7 +134,8 @@ let browser = null;
     await sleep(1200);
     await ev(`localStorage.setItem('yt_cloud_token', ${JSON.stringify(token)}); localStorage.setItem('yt_cloud_account', 'owner@example.com'); true`);
     await send("Page.navigate", { url: base + "/#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=batch-proj" });
-    await waitFor(`!document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-board-item').length === 4`);
+    /* the navigation is answered before the page has finished loading */
+    await waitFor(`document.getElementById('projectPage') && !document.getElementById('projectPage').hidden && document.querySelectorAll('.pj-board-item').length === 4`);
 
     await ev(`(() => {
       const group = () => Array.from(document.querySelectorAll('.pj-group')).filter(g => g.querySelector('.pj-group-name').textContent === '设计稿 A')[0];
