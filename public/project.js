@@ -306,6 +306,11 @@
     return JSON.parse(JSON.stringify(data));
   }
 
+  function projectFolderTitle(meta) {
+    var folderNames = { demo: "演示项目", app: "移动端 App", web: "官网改版", brand: "品牌资产" };
+    return folderNames[meta.folder] || meta.folder || "团队项目";
+  }
+
   function boardId(gi, bi) {
     return "g" + gi + "-b" + bi;
   }
@@ -17085,8 +17090,7 @@
     closeShare();
     closeCommentPop();
     document.body.classList.add("is-project");
-    var folderNames = { demo: "演示项目", app: "移动端 App", web: "官网改版", brand: "品牌资产" };
-    $("pjMenuFolderTitle").textContent = folderNames[meta.folder] || meta.folder || "团队项目";
+    $("pjMenuFolderTitle").textContent = projectFolderTitle(meta);
     bind();
     renderAll();
     setTab("design");
@@ -17296,6 +17300,23 @@
     showOfflineNote(status);
     if (status && status.online && !status.checking) pullDesignsFromCloud();
   });
+
+  /* The name, the folder and the switcher of the open project are what the
+     list of the workbench says of it. The sign-in brings that list in once the
+     connection is there, so a page opened before it has arrived shows the
+     stand-in project until the workbench tells of the list; one the list does
+     not have keeps what the page shows of it. */
+  function followProjectList() {
+    if (!state.pid || $("projectPage").hidden) return;
+    var listed = projectList().filter(function (item) { return item.id === state.pid; })[0];
+    if (!listed) return;
+    state.project.name = listed.name || state.project.name;
+    $("pjName").textContent = listed.name;
+    document.title = listed.name + " - 蓝兔";
+    $("pjMenuFolderTitle").textContent = projectFolderTitle(listed);
+    renderProjectMenu();
+  }
+  document.addEventListener("yt-projects", followProjectList);
 
   function hideProjectPage() {
     if (!document.body.classList.contains("is-project")) return;

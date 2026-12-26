@@ -163,7 +163,7 @@ let browser = null;
     results.recovered = await waitFor("YTCloud.status().online && !!YTCloud.status().user && !!(window.__DI_DESIGNS && window.__DI_DESIGNS['reconnect-design'])", 25000);
     results.afterMs = Date.now() - askedAt;
     await sleep(800);
-    results.back = results.recovered ? await ev("({ online: YTCloud.status().online, user: !!YTCloud.status().user, designs: Object.keys(window.__DI_DESIGNS || {}).length, boards: document.querySelectorAll('.pj-board-item').length, empty: !document.getElementById('pjEmpty').hidden, note: !document.getElementById('pjOffline').hidden, text: window.__DI_DESIGNS['reconnect-design'].artboards[0].layers[0].text.content, chip: (document.querySelector('#wbCloudChip span') || {}).textContent || '' })") : null;
+    results.back = results.recovered ? await ev("({ online: YTCloud.status().online, user: !!YTCloud.status().user, designs: Object.keys(window.__DI_DESIGNS || {}).length, boards: document.querySelectorAll('.pj-board-item').length, empty: !document.getElementById('pjEmpty').hidden, note: !document.getElementById('pjOffline').hidden, text: window.__DI_DESIGNS['reconnect-design'].artboards[0].layers[0].text.content, name: document.getElementById('pjName').textContent, chip: (document.querySelector('#wbCloudChip span') || {}).textContent || '' })") : null;
     results.healthRefused = healthRefused;
 
     const checks = [
@@ -174,6 +174,7 @@ let browser = null;
       [results.recovered && results.afterMs < 20000, "the app asks again by itself once the server answers (" + results.afterMs + " ms)"],
       [!!results.back && results.back.online && results.back.user, "the sign-in that the failed start left out is made"],
       [!!results.back && results.back.designs === 1 && results.back.boards >= 1 && !results.back.empty && results.back.text === "服务端上的标题", "the open project shows the designs of the server"],
+      [!!results.back && results.back.name === "断线时打开的项目", "and takes its name from the list of projects the sign-in brings in"],
       [!!results.back && !results.back.note, "the note is gone once the server is back"],
       [errors.length === 0, "no uncaught page errors: " + errors.join(" | ")]
     ];

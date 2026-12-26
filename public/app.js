@@ -3668,6 +3668,8 @@
       wbSaveStoredProjects();
       renderWbCards();
       renderWbTree();
+      /* an open project page takes its name and its folder from this list */
+      document.dispatchEvent(new CustomEvent("yt-projects"));
     }
   }
 

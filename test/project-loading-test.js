@@ -144,6 +144,31 @@ function getJson(p) {
     await sleep(300);
     results.inStep = await ev(state);
 
+    /* The name and the folder of an open project are what the list of the
+       workbench says of it, and the sign-in brings that list in only once the
+       server answered. A page opened before that shows the stand-in project;
+       when the workbench tells of the list, the page follows it, and keeps
+       what it shows for a project the list does not have. The list and the
+       telling are stood in for; the listener is the real one. */
+    const identity = "(() => ({ name: document.getElementById('pjName').textContent, title: document.title, folder: document.getElementById('pjMenuFolderTitle').textContent, menu: Array.from(document.querySelectorAll('#pjMenuProjects .pj-menu-project')).map((node) => node.dataset.project).sort() }))()";
+    const lateList = [{ id: "late-project", name: "迟到的项目", type: "project", folder: "brand" }, { id: "other-project", name: "另一个项目", type: "project", folder: "all" }];
+    const tellOfTheList = (list) => "window.WB_PROJECTS = " + JSON.stringify(list) + "; document.dispatchEvent(new CustomEvent('yt-projects')); true";
+    await ev("window.__realProjects = window.WB_PROJECTS; " + tellOfTheList([]).replace(/; true$/, ";") + " location.hash = '#/item'; true");
+    await sleep(300);
+    await ev("location.hash = '#/item/project/stage?tid=demo-team&pid=late-project'; true");
+    await sleep(250);
+    await ev("window.__resolveDesigns([]); true");
+    await waitFor("!!(window.__DI_DESIGNS && window.__DI_DESIGNS['cloud-design-1'])");
+    await sleep(300);
+    results.beforeTheList = await ev(identity);
+    await ev(tellOfTheList(lateList));
+    await sleep(200);
+    results.afterTheList = await ev(identity);
+    await ev(tellOfTheList(lateList.slice(1)));
+    await sleep(200);
+    results.goneFromTheList = await ev(identity);
+    await ev("window.WB_PROJECTS = window.__realProjects; true");
+
     /* Coming back to the tab or to the network asks the server again: for a
        browser that signed in, only while the server is out of reach. A stretch
        out of reach is asked again by itself a few seconds on. The status and
@@ -208,6 +233,8 @@ function getJson(p) {
       [results.saved.some((ids) => ids.join() === "cloud-design-1"), "what came from the server is kept in this browser"],
       [results.mixed.designs.join() === "cloud-design-1,local-design-1", "what was kept here while the server was out of reach stays when its designs arrive"],
       [results.inStep.designs.join() === "cloud-design-1" && results.inStep.listCalls === 1, "a project read from the server in the first place is not read again"],
+      [results.beforeTheList.name !== "迟到的项目" && results.afterTheList.name === "迟到的项目" && results.afterTheList.title === "迟到的项目 - 蓝兔" && results.afterTheList.folder === "品牌资产" && results.afterTheList.menu.join() === "late-project,other-project", "a project opened before the sign-in brought in the list of projects shows the stand-in name, and its name, its folder and its switcher follow the list once it is in"],
+      [results.goneFromTheList.name === "迟到的项目", "a project the list does not have keeps what the page shows of it"],
       [onTab === 1 && onNetwork === 2 && signedOut === 2 && whileOnline === 2, "coming back to the tab or to the network asks again, for a browser that signed in and only while out of reach"],
       [timed === 3, "a stretch out of reach is asked again by itself a few seconds on"],
       [results.leaving.account === "owner@example.com" && results.leaving.token === "saved-session" && results.leaving.signedOut === 0 && results.leaving.hash === before, "an ask for the account that comes to nothing while the page is on its way out does not throw the saved sign-in away"],
