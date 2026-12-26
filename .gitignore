@@ -12,6 +12,7 @@ test/out/
 # agent/process workspaces
 .superpowers/
 .impeccable/
+.zcode/
 
 # planning notes kept out of the repository
 docs/superpowers/
@@ -19,6 +20,9 @@ docs/superpowers/
 # third-party sample files kept out of the repository (README says where to get them)
 test/fixtures/fig-how-to-ref.png
 test/fixtures/antdesign-kit.sketch
+# and the two the test scripts read by default, which live on the machine that runs them
+test/fixtures/large-sample.fig
+test/fixtures/home-deco-sample.fig
 
 # local logs
 *.log
