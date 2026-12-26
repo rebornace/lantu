@@ -20,6 +20,8 @@ jobs:
     env:
       HYGIENE_DENY: ${{ secrets.HYGIENE_DENY }}
       HYGIENE_HISTORY: "1"
+      # the Chromium of the runner does not start its sandbox; its Chrome does
+      CHROME_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v4
         with:

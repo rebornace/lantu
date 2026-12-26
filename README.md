@@ -121,9 +121,9 @@ npm run serve       # http://127.0.0.1:8787 ；服务端源码有变动时会自
 
 ## 测试
 
-`npm test` 按顺序跑完 `package.json` 里全部 `test:*` 脚本，同一时刻只跑一个；每个测试的完整输出和汇总写在 `test/out/all/`。只跑其中几个用 `ONLY=cloud,live npm test`（名字不带 `test:` 前缀），单个测试的时限默认 5 分钟，用 `TEST_LIMIT_MS` 调整；超时的测试会连同它启动的服务端和浏览器一起被结束。`.github/workflows/ci.yml` 在每次推送到 `main` 和每个 pull request 上做同样的事（Linux，用运行器自带的 Chrome）。
+`npm test` 按顺序跑完 `package.json` 里全部 `test:*` 脚本，同一时刻只跑一个；每个测试的完整输出和汇总写在 `test/out/all/`。只跑其中几个用 `ONLY=cloud,live npm test`（名字不带 `test:` 前缀），单个测试的时限默认 5 分钟，用 `TEST_LIMIT_MS` 调整；超时的测试会连同它启动的服务端和浏览器一起被结束。`.github/workflows/ci.yml` 在每次推送到 `main` 和每个 pull request 上做同样的事（Linux，`CHROME_PATH` 指向运行器自带的 Google Chrome，因为系统自带的 Chromium 在那里起不了沙箱）。
 
-用无头浏览器走的测试都经 `test/browser.js` 找 Chrome / Edge：按系统探测默认安装位置（Windows、macOS、Linux），装在别处时设置 `CHROME_PATH` 指向可执行文件（与服务端切图渲染读的是同一个变量）；浏览器的用户目录建在系统临时目录下，不落在仓库里。
+用无头浏览器走的测试都经 `test/browser.js` 找 Chrome / Edge：按系统探测默认安装位置（Windows、macOS、Linux；Linux 上先找 Chrome，理由同上），装在别处时设置 `CHROME_PATH` 指向可执行文件（与服务端切图渲染读的是同一个变量）；浏览器的用户目录建在系统临时目录下，不落在仓库里。
 
 `test/repo-hygiene-test.js`（`npm run test:repo-hygiene`）检查仓库是否可以公开：没有超过 5 MB 的文件，没有个人机器上的路径（`C:\Users\…`、`/Users/…`），没有私钥或服务令牌，`.env`、`server/data/`、`.zcode/` 被忽略，`docs/superpowers/` 下的规划笔记没有被跟踪。属于维护者个人的字符串不写在仓库里，由 `HYGIENE_DENY`（环境变量，CI 里是仓库的 secret）或本仓库的 `git config hygiene.deny` 给出，逗号或换行分隔；检查它们不出现在文件和本分支的提交里，`HYGIENE_HISTORY=1` 时再查全部历史的文件内容。克隆到一台新机器后执行一次 `git config hygiene.deny '…'` 即可。
 

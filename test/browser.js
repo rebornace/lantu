@@ -40,11 +40,14 @@ function find() {
           "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
           "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
         ]
+      /* Chrome before Chromium: on Ubuntu 23.10 and later the Chromium of the
+         system does not start its sandbox for an ordinary user and ends at
+         once, while Chrome starts */
       : [
-          "/usr/bin/chromium",
-          "/usr/bin/chromium-browser",
           "/usr/bin/google-chrome",
-          "/usr/bin/google-chrome-stable"
+          "/usr/bin/google-chrome-stable",
+          "/usr/bin/chromium",
+          "/usr/bin/chromium-browser"
         ];
   return usual.find(isFile) || "";
 }
