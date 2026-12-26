@@ -179,6 +179,8 @@
     specMode: false,
     overviewView: null,
     loadingDesigns: false,
+    designsFromServer: false,
+    pullingDesigns: false,
     approvalEnabled: false,
     specTab: "props",
     specLang: "css",
@@ -4994,6 +4996,15 @@
     if (count) {
       $("pjStaleText").textContent = count + " 个设计稿由旧版解析器生成";
     }
+  }
+
+  /* Only where a server is expected: a browser that never had one is in local
+     mode on purpose and has nothing to connect to. */
+  function showOfflineNote(status) {
+    var note = $("pjOffline");
+    if (!note) return;
+    if (!status) status = window.YTCloud && window.YTCloud.status ? window.YTCloud.status() : null;
+    note.hidden = !(status && status.base && !status.online && !status.checking);
   }
 
   function figmaLinkOf(design) {
@@ -15486,6 +15497,10 @@
       openUploadDialog();
       toast("重新上传同一份设计文件，会替换旧记录并使用新版解析");
     });
+    /* one more check of the server; the rest follows from its answer */
+    if ($("pjOffline")) $("pjOffline").addEventListener("click", function () {
+      if (window.YTCloud && window.YTCloud.probe) window.YTCloud.probe().catch(function () { /* still out of reach */ });
+    });
     $("pjEmptyUpload").addEventListener("click", openUploadDialog);
     $("pjEmptySample").addEventListener("click", useSampleUpload);
     if ($("pjEmptyCloud")) $("pjEmptyCloud").addEventListener("click", restoreCloudFiles);
@@ -16967,6 +16982,8 @@
     loadProjectApproval(pid);
     state.baseGroups = state.project.groups.slice();
     state.designs = {};
+    state.designsFromServer = false;
+    state.pullingDesigns = false;
     state.canvasGroups = [];
     state.designGroups = {};
     state.canvasElements = [];
@@ -17047,6 +17064,7 @@
     }
     $("projectPage").hidden = false;
     $("projectPage").classList.remove("pj-fullscreen", "pj-spec-open", "pj-spec-page");
+    showOfflineNote();
     $("pjSpHead").hidden = true;
     $("pjSpCrumb").hidden = true;
     $("pjSpHelp").hidden = true;
@@ -17089,10 +17107,12 @@
         var cloudPulled = 0;
         var cloudUpdated = 0;
         var cloudRemoved = 0;
+        var fromServer = false;
         try {
           await cloudChecked();
           if (loadSeq !== state.loadSeq || state.pid !== pid) return;
           var synced = await syncDesignsFromCloud(pid, list);
+          fromServer = serverWithinReach();
           if (synced) {
             list = synced.list;
             cloudPulled = synced.pulled;
@@ -17103,6 +17123,7 @@
           /* offline, or a server without design storage: stay local */
         }
         if (loadSeq !== state.loadSeq || state.pid !== pid) return;
+        state.designsFromServer = fromServer;
         state.loadingDesigns = false;
         $("pjLoading").hidden = true;
         if (!list.length) {
@@ -17194,6 +17215,87 @@
       window.addEventListener("yt-cloud", finish);
     });
   }
+
+  function serverWithinReach() {
+    return Boolean(window.YTCloud && window.YTCloud.status && window.YTCloud.status().online);
+  }
+
+  /* A project opened while the server is out of reach shows what this browser
+     kept. Once the server answers (by whatever got it back: app.js tries again
+     and makes up the sign-in) the designs are read once more, as the first read
+     would have. */
+  function pullDesignsFromCloud() {
+    if (!state.pid || $("projectPage").hidden) return;
+    if (state.loadingDesigns || state.designsFromServer || state.pullingDesigns || !serverWithinReach()) return;
+    var pid = state.pid;
+    var loadSeq = state.loadSeq;
+    var hadDesigns = Object.keys(state.designs).length > 0;
+    var viewing = activeBoard();
+    var previous = viewing && viewing.designId ? { designId: viewing.designId, artIndex: Number(viewing.artIndex) || 0 } : null;
+    var known = Object.keys(state.designs);
+    state.pullingDesigns = true;
+    return syncDesignsFromCloud(pid, known.map(function (id) { return state.designs[id]; })).then(async function (synced) {
+      state.pullingDesigns = false;
+      if (state.pid !== pid || state.loadSeq !== loadSeq || $("projectPage").hidden) return;
+      if (!serverWithinReach()) return;
+      state.designsFromServer = true;
+      if (!synced) return;
+      /* what was added or removed here while the server was asked is not the server's to undo */
+      var list = synced.list.filter(function (design) {
+        return known.indexOf(design.id) < 0 || Boolean(state.designs[design.id]);
+      });
+      Object.keys(state.designs).forEach(function (id) {
+        if (known.indexOf(id) < 0 && !list.some(function (design) { return design.id === id; })) list.push(state.designs[id]);
+      });
+      try {
+        await window.DI.save(pid, list);
+      } catch (error) {
+        /* the list in the page is the right one all the same */
+      }
+      if (state.pid !== pid || state.loadSeq !== loadSeq) return;
+      mergeDesigns(list, hadDesigns || !list.length ? null : { selectId: list[0].id });
+      if (!hadDesigns) {
+        restoreLastBoard();
+      } else if (previous) {
+        /* an arrival should not jump the viewer to another board */
+        var keep = null;
+        state.project.groups.forEach(function (group, gi) {
+          group.boards.forEach(function (board, bi) {
+            if (!keep && board.designId === previous.designId && Number(board.artIndex || 0) === previous.artIndex) keep = { gi: gi, bi: bi };
+          });
+        });
+        if (keep) {
+          state.gi = keep.gi;
+          state.bi = keep.bi;
+          state.openGroups[keep.gi] = true;
+          renderTree();
+          renderCanvas();
+          fit();
+        }
+      }
+      upgradeStaleDesigns(list, pid);
+      refreshCloudRestore({ auto: true });
+      var syncBits = [];
+      if (synced.pulled) syncBits.push("载入 " + synced.pulled + " 个");
+      if (synced.updated) syncBits.push("更新 " + synced.updated + " 个");
+      if (synced.removed) syncBits.push("移除 " + synced.removed + " 个");
+      if (syncBits.length) {
+        var boards = list.reduce(function (sum, item) { return sum + (item.artboards ? item.artboards.length : 0); }, 0);
+        toast("已连接服务端，从云端" + syncBits.join("、") + "设计稿 · " + boards + " 张设计图");
+      }
+    }).catch(function () {
+      state.pullingDesigns = false;
+    });
+  }
+
+  /* The cloud module tells of every change of the connection; the open project
+     follows it. It says when the server is out of reach, and reads its designs
+     again once the server is back. */
+  window.addEventListener("yt-cloud", function (event) {
+    var status = event && event.detail;
+    showOfflineNote(status);
+    if (status && status.online && !status.checking) pullDesignsFromCloud();
+  });
 
   function hideProjectPage() {
     if (!document.body.classList.contains("is-project")) return;

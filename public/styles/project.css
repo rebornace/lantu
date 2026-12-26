@@ -11154,6 +11154,26 @@ label.pj-setting-row { cursor: pointer; -webkit-user-select: none; user-select: 
 }
 .pj-stale:hover { background: #fff3dd; }
 
+.pj-offline {
+  margin: 8px 10px 2px;
+  padding: 7px 9px;
+  border: 1px solid rgba(40, 120, 255, 0.28);
+  border-radius: 6px;
+  background: var(--color-brand-tint);
+  color: #33507a;
+  font: 400 11px/16px var(--font-cn);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+.pj-offline b {
+  color: var(--color-brand-active);
+  font-weight: 600;
+}
+.pj-offline:hover { background: rgba(40, 120, 255, 0.16); }
+
 .pj-sp-presence {
   display: flex;
   align-items: center;

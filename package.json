@@ -66,6 +66,7 @@
     "test:project-loading": "node --no-warnings test/project-loading-test.js",
     "test:parser-stale": "node --no-warnings test/parser-stale-test.js",
     "test:session-expiry": "node --no-warnings test/session-expiry-test.js",
+    "test:cloud-reconnect": "node --no-warnings test/cloud-reconnect-test.js",
     "test:detail-route": "node --no-warnings test/detail-route-test.js",
     "test:project-entry": "node --no-warnings test/project-entry-test.js",
     "test:sidebar-routes": "node --no-warnings test/sidebar-routes-test.js",

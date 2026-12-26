@@ -75,11 +75,115 @@ function getJson(p) {
     await ev("YTCloud.status = window.__realStatus; window.dispatchEvent(new CustomEvent('yt-cloud', { detail: window.__realStatus() })); true");
     await sleep(500);
     results.checked = await ev("(() => { const loading = document.getElementById('pjLoading'); return { loading: !!loading && !loading.hidden, empty: !document.getElementById('pjEmpty').hidden, world: document.getElementById('pjWorld').style.display }; })()");
+
+    /* A project opened while the server is out of reach shows what this browser
+       kept and says so; once the server answers, it reads the designs again. */
+    const waitFor = async (expression, timeout = 6000) => {
+      const started = Date.now();
+      while (Date.now() - started < timeout) {
+        try { if (await ev(expression)) return true; } catch (error) { /* the page is changing */ }
+        await sleep(100);
+      }
+      return false;
+    };
+    const state = "(() => ({ loading: !document.getElementById('pjLoading').hidden, empty: !document.getElementById('pjEmpty').hidden, note: !document.getElementById('pjOffline').hidden, designs: Object.keys(window.__DI_DESIGNS || {}).sort(), boards: document.querySelectorAll('#pjTreeScroll .pj-board-item').length, listCalls: window.__listCalls }))()";
+    const cloudDesign = { id: "cloud-design-1", name: "云端设计稿", format: "sketch", parserVersion: 6, artboards: [{ name: "画板", width: 800, height: 600, layers: [] }] };
+    const localDesign = { id: "local-design-1", name: "本机设计稿", format: "sketch", parserVersion: 6, artboards: [{ name: "本机画板", width: 800, height: 600, layers: [] }] };
+    const outOfReach = "{ online: false, checking: false, base: 'http://127.0.0.1:9', user: null, error: 'Failed to fetch', lastCheck: 0 }";
+    const answered = "{ online: true, checking: false, base: 'http://127.0.0.1:9', user: { account: 'owner@example.com' }, error: '', lastCheck: 0 }";
+    const setStatus = (value) => "YTCloud.status = function () { return " + value + "; };";
+    /* the page's own checks of the server report the stood-in status too, as they would the real one */
+    const eventsTellOfTheStub = "window.__dispatch = window.dispatchEvent.bind(window); window.dispatchEvent = function (event) {" +
+      " return event.type === 'yt-cloud' ? window.__dispatch(new CustomEvent('yt-cloud', { detail: YTCloud.status() })) : window.__dispatch(event); };";
+    const cloudAnswers = "window.__listCalls = 0; window.__realSave = DI.save; window.__saved = [];" +
+      "DI.save = function (pid, list) { window.__saved.push(list.map(function (design) { return design.id; }).sort()); return Promise.resolve(); };" +
+      "YTCloud.listDesigns = function () { window.__listCalls += 1; return Promise.resolve([{ id: 'cloud-design-1', name: '云端设计稿', format: 'sketch', parserVersion: 6, updatedAt: '2026-01-02T03:04:05.000Z' }]); };" +
+      "YTCloud.getDesign = function () { return Promise.resolve(" + JSON.stringify(cloudDesign) + "); };";
+    const theServerAnswers = "window.dispatchEvent(new CustomEvent('yt-cloud')); true";
+    await ev("window.__realStatus = YTCloud.status; " + setStatus(outOfReach) + eventsTellOfTheStub + cloudAnswers + "true");
+    await ev("location.hash = '#/item'; true");
+    await sleep(300);
+    await ev("location.hash = '#/item/project/stage?tid=demo-team&pid=offline-project'; true");
+    await sleep(250);
+    await ev("window.__resolveDesigns([]); true");
+    await waitFor("!document.getElementById('pjLoading').hidden");
+    await sleep(200);
+    results.outOfReach = await ev(state);
+    await ev(setStatus(answered) + theServerAnswers);
+    results.reached = await waitFor("!!(window.__DI_DESIGNS && window.__DI_DESIGNS['cloud-design-1'])");
+    await sleep(400);
+    results.back = await ev(state);
+    results.saved = await ev("window.__saved");
+    await ev(theServerAnswers);
+    await ev(theServerAnswers);
+    await sleep(400);
+    results.again = await ev(state);
+
+    /* What was kept here while the server was out of reach is not the server's to drop. */
+    await ev(setStatus(outOfReach) + "location.hash = '#/item'; true");
+    await sleep(300);
+    await ev("location.hash = '#/item/project/stage?tid=demo-team&pid=mixed-project'; true");
+    await sleep(250);
+    await ev("window.__resolveDesigns([" + JSON.stringify(localDesign) + "]); true");
+    await waitFor("!!(window.__DI_DESIGNS && window.__DI_DESIGNS['local-design-1'])");
+    await ev(setStatus(answered) + theServerAnswers);
+    await waitFor("!!(window.__DI_DESIGNS && window.__DI_DESIGNS['cloud-design-1'] && !!window.__DI_DESIGNS['local-design-1'])");
+    await sleep(300);
+    results.mixed = await ev(state);
+
+    /* A project read from the server in the first place is not read again on
+       every later change of the connection. */
+    await ev(setStatus(answered) + "window.__listCalls = 0; location.hash = '#/item'; true");
+    await sleep(300);
+    await ev("location.hash = '#/item/project/stage?tid=demo-team&pid=online-project'; true");
+    await sleep(250);
+    await ev("window.__resolveDesigns([]); true");
+    await waitFor("!!(window.__DI_DESIGNS && window.__DI_DESIGNS['cloud-design-1'])");
+    await sleep(300);
+    await ev(theServerAnswers);
+    await sleep(300);
+    results.inStep = await ev(state);
+
+    /* Coming back to the tab or to the network asks the server again: for a
+       browser that signed in, only while the server is out of reach. A stretch
+       out of reach is asked again by itself a few seconds on. The status and
+       the probe are stood in for; the listener is the real one. */
+    const far = "Object.assign({}, window.__realStatus(), { base: 'http://127.0.0.1:9', checking: false, lastCheck: 0, online: ";
+    await ev("localStorage.setItem('yt_account', 'owner@example.com'); YTCloud.status = window.__realStatus; window.__realProbe = YTCloud.probe; YTCloud.setBase('http://127.0.0.1:9'); true");
+    const since = Date.now();
+    await ev("window.__probes = 0; YTCloud.probe = function () { window.__probes += 1; return Promise.resolve(false); };" +
+      "YTCloud.status = function () { return " + far + "false }); }; true");
+    await ev("document.dispatchEvent(new Event('visibilitychange')); true");
+    await sleep(150);
+    const onTab = await ev("window.__probes");
+    await ev("window.dispatchEvent(new Event('online')); true");
+    await sleep(150);
+    const onNetwork = await ev("window.__probes");
+    await ev("localStorage.removeItem('yt_account'); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); true");
+    await sleep(150);
+    const signedOut = await ev("window.__probes");
+    await ev("localStorage.setItem('yt_account', 'owner@example.com'); " + setStatus(far + "true })") + "document.dispatchEvent(new Event('visibilitychange')); true");
+    await sleep(150);
+    const whileOnline = await ev("window.__probes");
+    await ev(setStatus(far + "false })"));
+    await sleep(Math.max(0, 3800 - (Date.now() - since)));
+    const timed = await ev("window.__probes");
+    results.asked = { onTab, onNetwork, signedOut, whileOnline, timed };
+    await ev("YTCloud.status = window.__realStatus; YTCloud.setBase(''); YTCloud.probe = window.__realProbe; localStorage.removeItem('yt_account'); DI.save = window.__realSave; true");
+
     const checks = [
       [results.pending.loading && !results.pending.empty && results.pending.world === "none", "project detail shows loading instead of the upload empty state"],
       [!results.empty.loading && results.empty.empty, "a genuinely empty project shows the upload state after loading"],
       [results.checking.loading && !results.checking.empty, "while the server connection is still being checked, the project waits in the loading state"],
       [!results.checked.loading && results.checked.empty, "once the check is over without a server, an empty project shows the upload state"],
+      [results.outOfReach.empty && results.outOfReach.note && results.outOfReach.designs.length === 0, "a project opened while the server is out of reach shows what this browser kept, and says so"],
+      [results.reached && results.back.designs.join() === "cloud-design-1" && results.back.boards >= 1 && !results.back.empty && !results.back.note, "once the server answers, the open project reads its designs and the note goes"],
+      [results.back.listCalls === 1 && results.again.listCalls === 1 && results.again.designs.join() === "cloud-design-1", "the designs are read once, and not again on every later change of the connection"],
+      [results.saved.some((ids) => ids.join() === "cloud-design-1"), "what came from the server is kept in this browser"],
+      [results.mixed.designs.join() === "cloud-design-1,local-design-1", "what was kept here while the server was out of reach stays when its designs arrive"],
+      [results.inStep.designs.join() === "cloud-design-1" && results.inStep.listCalls === 1, "a project read from the server in the first place is not read again"],
+      [onTab === 1 && onNetwork === 2 && signedOut === 2 && whileOnline === 2, "coming back to the tab or to the network asks again, for a browser that signed in and only while out of reach"],
+      [timed === 3, "a stretch out of reach is asked again by itself a few seconds on"],
       [errors.length === 0, "no uncaught page errors: " + errors.join(" | ")]
     ];
     checks.forEach((check) => console.log((check[0] ? "ok   - " : "FAIL - ") + check[1]));

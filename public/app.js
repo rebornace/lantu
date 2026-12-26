@@ -3712,18 +3712,139 @@
           go("/main/home?scene=password&account=" + encodeURIComponent(account));
           return null;
         }
-        startNotifications();
-        return wbLoadTeams().then(function () {
-          return pullCloudProjects();
-        }).then(function () {
-          return wbLoadFolders();
-        });
+        return cloudSignedIn();
       });
     }).catch(function () {
       state.cloudReady = true;
       refreshCloudUi();
       renderWbCards();
       renderWbTree();
+    });
+  }
+
+  /* What a start with the server within reach does once it has the account: the
+     notifications, then the teams, the projects and the folders. A call while
+     one is on its way is answered by that one. */
+  var cloudSignedInRun = null;
+  function cloudSignedIn() {
+    if (cloudSignedInRun) return cloudSignedInRun;
+    cloudSignedInRun = Promise.resolve().then(function () {
+      startNotifications();
+      return wbLoadTeams();
+    }).then(function () {
+      return pullCloudProjects();
+    }).then(function () {
+      return wbLoadFolders();
+    }).then(function (result) {
+      cloudSignedInRun = null;
+      return result;
+    }, function (error) {
+      cloudSignedInRun = null;
+      throw error;
+    });
+    return cloudSignedInRun;
+  }
+
+  /* The first check of the server at start can fail while the server is only
+     busy; without another ask the app would stay in local mode until someone
+     pressed connect. A stretch out of reach is asked again a few times, and
+     coming back to the tab or to the network is another moment to ask. When the
+     server answers at last, the sign-in that a failed start left out is made up;
+     an open project page hears of it and reads its designs again. */
+  var CLOUD_RETRY_AT = [3000, 13000, 43000];
+  var cloudRetryTimer = 0;
+  var cloudRetryNext = 0;
+  var cloudOutageAt = 0;
+  var cloudResumeTimer = 0;
+  var cloudResuming = false;
+
+  /* An account that was signed in on this browser; the one typed on the
+     password step is not saved, and nothing is to be made up for it. */
+  function cloudAccountSaved() {
+    return Boolean(readSavedAccount());
+  }
+
+  function retryCloud(minAge) {
+    if (!window.YTCloud || !cloudAccountSaved()) return;
+    var status = window.YTCloud.status();
+    /* nothing to ask where no server is set, and none while a check is on its way */
+    if (status.online || status.checking || !status.base) return;
+    if (minAge && Date.now() - (status.lastCheck || 0) < minAge) return;
+    window.YTCloud.probe().catch(function () { /* still out of reach */ });
+  }
+
+  /* The retries are set out from the moment the server went out of reach: a
+     check that fails in between, as opening a project does, neither uses one up
+     nor moves the next one. */
+  function scheduleCloudRetry() {
+    if (cloudRetryTimer || cloudRetryNext >= CLOUD_RETRY_AT.length) return;
+    var wait = CLOUD_RETRY_AT[cloudRetryNext] - (Date.now() - cloudOutageAt);
+    cloudRetryTimer = window.setTimeout(function () {
+      cloudRetryTimer = 0;
+      cloudRetryNext += 1;
+      retryCloud(0);
+    }, Math.max(0, wait));
+  }
+
+  function onCloudStatus(status) {
+    if (status.online) {
+      window.clearTimeout(cloudRetryTimer);
+      cloudRetryTimer = 0;
+      cloudRetryNext = 0;
+      cloudOutageAt = 0;
+      /* start and the connect button sign in right after a check of their own,
+         and have the answer by now when the server is quick */
+      window.clearTimeout(cloudResumeTimer);
+      cloudResumeTimer = window.setTimeout(resumeCloud, 300);
+      return;
+    }
+    if (status.checking) return;
+    if (!cloudAccountSaved() || !status.base) return;
+    if (!cloudOutageAt) {
+      cloudOutageAt = Date.now();
+      cloudRetryNext = 0;
+    }
+    scheduleCloudRetry();
+  }
+
+  function resumeCloud() {
+    cloudResumeTimer = 0;
+    if (cloudResuming || !window.YTCloud) return;
+    var account = cloudAccountSaved() ? readSavedAccount() : "";
+    var status = window.YTCloud.status();
+    /* nothing saved, or someone has signed in already */
+    if (!account || !status.online || status.checking || status.user) return;
+    cloudResuming = true;
+    window.YTCloud.signIn(account).then(function (user) {
+      if (user) return cloudSignedIn();
+      if (!window.YTCloud.status().online) return null;
+      /* the server is there and does not know the saved session: what a start
+         does with it */
+      state.signedIn = false;
+      state.sessionExpired = true;
+      clearSavedAccount();
+      state.account = "";
+      if (window.YTCloud.signOut) window.YTCloud.signOut();
+      cloudInitStarted = false;
+      go("/main/home?scene=password&account=" + encodeURIComponent(account));
+      return null;
+    }).catch(function () {
+      /* the server went away again; the next check picks it up */
+    }).then(function () {
+      cloudResuming = false;
+      state.cloudReady = true;
+      refreshCloudUi();
+      renderWbCards();
+      renderWbTree();
+    });
+  }
+
+  function initCloudRetry() {
+    if (!window.YTCloud || !window.YTCloud.onChange) return;
+    window.YTCloud.onChange(onCloudStatus);
+    window.addEventListener("online", function () { retryCloud(5000); });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) retryCloud(5000);
     });
   }
 
@@ -11684,6 +11805,8 @@
     document.addEventListener("mousedown", function () { if (uiTooltipTarget) hideUiTooltip(true); }, true);
   }
 
+  /* before the workbench: its first check of the server must already be heard */
+  initCloudRetry();
   initTooltips();
   initWorkbench();
   initAdmin();
