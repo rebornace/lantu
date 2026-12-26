@@ -1,0 +1,19 @@
+# 每周看一遍依赖有没有新版本；有就开一个 pull request，和别的改动一样要过了 CI 才能合入。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      # AWS SDK 的各个包一起发版，合成一个 pull request
+      aws-sdk:
+        patterns: ["@aws-sdk/*"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: "/server"
+    schedule:
+      interval: weekly

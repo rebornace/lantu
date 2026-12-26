@@ -1,0 +1,61 @@
+name: 报告问题
+description: 有哪里不对劲，告诉我们。
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全问题请不要在这里报告，见 [SECURITY.md](https://github.com/rebornace/lantu/blob/main/SECURITY.md)。
+        不要附上不能公开的设计文件、登录 Cookie、访问令牌和个人信息。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 做了什么，预期看到什么，实际看到了什么。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行方式
+      options:
+        - 只用静态页面，没有服务端
+        - 连着自建的服务端
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 版本号或提交号；直接用 main 的，写个大概日期。
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: 浏览器和版本、操作系统。连着服务端的，再加上 Node.js 版本和部署方式。
+      placeholder: Chrome 131 / macOS 14 / Node.js 22 / Docker
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: 设计文件
+      description: 和某份设计文件有关的话，能提供一份可以公开的文件或项目链接吗？
+  - type: textarea
+    id: logs
+    attributes:
+      label: 浏览器控制台和服务端日志
+      description: 相关的报错原文。贴之前看一眼里面有没有地址、令牌之类不该公开的东西。
+      render: shell

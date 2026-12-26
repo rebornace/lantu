@@ -146,6 +146,10 @@ npm run serve       # http://127.0.0.1:8787 ；服务端源码有变动时会自
 - **Sketch 官方的 `fig2sketch`** 也是重要的开源参考：它把 `.fig` 转成 `.sketch`，其中对 paint、mask、vector network、component override 和 auto-layout 的处理可以作为规则对照。我们按它的思路补齐了渐变填充/描边、形状蒙版、布尔矢量、缩放实例和图片裁切。
 - 另外可参考 Figma 的 kiwi schema 解码器和 Figma 官方 REST API（只能拿到已导出节点，不能直接读 `.fig` 二进制）。解析器仍按自身数据重建图层，不复制原站代码。
 
+## 参与
+
+报告问题、提功能、改代码请看 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请不要公开提交，见 [SECURITY.md](SECURITY.md)。参与这个社区要遵守[行为准则](CODE_OF_CONDUCT.md)，值得注意的改动记在[更新日志](CHANGELOG.md)里。
+
 ## 许可证
 
 代码以 [MIT 许可证](LICENSE) 发布；依赖和随仓库分发的第三方文件的许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)（由 `npm run notices` 生成，依赖变化后重新运行）。
