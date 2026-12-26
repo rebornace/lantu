@@ -62,6 +62,27 @@ function packageOf(name) {
   };
 }
 
+/* The native libraries a dependency brings along, which its own licence line
+   does not show. Their versions are read from the lockfile and from the
+   source, so that they follow an update. */
+function nativeLibraries() {
+  const lock = JSON.parse(read("package-lock.json"));
+  const libvips = Array.from(new Set(Object.entries(lock.packages)
+    .filter(([name]) => /^node_modules\/@img\/sharp-libvips-/.test(name))
+    .map(([, item]) => item.version))).sort();
+  const sqlite = /#define SQLITE_VERSION\s+"([^"]+)"/.exec(read(path.join("node_modules", "better-sqlite3", "deps", "sqlite3", "sqlite3.c")));
+  return [
+    "- `sharp`（Apache-2.0）在运行时加载预编译的 **libvips** 和它依赖的库；它们在各平台的 `@img/sharp-libvips-*` 包里（当前 " +
+      libvips.join(" / ") + "），随 `sharp` 按平台安装，Docker 镜像里也是这样。这些包以 **LGPL-3.0-or-later** 声明：libvips、glib、" +
+      "librsvg、libheif、pango 等按 LGPLv3 使用，其余是 MIT、BSD 一类，逐个库的许可见包内的 `README.md`。蓝兔只通过 `sharp` 的 " +
+      "JavaScript 接口使用它们，不修改，也不把它们编进自己的代码：它们是随 npm 包原样分发的动态库，可以换成自己编译的版本" +
+      "（安装 `sharp` 时设 `SHARP_FORCE_GLOBAL_LIBVIPS=1`，用系统里 `pkg-config` 找得到的 libvips）。libvips 的源码见 " +
+      "<https://github.com/libvips/libvips>，预编译包的构建脚本和各依赖库的版本见 <https://github.com/lovell/sharp-libvips>。",
+    "- `better-sqlite3`（MIT）编进了 **SQLite** 的合并源码（当前 " + (sqlite ? sqlite[1] : "版本未知") + "）。SQLite 的作者放弃了对源码的版权，" +
+      "见源码开头的说明和 <https://www.sqlite.org/copyright.html>。"
+  ];
+}
+
 async function main() {
   const pkg = JSON.parse(read("package.json"));
   const bundled = (await bundledPackages()).map(packageOf);
@@ -87,6 +108,10 @@ async function main() {
     "| 包 | 版本 | 许可证 | 来源 |",
     "|---|---|---|---|",
     ...rows,
+    "",
+    "## 依赖自带的本地库",
+    "",
+    ...nativeLibraries(),
     "",
     "## 打进浏览器脚本的库",
     "",
