@@ -191,6 +191,7 @@ export interface UserRow {
   password_at: string | null;
 }
 
+/* the hash of the session token (SHA-256, as hex); the token itself is not kept */
 export interface SessionRow {
   token: string;
   user_id: string;

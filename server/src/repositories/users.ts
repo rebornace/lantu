@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { Db } from "../db";
 import type { UserRow } from "../types";
 
@@ -56,13 +57,20 @@ export function usersRepo(db: Db) {
   };
 }
 
+/* A session token is kept as its hash and never as it was given out, so that
+   a copy of the database is no way in as its users. It is looked up the same
+   way; the callers go on handing over the token itself. */
+function sessionKey(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
 export function sessionsRepo(db: Db) {
   return {
     async create(input: { token: string; userId: string; createdAt: string; expiresAt: string }) {
       await db
         .insertInto("sessions")
         .values({
-          token: input.token,
+          token: sessionKey(input.token),
           user_id: input.userId,
           created_at: input.createdAt,
           expires_at: input.expiresAt
@@ -70,10 +78,11 @@ export function sessionsRepo(db: Db) {
         .execute();
     },
     async userByToken(token: string) {
+      const stored = sessionKey(token);
       const row = await db
         .selectFrom("sessions")
         .innerJoin("users", "users.id", "sessions.user_id")
-        .where("sessions.token", "=", token)
+        .where("sessions.token", "=", stored)
         .select([
           "users.id as id",
           "users.account as account",
@@ -88,19 +97,19 @@ export function sessionsRepo(db: Db) {
         .executeTakeFirst();
       if (!row) return null;
       if (String(row.session_expires_at) < new Date().toISOString()) {
-        await db.deleteFrom("sessions").where("token", "=", token).execute();
+        await db.deleteFrom("sessions").where("token", "=", stored).execute();
         return null;
       }
       return row as UserRow & { session_expires_at: string };
     },
     async remove(token: string) {
-      await db.deleteFrom("sessions").where("token", "=", token).execute();
+      await db.deleteFrom("sessions").where("token", "=", sessionKey(token)).execute();
     },
     async removeOthers(userId: string, keepToken: string) {
       await db
         .deleteFrom("sessions")
         .where("user_id", "=", userId)
-        .where("token", "!=", keepToken)
+        .where("token", "!=", sessionKey(keepToken))
         .execute();
     },
     async removeAll(userId: string) {

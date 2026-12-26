@@ -921,6 +921,15 @@ const migrations: Migration[] = [
           .execute();
       }
     }
+  },
+  {
+    id: "042_session_tokens_hashed",
+    async up(db) {
+      /* Every session made before this holds its token as it was given out,
+         and a token is looked up by its hash from now on: such a session lets
+         nobody in, so they all go, and whoever held one signs in again. */
+      await db.deleteFrom("sessions").execute();
+    }
   }
 ];
 

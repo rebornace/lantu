@@ -132,6 +132,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
 
 会得到 `backups/<时间>/yuntu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
 
+备份没有加密，里面有账号、密码哈希、评论和原始设计文件：`./backups` 请放在加密的磁盘上并限制读取权限，上传到 S3 兼容桶时给桶开服务端加密和访问控制。详见 [`SERVER.md`](../SERVER.md)「备份与恢复」。
+
 ### 异地备份（S3 兼容）
 
 在 `.env.production` 填：
@@ -240,6 +242,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 数据库迁移在启动时自动执行。升级前建议先做一次备份。
 
+会话令牌改为只存哈希的那次升级，会在服务启动时清掉之前的全部会话，每个人重新登录一次（只有这一次升级需要）。
+
 ## 5. 安全默认值
 
 - 应用不直接发布端口，只由 Caddy 反代。
@@ -248,6 +252,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - 注册默认关闭，第一个账号创建团队，其余靠邀请。
 - 旧的免密设备登录关闭（`AUTH_ALLOW_DEVICE=0`）。
 - 同源实时通知使用 HttpOnly Cookie，不把会话 token 放进 SSE URL。
+- 登录会话和 API 令牌在数据库里只存 SHA-256 哈希，拿到数据库或备份也登录不了；备份文件本身没有加密，见「数据与备份」。
 - 分享密码连续失败 5 次锁定 60 秒；上传的 HTML/SVG 等主动内容强制下载，只有 PNG/JPG/WebP/GIF/AVIF 允许内联预览。
 - 写接口按 IP 分桶限流：登录/注册 20 次/分，评论 60，上传/分享/建项目 30，设计稿 120，其他写接口 180；超限返回 429 + `Retry-After`。
 - 容器入口先修正 `/data`、`/backups` 归属，再用 `gosu` 以 `node`（uid 1000）运行主进程；备份/恢复命令显式加 `--user node`。
