@@ -23,9 +23,13 @@ jobs:
       # the Chromium of the runner does not start its sandbox; its Chrome does
       CHROME_PATH: /usr/bin/google-chrome
     steps:
+      # A pull request is checked out as a merge commit GitHub makes for the
+      # run. Hygiene reads the commits of this branch, so the checkout is the
+      # branch itself.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
