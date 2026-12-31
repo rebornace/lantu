@@ -756,21 +756,6 @@ const migrations: Migration[] = [
     }
   },
   {
-    id: "035_component_ai_names",
-    async up(db) {
-      if (!(await tableExists(db, "component_ai_names"))) {
-        await db.schema
-          .createTable("component_ai_names")
-          .addColumn("scope_key", "text", (c) => c.notNull())
-          .addColumn("candidate_key", "text", (c) => c.notNull())
-          .addColumn("name", "text", (c) => c.notNull())
-          .addColumn("created_at", "text", (c) => c.notNull())
-          .addPrimaryKeyConstraint("pk_component_ai_names", ["scope_key", "candidate_key"])
-          .execute();
-      }
-    }
-  },
-  {
     id: "036_project_folders",
     async up(db) {
       if (!(await tableExists(db, "folders"))) {
@@ -929,6 +914,14 @@ const migrations: Migration[] = [
          and a token is looked up by its hash from now on: such a session lets
          nobody in, so they all go, and whoever held one signs in again. */
       await db.deleteFrom("sessions").execute();
+    }
+  },
+  {
+    id: "043_drop_component_ai_names",
+    async up(db) {
+      if (await tableExists(db, "component_ai_names")) {
+        await db.schema.dropTable("component_ai_names").execute();
+      }
     }
   }
 ];

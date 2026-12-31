@@ -5039,16 +5039,6 @@ body.is-workbench #app {
   line-height: 16px;
 }
 
-.wb-comp-ai {
-  flex: none;
-  padding: 1px 5px;
-  border-radius: 8px;
-  background: #f3e8ff;
-  color: #7c3aed;
-  font-size: 10px;
-  line-height: 16px;
-}
-
 .wb-comp-conf.is-high {
   background: #e8f7ef;
   color: #1d9e63;

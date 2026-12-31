@@ -5760,7 +5760,6 @@
     "component.grouped": "合并组件候选",
     "component.group_split": "拆分组件分组",
     "component.groups_suggested": "应用建议合并",
-    "component.ai_named": "AI 命名组件",
     "project.member.added": "添加成员",
     "project.member.removed": "移除成员",
     "project.member.left": "退出项目",
@@ -5849,7 +5848,6 @@
     }
     if (event.kind === "component.group_split") return "拆分了一个组件分组";
     if (event.kind === "component.groups_suggested") return "持久化了 " + (payload.applied || 0) + " 组同名合并";
-    if (event.kind === "component.ai_named") return "AI 命名了 " + (payload.updated || 0) + " 个组件候选";
     if (event.kind === "project.member.added") return "添加了项目成员";
     if (event.kind === "project.member.removed") return "移除了项目成员";
     if (event.kind === "project.member.left") return "退出了项目";
@@ -8913,7 +8911,7 @@
   var wbComponentState = {
     candidates: [], stats: null, projects: [], groups: [], manualGroups: [], selected: [], detail: null, codeMaps: [], codeMapCanEdit: false, codeMapHash: "", codeMapRaw: null,
     query: "", project: "", confidence: "high", hideNested: false, showIgnored: false, showConfirmedOnly: false,
-    previewAvailable: false, previewVersion: "", shared: false, aiAvailable: false, aiNaming: false,
+    previewAvailable: false, previewVersion: "", shared: false,
     canEdit: false, lastFocus: null, detailFocus: null, loading: false, error: ""
   };
 
@@ -9014,7 +9012,6 @@
           nestedUnder: candidate.nestedUnder,
           ignored: Boolean(candidate.ignored),
           confirmed: Boolean(candidate.confirmed),
-          aiNamed: Boolean(candidate.aiNamed),
           manual: Boolean(manual),
           manualKey: manual ? manual.key : "",
           source: manual ? (manual.source || "manual") : "",
@@ -9128,14 +9125,12 @@
       var nestedCount = (wbComponentState.candidates || []).filter(function (candidate) { return candidate.nested; }).length;
       var ignoredCount = (wbComponentState.candidates || []).filter(function (candidate) { return candidate.ignored; }).length;
       var confirmedCount = (wbComponentState.candidates || []).filter(function (candidate) { return candidate.confirmed; }).length;
-      var aiNamedCount = (wbComponentState.candidates || []).filter(function (candidate) { return candidate.aiNamed; }).length;
       summary.innerHTML =
         '<span class="pj-check-chip">候选 <b>' + Number(stats.candidates || wbComponentState.candidates.length) + "</b></span>" +
         '<span class="pj-check-chip">高 <b>' + Number(stats.high || 0) + "</b></span>" +
         '<span class="pj-check-chip">中 <b>' + Number(stats.medium || 0) + "</b></span>" +
         '<span class="pj-check-chip">低 <b>' + Number(stats.low || 0) + "</b></span>" +
         (confirmedCount ? '<span class="pj-check-chip">已确认 <b>' + confirmedCount + "</b></span>" : "") +
-        (aiNamedCount ? '<span class="pj-check-chip">AI 命名 <b>' + aiNamedCount + "</b></span>" : "") +
         (nestedCount ? '<span class="pj-check-chip">嵌套 <b>' + nestedCount + "</b></span>" : "") +
         (ignoredCount ? '<span class="pj-check-chip">已忽略 <b>' + ignoredCount + "</b></span>" : "") +
         (wbComponentState.shared ? '<span class="pj-check-chip" title="确认和手动合并对所有团队成员可见；忽略只影响自己">团队共享</span>' : "") +
@@ -9190,7 +9185,6 @@
           candidate.manual ? '<span class="wb-comp-manual">手动合并 ' + candidate.structureClusters + "</span>" :
             candidate.suggestMerge ? '<span class="wb-comp-merge" title="同名同尺寸有 ' + candidate.structureClusters + ' 个结构簇">建议合并 ' + candidate.structureClusters + "</span>" : "") +
         (candidate.confirmed ? '<span class="wb-comp-confirmed">已确认</span>' : "") +
-        (candidate.aiNamed ? '<span class="wb-comp-ai">AI 命名</span>' : "") +
         (candidate.nested ? '<span class="wb-comp-nested" title="该候选位于另一个候选内部">嵌套</span>' : "") +
         (candidate.ignored ? '<span class="wb-comp-nested">已忽略</span>' : "") +
         (function () {
@@ -9248,11 +9242,6 @@
       wbComponentState.previewVersion = String((payload && payload.generatedAt) || "");
       wbComponentState.shared = Boolean(payload && payload.shared);
       wbComponentState.canEdit = Boolean(payload && payload.canEdit);
-      wbComponentState.aiAvailable = Boolean(payload && payload.aiAvailable);
-      if ($("wbComponentAiNames")) {
-        $("wbComponentAiNames").hidden = !wbComponentState.canEdit || !wbComponentState.aiAvailable;
-        $("wbComponentAiNames").textContent = "AI 命名";
-      }
       if ($("wbComponentApplySuggested")) {
         $("wbComponentApplySuggested").hidden = !wbComponentState.canEdit;
       }
@@ -9435,35 +9424,6 @@
     }
   }
 
-  async function wbRunAiNaming() {
-    if (!window.YTCloud || !window.YTCloud.componentAiNames) {
-      showWbToast("AI 命名需要连接服务端");
-      return;
-    }
-    var button = $("wbComponentAiNames");
-    if (button) {
-      button.disabled = true;
-      button.textContent = "AI 命名中…";
-    }
-    wbComponentState.aiNaming = true;
-    try {
-      var result = await window.YTCloud.componentAiNames(16);
-      var updated = Number(result && result.updated || 0);
-      var requested = Number(result && result.requested || 0);
-      showWbToast(updated ? "AI 已命名 " + updated + " 个候选" :
-        requested ? "AI 未返回可用名称" : "没有需要 AI 命名的候选");
-      if (updated) await wbLoadComponents();
-    } catch (error) {
-      showWbToast((error && error.message) || "AI 命名失败");
-    } finally {
-      wbComponentState.aiNaming = false;
-      if (button) {
-        button.disabled = false;
-        button.textContent = "AI 命名";
-      }
-    }
-  }
-
   function wbComponentDetailSources(candidate) {
     var list = (candidate.sources || []).slice(0, 40);
     if (!list.length) return '<p class="wb-comp-detail-empty">没有来源记录。</p>';
@@ -9588,7 +9548,6 @@
     if (candidate.autoMerged) reasons.push("自动合并 " + candidate.structureClusters + " 个同名同尺寸候选");
     else if (candidate.manual) reasons.push("手动合并 " + candidate.structureClusters + " 个候选");
     if (candidate.confirmed) reasons.push("已标记为确认组件");
-    if (candidate.aiNamed) reasons.push("名称由 AI 生成");
     return '<div class="wb-comp-detail-section"><h3>判定依据</h3><ul class="wb-comp-evidence">' +
       reasons.map(function (reason) { return "<li>" + wbEscape(reason) + "</li>"; }).join("") + "</ul></div>";
   }
@@ -9610,7 +9569,6 @@
         candidate.manual ? '<span class="wb-comp-manual">手动合并 ' + candidate.structureClusters + "</span>" :
           candidate.suggestMerge ? '<span class="wb-comp-merge">建议合并 ' + candidate.structureClusters + "</span>" : "") +
       (candidate.confirmed ? '<span class="wb-comp-confirmed">已确认</span>' : "") +
-      (candidate.aiNamed ? '<span class="wb-comp-ai">AI 命名</span>' : "") +
       (candidate.nested ? '<span class="wb-comp-nested">嵌套</span>' : "") +
       (candidate.ignored ? '<span class="wb-comp-nested">已忽略</span>' : "") + "</div>" +
       '<p>' + Number(candidate.occurrences || 0) + " 次使用 · " + Number(candidate.variantCount || 0) + " 个变体 · " +
@@ -9783,7 +9741,6 @@
       manual: Boolean(candidate.manual),
       manualGroup: candidate.manualKey || null,
       confirmed: Boolean(candidate.confirmed),
-      aiNamed: Boolean(candidate.aiNamed),
       groupSource: candidate.source || null,
       structureClusters: candidate.structureClusters,
       size: candidate.size,
@@ -9817,7 +9774,6 @@
           confidence: group.confidence,
           manual: Boolean(group.manual),
           source: group.source || null,
-          aiNamed: Boolean(group.aiNamed),
           size: group.size,
           occurrences: group.occurrences,
           variantCount: group.variantCount,
@@ -10808,9 +10764,6 @@
       $("wbComponentMergeName").addEventListener("keydown", function (event) {
         if (event.key === "Enter") wbMergeSelectedComponents();
       });
-    }
-    if ($("wbComponentAiNames")) {
-      $("wbComponentAiNames").addEventListener("click", wbRunAiNaming);
     }
     if ($("wbComponentApplySuggested")) {
       $("wbComponentApplySuggested").addEventListener("click", wbApplySuggestedGroups);

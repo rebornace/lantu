@@ -15,26 +15,6 @@ const port = 13520 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/* Local mock for the optional AI naming provider. No external call or key is
-   used by the test. */
-const aiPort = 13600 + Math.floor(Math.random() * 40);
-const aiServer = http.createServer((req, res) => {
-  let body = "";
-  req.on("data", (chunk) => { body += chunk; });
-  req.on("end", () => {
-    let names = [];
-    try {
-      const payload = JSON.parse(body);
-      const user = payload && payload.messages && payload.messages[1] && payload.messages[1].content;
-      const data = JSON.parse(user);
-      names = (data.components || []).map((item) => ({ key: item.key, name: "AI " + item.currentName }));
-    } catch (error) { /* return empty names, the API assertion will fail */ }
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ names }) } }] }));
-  });
-});
-aiServer.listen(aiPort, "127.0.0.1");
-
 const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")], {
   cwd: appDir,
   env: Object.assign({}, process.env, {
@@ -43,10 +23,7 @@ const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")]
     STORAGE_DIR: path.join(temp, "files"),
     STORAGE_DRIVER: "local",
     PUBLIC_DIR: path.join(appDir, "dist"),
-    ACCESS_LOG: "0",
-    AI_NAMING_URL: "http://127.0.0.1:" + aiPort + "/v1/chat/completions",
-    AI_NAMING_KEY: "test-key",
-    AI_NAMING_MODEL: "mock-model"
+    ACCESS_LOG: "0"
   }),
   stdio: ["ignore", "pipe", "pipe"]
 });
@@ -208,9 +185,6 @@ function design() {
       : { status: 0, type: "", length: 0, png: false };
     const plainBytes = Buffer.byteLength(JSON.stringify(first.json));
     const gzipFirst = await requestGzipJson("GET", "/api/components", token);
-    const ai = await request("POST", "/api/components/ai-names", token, { limit: 10, confidence: "medium" });
-    const afterAi = await request("GET", "/api/components", token);
-    const aiCandidate = (afterAi.json.candidates || []).find((candidate) => candidate.aiNamed);
     const feedbackKey = first.json.candidates && first.json.candidates[0] && first.json.candidates[0].key;
     const ignored = await request("POST", "/api/components/feedback", token, { key: feedbackKey, ignored: true });
     const afterIgnore = await request("GET", "/api/components", token);
@@ -327,13 +301,6 @@ function design() {
         ignoreStatus: ignoreConfirmed.status,
         ignoredCandidate: (afterIgnoreConfirmed.json.candidates || []).find((candidate) => candidate.key === feedbackKey)?.ignored,
         confirmedKeptAfterIgnore: (afterIgnoreConfirmed.json.candidates || []).find((candidate) => candidate.key === feedbackKey)?.confirmed
-      },
-      ai: {
-        available: Boolean(first.json.aiAvailable),
-        status: ai.status,
-        updated: ai.json && ai.json.updated,
-        named: Boolean(aiCandidate),
-        name: aiCandidate && aiCandidate.name
       },
       deliveryComponents: {
         tokenStatus: deliveryTokenRes.status,
@@ -475,11 +442,6 @@ function design() {
         results.api.groups.listed === true &&
         results.api.groups.removedStatus === 200 &&
         results.api.groups.removed === true,
-      ai: results.api.ai.available === true &&
-        results.api.ai.status === 200 &&
-        results.api.ai.updated >= 1 &&
-        results.api.ai.named === true &&
-        String(results.api.ai.name).indexOf("AI ") === 0,
       deliveryComponents: results.api.deliveryComponents.tokenStatus === 201 &&
         results.api.deliveryComponents.projectStatus === 200 &&
         results.api.deliveryComponents.count >= 1 &&
@@ -517,7 +479,7 @@ function design() {
         results.api.codeMap.deleteStatus === 200 &&
         results.api.codeMap.removed === true,
       audit: ["component.confirmed", "component.unconfirmed", "component.grouped",
-        "component.group_split", "component.groups_suggested", "component.ai_named",
+        "component.group_split", "component.groups_suggested",
         "component.code_mapped", "component.code_map_updated", "component.code_map_removed"]
         .every((kind) => results.api.audit.some((row) => row.kind === kind && row.count >= 1)),
       shared: results.api.shared.inviteStatus === 201 &&
@@ -537,7 +499,6 @@ function design() {
     results.ok = false;
   } finally {
     server.kill();
-    aiServer.close();
   }
   console.log(JSON.stringify(results, null, 2));
   process.exitCode = results.ok ? 0 : 1;

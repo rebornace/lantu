@@ -33,7 +33,7 @@
 
 - **交付检查与看板**：按设计稿检查颜色、字体、切图和标注缺口；交付看板汇总多份设计稿状态；内置可预览的整理助手和交付 JSON/ZIP 导出。
 - **代码工作台**：整页与图层代码生成，支持 HTML/CSS、Vue 3、React、Tailwind，以及 Objective-C、Swift、Android XML、Jetpack Compose、Flutter 等移动端目标；输出设计令牌，支持组件到代码组件的映射（Code Connect）。
-- **资源与组件**：项目/团队资源库汇总真实颜色、字体、圆角和阴影；组件候选库从现有设计稿挖掘组件，支持确认、合并、忽略、导出和可选 AI 命名。
+- **资源与组件**：项目/团队资源库汇总真实颜色、字体、圆角和阴影；组件候选库从现有设计稿挖掘组件，支持确认、合并、忽略和导出。
 - **自动化接口**：项目级 API Token、命令行工具、v1 OpenAPI、切图 API、Webhook（通用 JSON + HMAC、飞书/企微/钉钉）、Figma 插件、Adobe XD 插件（仍在验证）以及 GitHub Actions / Jenkins 集成示例。
 
 ### 部署与运维

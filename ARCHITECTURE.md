@@ -126,7 +126,7 @@ Node 进程（Fastify API）
 
 ### 组件候选库
 
-组件库只消费已保存的 `designs.payload`，按统一的结构指纹挖掘「组件候选」，不读取原始设计文件，也不声称恢复原始主件—实例关系。候选支持置信度分层、团队确认/合并/拆分、个人忽略、真实位图预览（无 Headless 时回退 SVG）和可选 AI 命名；组件映射按结构哈希关联到代码组件，并支持 Code Connect 文件的导出与导入。相关端点见 [CLI.md](CLI.md) 与 [SERVER.md](SERVER.md) 的组件 API 说明。
+组件库只消费已保存的 `designs.payload`，按统一的结构指纹挖掘「组件候选」，不读取原始设计文件，也不声称恢复原始主件—实例关系。候选支持置信度分层、团队确认/合并/拆分、个人忽略和真实位图预览（无 Headless 时回退 SVG）；组件映射按结构哈希关联到代码组件，并支持 Code Connect 文件的导出与导入。相关端点见 [CLI.md](CLI.md) 与 [SERVER.md](SERVER.md) 的组件 API 说明。
 
 ### 切图
 

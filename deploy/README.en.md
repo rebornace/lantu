@@ -71,25 +71,6 @@ WEBHOOK_ALLOW_PRIVATE=1
 - `lantu pull` in CI uses a read-only/download token and does not need write permission;
 - See `ci/README.en.md` for details.
 
-## 0.5 Optional AI naming
-
-Disabled by default. Add these variables to `.env.production`; compose passes them into the container. An OpenAI-compatible endpoint is recommended:
-
-```bash
-AI_NAMING_URL=https://api.openai.com/v1/chat/completions
-AI_NAMING_KEY=...
-AI_NAMING_MODEL=gpt-4.1-mini
-```
-
-Anthropic is also supported:
-
-```bash
-ANTHROPIC_API_KEY=...
-ANTHROPIC_MODEL=...
-```
-
-Once enabled, “AI naming” appears in the component library toolbar and generates names for candidates in batches, cached in `component_ai_names`. Only candidate names, paths, sizes, and tokens are sent — never design images or file contents — with at most 24 candidates per request. When unconfigured, the entry is hidden automatically.
-
 ## 1. Preparation
 
 - A Linux server (2 cores / 2 GB RAM minimum) with Docker and the Compose plugin installed.

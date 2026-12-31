@@ -77,13 +77,6 @@ export interface ComponentSharedGroupMemberRow {
   created_at: string;
 }
 
-export interface ComponentAiNameRow {
-  scope_key: string;
-  candidate_key: string;
-  name: string;
-  created_at: string;
-}
-
 export interface ComponentCodeMapRow {
   scope_key: string;
   structure_hash: string;
@@ -173,7 +166,6 @@ export interface Database {
   component_shared_confirmations: ComponentSharedConfirmationRow;
   component_shared_groups: ComponentSharedGroupRow;
   component_shared_group_members: ComponentSharedGroupMemberRow;
-  component_ai_names: ComponentAiNameRow;
   component_code_maps: ComponentCodeMapRow;
   schema_migrations: MigrationRow;
 }

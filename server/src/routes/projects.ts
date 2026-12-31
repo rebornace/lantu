@@ -14,7 +14,6 @@ import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
 import { UploadTooLargeError, type SpooledUpload } from "../services/upload-spool";
-import { aiNamingAvailable, nameComponents, type AiNamingItem } from "../services/ai-naming";
 import { codeConnectFiles, normalizeCodeMap, parseCodeConnect, type CodeFramework } from "../services/component-code-map";
 import { buildZip, type ZipEntry } from "../services/zip";
 
@@ -69,16 +68,11 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const COMPONENT_CACHE_TTL = 5 * 60 * 1000;
   const COMPONENT_CACHE_MAX = 2;
 
-  function withComponentState<T extends { key: string; name: string }>(list: T[], ignored: Set<string>, confirmed: Set<string>, aiNames?: Map<string, string>): Array<T & { ignored: boolean; confirmed: boolean; aiNamed: boolean }> {
-    return list.map((candidate) => {
-      const aiName = aiNames && aiNames.get(candidate.key);
-      return Object.assign({}, candidate, {
-        name: aiName || candidate.name,
-        aiNamed: Boolean(aiName),
-        ignored: ignored.has(candidate.key),
-        confirmed: confirmed.has(candidate.key)
-      });
-    });
+  function withComponentState<T extends { key: string; name: string }>(list: T[], ignored: Set<string>, confirmed: Set<string>): Array<T & { ignored: boolean; confirmed: boolean }> {
+    return list.map((candidate) => Object.assign({}, candidate, {
+      ignored: ignored.has(candidate.key),
+      confirmed: confirmed.has(candidate.key)
+    }));
   }
 
   /* The preview endpoint resolves a candidate from the same materialized scan
@@ -500,16 +494,14 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const ignored = await components.ignoredKeys(user.id);
     const confirmed = await components.sharedConfirmedKeys(shareScope);
     const groups = await components.listSharedGroups(shareScope);
-    const aiNames = await components.aiNames(shareScope);
     const hit = componentCache.get(key);
     if (hit && hit.expiresAt > Date.now()) {
       return reply.send({
-        candidates: withComponentState(hit.candidates, ignored, confirmed, aiNames),
+        candidates: withComponentState(hit.candidates, ignored, confirmed),
         groups,
         shared,
         canEdit,
         previewAvailable: renderer.available(),
-        aiAvailable: aiNamingAvailable(),
         stats: hit.stats,
         warnings: hit.warnings,
         projects: hit.projects,
@@ -536,12 +528,11 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
           expiresAt: persisted.expires_at
         });
         return reply.send({
-          candidates: withComponentState(snapshot.candidates, ignored, confirmed, aiNames),
+          candidates: withComponentState(snapshot.candidates, ignored, confirmed),
           groups,
           shared,
           canEdit,
           previewAvailable: renderer.available(),
-          aiAvailable: aiNamingAvailable(),
           stats: snapshot.stats,
           warnings: snapshot.warnings,
           projects: snapshot.projects,
@@ -589,12 +580,11 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       if (oldest) componentCache.delete(oldest);
     }
     return reply.send({
-      candidates: withComponentState(mined.candidates, ignored, confirmed, aiNames),
+      candidates: withComponentState(mined.candidates, ignored, confirmed),
       groups,
       shared,
       canEdit,
       previewAvailable: renderer.available(),
-      aiAvailable: aiNamingAvailable(),
       stats: mined.stats,
       warnings: mined.warnings,
       projects: projectList,
@@ -734,7 +724,6 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!(await canCurateComponents(shareScope, user.id))) {
       return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
     }
-    const aiNames = await components.aiNames(shareScope);
     const existing = await components.listSharedGroups(shareScope);
     const used = new Set(existing.flatMap((group) => group.members));
     const suggestions = new Map<string, { name: string; keys: string[]; occurrences: number }>();
@@ -742,7 +731,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       if (confidence === "high" && candidate.confidence !== "high") continue;
       if (confidence === "medium" && candidate.confidence === "low") continue;
       if (used.has(candidate.key)) continue;
-      const name = aiNames.get(candidate.key) || candidate.name;
+      const name = candidate.name;
       const key = name.toLowerCase() + "|" + candidate.size.w + "|" + candidate.size.h;
       const entry = suggestions.get(key) || { name, keys: [], occurrences: 0 };
       entry.keys.push(candidate.key);
@@ -765,58 +754,6 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       applied: chosen.length,
       suggestions: chosen.map((entry) => ({ name: entry.name, members: entry.keys.length }))
     });
-  });
-
-  app.post<{ Body: { limit?: number; confidence?: string; teamId?: string } }>("/api/components/ai-names", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    if (!aiNamingAvailable()) {
-      return fail(reply, 503, "未配置 AI 命名；请设置 AI_NAMING_URL/AI_NAMING_MODEL 或 ANTHROPIC_API_KEY/ANTHROPIC_MODEL", "ai_unavailable");
-    }
-    const body = (req.body || {}) as { limit?: number; confidence?: string; teamId?: string };
-    const teamId = String(body.teamId || "").trim();
-    const candidates = await currentComponentCandidates(user.id, teamId);
-    if (!candidates) return fail(reply, 409, "组件库尚未扫描，请先打开组件库", "not_scanned");
-    const shareScope = await componentShareScope(user.id, teamId);
-    if (!(await canCurateComponents(shareScope, user.id))) {
-      return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-    }
-    const aiNames = await components.aiNames(shareScope);
-    const confidence = body.confidence === "medium" ? "medium" : body.confidence === "all" ? "all" : "high";
-    const limit = Math.max(1, Math.min(24, Number(body.limit) || 16));
-    const items: AiNamingItem[] = candidates
-      .filter((candidate) => !aiNames.has(candidate.key))
-      .filter((candidate) => {
-        if (confidence === "all") return true;
-        if (confidence === "medium") return candidate.confidence !== "low";
-        return candidate.confidence === "high";
-      })
-      .sort((a, b) => Number(b.occurrences || 0) - Number(a.occurrences || 0))
-      .slice(0, limit)
-      .map((candidate) => ({
-        key: candidate.key,
-        name: candidate.name,
-        path: candidate.namePath,
-        size: candidate.size,
-        colors: candidate.tokens.colors,
-        fonts: candidate.tokens.fonts
-      }));
-    if (!items.length) return reply.send({ ok: true, updated: 0, requested: 0 });
-    try {
-      const names = await nameComponents(items);
-      const entries = [...names.entries()].map(([key, name]) => ({ key, name }));
-      if (entries.length) await components.setAiNames(shareScope, entries, now());
-      if (entries.length) {
-        await recordComponentEvent(user.id, "component.ai_named", {
-          updated: entries.length,
-          requested: items.length
-        }, shareScope);
-      }
-      return reply.send({ ok: true, updated: entries.length, requested: items.length });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "AI 命名失败";
-      return fail(reply, 502, message, "ai_failed");
-    }
   });
 
   function publicCodeMap(row: {

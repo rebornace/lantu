@@ -71,25 +71,6 @@ WEBHOOK_ALLOW_PRIVATE=1
 - CI 里的 `lantu pull` 用只读/下载 Token，不需要写入权限；
 - 具体配置见 `ci/README.md`。
 
-## 0.5 可选 AI 命名
-
-默认关闭。下面的变量写进 `.env.production`，编排会把它们传进容器。推荐先接一个 OpenAI-compatible 端点：
-
-```bash
-AI_NAMING_URL=https://api.openai.com/v1/chat/completions
-AI_NAMING_KEY=...
-AI_NAMING_MODEL=gpt-4.1-mini
-```
-
-也可以使用 Anthropic：
-
-```bash
-ANTHROPIC_API_KEY=...
-ANTHROPIC_MODEL=...
-```
-
-开启后组件库工具栏会出现「AI 命名」，按批为候选生成名称并缓存到 `component_ai_names`。只发送候选名、路径、尺寸和 token，不发送设计图片或文件内容；单次最多 24 个候选。未配置时入口自动隐藏。
-
 ## 1. 准备
 
 - 一台 Linux 服务器（2 核 2 GB 起步），已安装 Docker 与 Compose 插件。

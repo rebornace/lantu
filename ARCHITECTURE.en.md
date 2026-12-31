@@ -126,7 +126,7 @@ Local mode needs no Node server: pages store projects and parsed results in loca
 
 ### Component candidate library
 
-The component library consumes only saved `designs.payload` data and mines component candidates using unified structural fingerprints. It does not read original design files or claim to restore original master–instance relationships. Candidates support confidence tiers, team confirmation/merging/splitting, personal ignoring, bitmap previews (falling back to SVG without headless rendering), and optional AI naming. Component mappings link code components by structure hash and support exporting/importing Code Connect files. See the component API notes in [CLI.en.md](CLI.en.md) and [SERVER.en.md](SERVER.en.md).
+The component library consumes only saved `designs.payload` data and mines component candidates using unified structural fingerprints. It does not read original design files or claim to restore original master–instance relationships. Candidates support confidence tiers, team confirmation/merging/splitting, personal ignoring, and bitmap previews (falling back to SVG without headless rendering). Component mappings link code components by structure hash and support exporting/importing Code Connect files. See the component API notes in [CLI.en.md](CLI.en.md) and [SERVER.en.md](SERVER.en.md).
 
 ### Slicing
 

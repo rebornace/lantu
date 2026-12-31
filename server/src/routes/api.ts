@@ -118,7 +118,6 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       designName: item.name,
       body: item.body
     })));
-    const aiNames = await components.aiNames(teamId);
     const sharedGroups = await components.listSharedGroups(teamId);
     const groupByMember = new Map<string, (typeof sharedGroups)[number]>();
     for (const group of sharedGroups) {
@@ -134,7 +133,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       if (!row) {
         row = {
           key: rowKey,
-          name: group ? group.name : (aiNames.get(candidate.key) || candidate.name),
+          name: group ? group.name : candidate.name,
           size: candidate.size,
           confidence: candidate.confidence,
           source: group ? (group.source || "manual") : null,

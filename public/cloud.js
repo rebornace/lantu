@@ -760,11 +760,6 @@
     return request("/api/components/groups/suggested", { method: "POST", body: { confidence: confidence || "high", teamId: state.teamId } });
   }
 
-  async function componentAiNames(limit) {
-    if (!state.online) throw new Error("服务端未连接");
-    return request("/api/components/ai-names", { method: "POST", body: { limit: limit || 16, teamId: state.teamId } });
-  }
-
   async function componentCodeMaps() {
     if (!state.online && !(await probe())) throw new Error("服务端未连接");
     return request("/api/components/code-maps" + (state.teamId ? "?teamId=" + encodeURIComponent(state.teamId) : ""));
@@ -1167,7 +1162,6 @@
     componentGroup: componentGroup,
     componentConfirm: componentConfirm,
     componentApplySuggested: componentApplySuggested,
-    componentAiNames: componentAiNames,
     componentCodeMaps: componentCodeMaps,
     componentCodeMapSave: componentCodeMapSave,
     componentCodeMapDelete: componentCodeMapDelete,

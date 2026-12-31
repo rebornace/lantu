@@ -83,7 +83,6 @@ npm run serve
 | POST | `/api/components/confirm` | Confirm/unconfirm a component candidate: `key` + `confirmed`, saved in team-shared `component_shared_confirmations`; confirming clears the current user's ignore, while ignoring does not undo team confirmation |
 | POST | `/api/components/groups` | Manually merge candidates: `keys` + optional `name`, saved in team-shared `component_shared_groups` / `component_shared_group_members`; only candidate keys are recorded, candidates are unchanged |
 | POST | `/api/components/groups/suggested` | Persist suggested merges of same-name same-size candidates: only handles ungrouped candidates and writes `source=auto` team groups; existing groups are not overwritten |
-| POST | `/api/components/ai-names` | Optional AI naming: requires `AI_NAMING_URL`/`AI_NAMING_MODEL` or `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`; generates names in batches and caches them in `component_ai_names` |
 | GET | `/api/components/code-maps` | Component-to-code mappings for the current team, with `canEdit` and `shared` |
 | GET | `/api/components/code-maps/export` | Export all mappings as Code Connect files and `component-map.json` (ZIP) |
 | PUT | `/api/components/code-maps/:structureHash` | Create or update a mapping (component name, import path, props rules, optional raw Code Connect source); requires component library edit permission |
@@ -150,9 +149,7 @@ npm run serve
 
 Large JSON responses from `/api/components`, `/api/resources`, search, etc. are compressed automatically when the request has `Accept-Encoding: gzip`, with `Vary: Accept-Encoding`; script clients without gzip still receive plain JSON. A real 72-artboard component library response is about 1.3 MB, about 85 KB after gzip.
 
-AI naming is optional and disabled by default; it sends only candidate names, paths, sizes, and tokens, never design images or file contents; at most 24 candidates per request, cached in `component_ai_names`. When not configured, `GET /api/components` returns `aiAvailable=false` and the page hides “AI naming”.
-
-Shared component library writes require team role owner/admin/member; team viewers are read-only but can still export and set personal ignores. Confirmation, merging, splitting, suggested merging, and AI naming all write to the team audit (`component.confirmed`, `component.unconfirmed`, `component.grouped`, `component.group_split`, `component.groups_suggested`, `component.ai_named`).
+Shared component library writes require team role owner/admin/member; team viewers are read-only but can still export and set personal ignores. Confirmation, merging, splitting, and suggested merging all write to the team audit (`component.confirmed`, `component.unconfirmed`, `component.grouped`, `component.group_split`, `component.groups_suggested`).
 
 Delivery component inventory: `GET /api/v1/projects/:id/components` returns confirmed project components (name, size, tokens, variants, sources); design delivery `GET /api/v1/projects/:id/designs/:designId/delivery` syncs `delivery.components` / `componentsCount`; the `package` ZIP adds `components.json` and `components.md`.
 
@@ -206,7 +203,7 @@ The image has two stages: the build stage installs devDependencies and runs `npm
 
 `docker-compose.yml` already has the same mounts and environment variables; fill in `S3_*` to switch to object storage.
 
-Environment variables are documented in `.env.example` and `.env.production.example`: `PORT`, `HOST`, `DATA_DIR`, `DB_PATH`, `STORAGE_DRIVER`, `STORAGE_DIR`, `S3_*`, `SESSION_DAYS`, `MAX_UPLOAD_BYTES`, `MAX_DESIGN_BYTES`, `FIGMA_CACHE_BYTES`, `SLICE_CACHE_BYTES`, `OPEN_REGISTRATION`, `AUTH_ALLOW_DEVICE`, `ACCESS_LOG`, `CORS_ORIGIN`, `COOKIE_SECURE`, `TRUST_PROXY`, `CSP_IMG_SOURCES`, `WEBHOOK_ALLOW_PRIVATE`, `WEBHOOK_TIMEOUT_MS`, `WEBHOOK_RETRY_MS`, `METRICS_TOKEN`, `BACKUP_S3_*`, `BACKUP_KEEP`, `BACKUP_REMOTE_KEEP`, `RENDER_ENABLED`, `CHROME_PATH`. Optional settings include component library AI naming (`AI_NAMING_URL` / `AI_NAMING_KEY` / `AI_NAMING_MODEL`, or `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`; see section 0.5 of [`deploy/README.en.md`](deploy/README.en.md)), and the gateway address `FIGMA_API_BASE` when the server cannot reach the Figma API. The production compose passes all of these into the container.
+Environment variables are documented in `.env.example` and `.env.production.example`: `PORT`, `HOST`, `DATA_DIR`, `DB_PATH`, `STORAGE_DRIVER`, `STORAGE_DIR`, `S3_*`, `SESSION_DAYS`, `MAX_UPLOAD_BYTES`, `MAX_DESIGN_BYTES`, `FIGMA_CACHE_BYTES`, `SLICE_CACHE_BYTES`, `OPEN_REGISTRATION`, `AUTH_ALLOW_DEVICE`, `ACCESS_LOG`, `CORS_ORIGIN`, `COOKIE_SECURE`, `TRUST_PROXY`, `CSP_IMG_SOURCES`, `WEBHOOK_ALLOW_PRIVATE`, `WEBHOOK_TIMEOUT_MS`, `WEBHOOK_RETRY_MS`, `METRICS_TOKEN`, `BACKUP_S3_*`, `BACKUP_KEEP`, `BACKUP_REMOTE_KEEP`, `RENDER_ENABLED`, `CHROME_PATH`, and the gateway address `FIGMA_API_BASE` when the server cannot reach the Figma API. The production compose passes all of these into the container.
 
 The Figma high-res image cache lives in `DATA_DIR/figma-cache/` with a default limit of 2 GB; oldest files are deleted when exceeded. `GET /api/figma/cache` shows file count and usage, and `DELETE /api/figma/cache` clears it. Cache hits do not need a Figma token; only first generation does.
 

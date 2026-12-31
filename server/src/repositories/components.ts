@@ -224,31 +224,6 @@ export function componentsRepo(db: Db) {
         .where("group_key", "=", groupKey)
         .execute();
     },
-    async aiNames(scopeKey: string): Promise<Map<string, string>> {
-      const rows = await db
-        .selectFrom("component_ai_names")
-        .where("scope_key", "=", scopeKey)
-        .select(["candidate_key", "name"])
-        .execute();
-      return new Map(rows.map((row) => [row.candidate_key, row.name]));
-    },
-    async setAiNames(scopeKey: string, entries: Array<{ key: string; name: string }>, at: string) {
-      for (const entry of entries) {
-        await db
-          .insertInto("component_ai_names")
-          .values({
-            scope_key: scopeKey,
-            candidate_key: entry.key,
-            name: entry.name,
-            created_at: at
-          })
-          .onConflict((oc) => oc.columns(["scope_key", "candidate_key"]).doUpdateSet({
-            name: entry.name,
-            created_at: at
-          }))
-          .execute();
-      }
-    },
     async listCodeMaps(scopeKey: string) {
       return db
         .selectFrom("component_code_maps")

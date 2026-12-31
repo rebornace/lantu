@@ -86,7 +86,6 @@ npm run serve
 | POST | `/api/components/confirm` | 确认/取消确认组件候选：`key` + `confirmed`，保存到团队共享的 `component_shared_confirmations`；确认会清掉当前用户的忽略，忽略不会撤销团队确认 |
 | POST | `/api/components/groups` | 手动合并候选：`keys` + 可选 `name`，保存到团队共享的 `component_shared_groups` / `component_shared_group_members`；只记录候选 key，不改候选 |
 | POST | `/api/components/groups/suggested` | 持久化同名同尺寸建议合并：只处理尚未分组的候选，写入 `source=auto` 的团队分组；已有分组不会被覆盖 |
-| POST | `/api/components/ai-names` | 可选 AI 命名：需配置 `AI_NAMING_URL`/`AI_NAMING_MODEL` 或 `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`；按批生成并缓存到 `component_ai_names` |
 | GET | `/api/components/code-maps` | 当前团队的组件代码映射列表，附 `canEdit`、`shared` |
 | GET | `/api/components/code-maps/export` | 导出全部映射的 Code Connect 文件与 `component-map.json`（ZIP） |
 | PUT | `/api/components/code-maps/:structureHash` | 新增或更新一条映射（组件名、导入路径、props 规则、可选 Code Connect 原文）；需要组件库编辑权限 |
@@ -153,9 +152,7 @@ npm run serve
 
 `/api/components`、`/api/resources`、搜索等大型 JSON 在请求带 `Accept-Encoding: gzip` 时自动压缩，并带 `Vary: Accept-Encoding`；不支持 gzip 的脚本客户端仍收到普通 JSON。真实 72 板组件库响应约 1.3MB，gzip 后约 85KB。
 
-AI 命名是可选能力，默认关闭；只发送候选名、路径、尺寸和 token，不发送设计图片或文件内容；单次最多 24 个候选，结果缓存在 `component_ai_names`。未配置时 `GET /api/components` 返回 `aiAvailable=false`，页面隐藏「AI 命名」。
-
-组件库共享写操作要求团队角色为 owner/admin/member；team viewer 只读，仍可导出和设置个人忽略。确认、合并、拆分、建议合并、AI 命名都会写入团队审计（`component.confirmed`、`component.unconfirmed`、`component.grouped`、`component.group_split`、`component.groups_suggested`、`component.ai_named`）。
+组件库共享写操作要求团队角色为 owner/admin/member；team viewer 只读，仍可导出和设置个人忽略。确认、合并、拆分和建议合并都会写入团队审计（`component.confirmed`、`component.unconfirmed`、`component.grouped`、`component.group_split`、`component.groups_suggested`）。
 
 交付组件清单：`GET /api/v1/projects/:id/components` 返回项目已确认组件（名称、尺寸、token、变体、来源）；设计交付 `GET /api/v1/projects/:id/designs/:designId/delivery` 的 `delivery.components` / `componentsCount` 同步；`package` ZIP 增加 `components.json` 和 `components.md`。
 
@@ -209,7 +206,7 @@ docker run -p 8787:8787 \
 
 `docker-compose.yml` 里已经写好同样的挂载与环境变量；把 `S3_*` 填上就改用对象存储。
 
-环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`。可选的还有：组件库的 AI 命名（`AI_NAMING_URL` / `AI_NAMING_KEY` / `AI_NAMING_MODEL`，或 `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`，见 [`deploy/README.md`](deploy/README.md) 的 0.5 节），以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
+环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`，以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
 
 Figma 高清图缓存在 `DATA_DIR/figma-cache/`，默认上限 2GB；超过后自动删最旧的文件。`GET /api/figma/cache` 查看文件数与占用，`DELETE /api/figma/cache` 清空。缓存命中不需要 Figma 令牌，首次生成才需要。
 
