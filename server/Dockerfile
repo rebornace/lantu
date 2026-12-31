@@ -38,6 +38,7 @@ COPY --from=build /app/THIRD-PARTY-NOTICES.md ./THIRD-PARTY-NOTICES.md
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
+COPY --from=build /app/mcp ./mcp
 COPY server/docker-entrypoint.sh /usr/local/bin/yuntu-entrypoint
 RUN chmod +x /usr/local/bin/yuntu-entrypoint \
   && mkdir -p /data \
