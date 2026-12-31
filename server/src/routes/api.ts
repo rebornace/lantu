@@ -1,5 +1,4 @@
 import path from "node:path";
-import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { bearerToken, fail, publicComment, publicFile, publicOrigin, requestMeta } from "../http";
 import { now, uid } from "../db";
@@ -7,11 +6,12 @@ import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
 import { mineComponentCandidates } from "../services/component-miner";
-import type { ApiTokenRow, ProjectRow } from "../types";
+import { hasScope, parseScopes, tokenHash } from "../services/access-tokens";
+import type { AccessTokenRow, ProjectRow } from "../types";
 import type { Context } from "../context";
 
-/* Read-only project API for the CLI and CI. Tokens are project-scoped and
-   hashed in the database; the raw token is only returned when it is created. */
+/* Project API for the CLI, CI, OAuth clients and MCP. Access tokens are hashed
+   in the database; the raw token is only returned when it is issued. */
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -27,17 +27,27 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   const lastAudit = new Map<string, number>();
   const AUDIT_WINDOW = 60000;
 
-  function hash(raw: string) {
-    return crypto.createHash("sha256").update(raw).digest("hex");
-  }
-
   function apiFile(row: Parameters<typeof publicFile>[0], projectId: string) {
     return Object.assign(publicFile(row), {
       contentPath: "/api/v1/projects/" + encodeURIComponent(projectId) + "/files/" + encodeURIComponent(row.id) + "/content"
     });
   }
 
-  async function auditTokenUse(req: Parameters<typeof requestMeta>[0], token: ApiTokenRow, project: ProjectRow) {
+  function publicAccessToken(row: AccessTokenRow) {
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      projectId: row.project_id,
+      clientId: row.client_id,
+      scopes: parseScopes(row.scopes),
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+      lastUsedAt: row.last_used_at
+    };
+  }
+
+  async function auditTokenUse(req: Parameters<typeof requestMeta>[0], token: AccessTokenRow, project: ProjectRow) {
     const at = Date.now();
     if (at - (lastAudit.get(token.id) || 0) < AUDIT_WINDOW) return;
     lastAudit.set(token.id, at);
@@ -54,10 +64,10 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     }
   }
 
-  /* A token keeps the permissions it was created with, but it must not outlive
-     the creator's access to the project. Team admins keep access; everyone else
-     needs a current project role, and write needs editor/manager. */
-  async function tokenAccess(row: ApiTokenRow, project: ProjectRow) {
+  /* A token keeps the scopes it was created with, but it must not outlive the
+     creator's access to the project. Team admins keep access; everyone else
+     needs a current project role. */
+  async function tokenAccess(row: AccessTokenRow, project: ProjectRow) {
     const access = await projects.access(row.user_id, project.id);
     if (!access) return null;
     const admin = access.teamRole === "owner" || access.teamRole === "admin";
@@ -65,31 +75,23 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const creator = access.creator === row.user_id;
     return {
       read: admin || Boolean(role) || creator,
-      write: admin || role === "manager" || role === "editor" || creator
+      write: admin || role === "manager" || role === "editor" || creator,
+      manage: admin || role === "manager" || creator
     };
   }
 
-  async function resolve(req: Parameters<typeof bearerToken>[0]) {
+  async function resolveToken(req: Parameters<typeof bearerToken>[0]): Promise<AccessTokenRow | null> {
     const raw = bearerToken(req);
     if (!raw.startsWith("ytk_")) return null;
-    const row = await tokens.byHash(hash(raw));
+    const row = await tokens.byHash(tokenHash(raw));
     if (!row || row.revoked_at) return null;
     if (row.expires_at && row.expires_at < now()) return null;
-    const project = await projects.byId(row.project_id);
-    if (!project || project.deleted_at) return null;
-    const access = await tokenAccess(row, project);
-    if (!access || !access.read) return null;
-    await tokens.touch(row.id, now());
-    await auditTokenUse(req, row, project);
-    return { token: row, project, access };
+    return row;
   }
 
   async function resolvePluginToken(req: Parameters<typeof requestMeta>[0]) {
-    const raw = String(req.headers.authorization || "").replace(/^bearer\s+/i, "").trim();
-    if (!raw.startsWith("ytk_")) return null;
-    const row = await tokens.byHash(hash(raw));
-    if (!row || row.revoked_at) return null;
-    if (row.expires_at && row.expires_at < now()) return null;
+    const row = await resolveToken(req);
+    if (!row || !row.project_id) return null;
     const project = await projects.byId(row.project_id);
     if (!project || project.deleted_at) return null;
     const access = await tokenAccess(row, project);
@@ -399,38 +401,62 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return { record, artboards, layers };
   }
 
-  function hasPermission(token: { permissions?: string | null }, name: string) {
-    return String(token.permissions || "").split(",").map((item) => item.trim()).indexOf(name) > -1;
-  }
-
-  async function projectFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], id: string, download = false, write = false) {
-    const found = await resolve(req);
-    if (!found) {
+  async function projectFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], id: string, download = false, write = false, manage = false) {
+    const token = await resolveToken(req);
+    if (!token) {
       fail(reply, 401, "API Token 无效或已过期", "unauthorized");
       return null;
     }
-    if (found.project.id !== id) {
+    if (token.project_id && token.project_id !== id) {
       fail(reply, 404, "项目不存在或 Token 不属于该项目", "not_found");
       return null;
     }
-    if (download && !hasPermission(found.token, "download")) {
+    const project = await projects.byId(id);
+    if (!project || project.deleted_at) {
+      fail(reply, 404, "项目不存在或 Token 不属于该项目", "not_found");
+      return null;
+    }
+    const access = await tokenAccess(token, project);
+    if (!access || !access.read) {
+      if (token.project_id) {
+        fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+        return null;
+      }
+      fail(reply, 404, "项目不存在或没有权限", "not_found");
+      return null;
+    }
+    if (!hasScope(token, "read")) {
+      fail(reply, 403, "这个 Token 没有读取权限", "forbidden");
+      return null;
+    }
+    if (download && !hasScope(token, "download")) {
       fail(reply, 403, "这个 Token 没有下载权限", "forbidden");
       return null;
     }
-    if (write && !hasPermission(found.token, "write")) {
+    if (write && !hasScope(token, "write")) {
       fail(reply, 403, "这个 Token 没有写入权限", "forbidden");
       return null;
     }
-    if (write && !found.access.write) {
+    if (manage && !hasScope(token, "manage")) {
+      fail(reply, 403, "这个 Token 没有项目管理权限", "forbidden");
+      return null;
+    }
+    if (write && !access.write) {
       fail(reply, 403, "Token 所属账号已经没有写入权限", "forbidden");
       return null;
     }
-    return found;
+    if (manage && !access.manage) {
+      fail(reply, 403, "Token 所属账号已经没有项目管理权限", "forbidden");
+      return null;
+    }
+    await tokens.touch(token.id, now());
+    await auditTokenUse(req, token, project);
+    return { token, project, access };
   }
 
   async function importDesignFor(
     project: ProjectRow,
-    token: ApiTokenRow,
+    token: AccessTokenRow,
     body: unknown,
     req: Parameters<typeof requestMeta>[0],
     reply: Parameters<typeof fail>[0],
@@ -494,7 +520,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "no-store").send({
       token: {
         name: found.token.name,
-        permissions: found.token.permissions,
+        scopes: parseScopes(found.token.scopes),
         expiresAt: found.token.expires_at
       },
       project: { id: found.project.id, name: found.project.name }
@@ -513,7 +539,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     async (req, reply) => {
       const found = await resolvePluginToken(req);
       if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
-      if (!hasPermission(found.token, "write")) {
+      if (!hasScope(found.token, "write")) {
         return fail(reply, 403, "这个 Token 没有写入权限", "forbidden");
       }
       if (!found.access.write) {
@@ -600,26 +626,39 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   app.get("/api/v1/token", async (req, reply) => {
-    const found = await resolve(req);
-    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
-    return reply.header("cache-control", "no-store").send({
-      token: {
-        id: found.token.id,
-        name: found.token.name,
-        permissions: found.token.permissions,
-        expiresAt: found.token.expires_at,
-        createdAt: found.token.created_at,
-        lastUsedAt: found.token.last_used_at
-      },
-      project: { id: found.project.id, name: found.project.name, type: found.project.type }
-    });
+    const token = await resolveToken(req);
+    if (!token) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    let project: { id: string; name: string; type: string } | null = null;
+    if (token.project_id) {
+      const row = await projects.byId(token.project_id);
+      if (!row || row.deleted_at) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      const access = await tokenAccess(token, row);
+      if (!access || !access.read) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      project = { id: row.id, name: row.name, type: row.type };
+      await auditTokenUse(req, token, row);
+    }
+    await tokens.touch(token.id, now());
+    return reply.header("cache-control", "no-store").send({ token: publicAccessToken(token), project });
   });
 
   app.get("/api/v1/projects", async (req, reply) => {
-    const found = await resolve(req);
-    if (!found) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    const token = await resolveToken(req);
+    if (!token) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+    if (token.project_id) {
+      const row = await projects.byId(token.project_id);
+      if (!row || row.deleted_at) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      const access = await tokenAccess(token, row);
+      if (!access || !access.read) return fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      await tokens.touch(token.id, now());
+      await auditTokenUse(req, token, row);
+      return reply.header("cache-control", "no-store").send({
+        projects: [{ id: row.id, name: row.name, type: row.type, folder: row.folder, updatedAt: row.updated_at }]
+      });
+    }
+    const rows = await projects.listLiteForUser(token.user_id);
+    await tokens.touch(token.id, now());
     return reply.header("cache-control", "no-store").send({
-      projects: [{ id: found.project.id, name: found.project.name, type: found.project.type, folder: found.project.folder, updatedAt: found.project.updated_at }]
+      projects: rows.map((row) => ({ id: row.id, name: row.name, type: row.type, folder: row.folder, teamId: row.team_id }))
     });
   });
 
@@ -732,21 +771,34 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   );
 
   async function jobFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], jobId: string, download = false) {
-    const found = await resolve(req);
-    if (!found) {
+    const token = await resolveToken(req);
+    if (!token) {
       fail(reply, 401, "API Token 无效或已过期", "unauthorized");
       return null;
     }
     const job = slices.get(jobId);
-    if (!job || slices.jobProject(jobId) !== found.project.id) {
+    const projectId = job ? slices.jobProject(jobId) : "";
+    if (!job || !projectId || (token.project_id && token.project_id !== projectId)) {
       fail(reply, 404, "切图任务不存在或已过期", "not_found");
       return null;
     }
-    if (download && !hasPermission(found.token, "download")) {
+    const project = await projects.byId(projectId);
+    if (!project || project.deleted_at) {
+      fail(reply, 404, "切图任务不存在或已过期", "not_found");
+      return null;
+    }
+    const access = await tokenAccess(token, project);
+    if (!access || !access.read || !hasScope(token, "read")) {
+      fail(reply, 404, "切图任务不存在或已过期", "not_found");
+      return null;
+    }
+    if (download && !hasScope(token, "download")) {
       fail(reply, 403, "这个 Token 没有下载权限", "forbidden");
       return null;
     }
-    return { job, token: found.token, project: found.project };
+    await tokens.touch(token.id, now());
+    await auditTokenUse(req, token, project);
+    return { job, token, project };
   }
 
   app.post<{ Params: { id: string; designId: string }; Body: Record<string, unknown> }>(
@@ -942,15 +994,15 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         .header("www-authenticate", "Bearer resource_metadata=\"" + publicOrigin(req, ctx.config) + "/.well-known/oauth-protected-resource\"")
         .send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Missing project API token" } });
     }
-    const found = await resolve(req);
-    if (!found) {
+    const token = await resolveToken(req);
+    if (!token) {
       return reply
         .code(401)
         .header("www-authenticate", "Bearer resource_metadata=\"" + publicOrigin(req, ctx.config) + "/.well-known/oauth-protected-resource\"")
         .send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "API Token 无效或已过期" } });
     }
     const api = mcpCore.createApi({
-      defaultProject: found.project.id,
+      defaultProject: token.project_id || "",
       async request(pathname: string, options?: { method?: string; body?: unknown }) {
         const method = (options && options.method) || "GET";
         const headers: Record<string, string> = { authorization };

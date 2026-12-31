@@ -9,12 +9,11 @@ For frontend CI, scripts, and local delivery workflows. Most commands are read-o
 Open a project → project settings → **Developer**:
 
 - Enter a token name;
-- Choose whether raw file downloads are allowed;
-- Choose whether writing designs (importing JSON) is allowed;
+- Choose scopes: download raw files, write designs/comments, manage project settings;
 - Choose an expiration (never / 7 / 30 / 90 days);
 - The token is shown only once after creation; copy it immediately.
 
-A token belongs to the current project only; the server stores only its SHA-256 hash.
+A project token belongs to the current project only and has scopes `read`, `download`, `write`, `manage`. The server stores only its SHA-256 hash. User-level OAuth tokens can also call the v1 API for every project the user can access.
 
 ## 2. Sign in (recommended)
 
@@ -126,8 +125,8 @@ Authorization: Bearer ytk_xxx
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/v1/token` | Current token metadata and project |
-| GET | `/api/v1/projects` | The token's project |
+| GET | `/api/v1/token` | Current token metadata; a project token includes its project |
+| GET | `/api/v1/projects` | Project token: its project; user OAuth token: accessible project list |
 | GET | `/api/v1/projects/:id` | Project details |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |

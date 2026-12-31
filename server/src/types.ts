@@ -162,7 +162,7 @@ export interface Database {
   shares: ShareRow;
   notifications: NotificationRow;
   events: EventRow;
-  api_tokens: ApiTokenRow;
+  access_tokens: AccessTokenRow;
   webhooks: WebhookRow;
   webhook_deliveries: WebhookDeliveryRow;
   component_snapshots: ComponentSnapshotRow;
@@ -369,13 +369,15 @@ export interface ShareRow {
   last_visit_at: string | null;
 }
 
-export interface ApiTokenRow {
+export interface AccessTokenRow {
   id: string;
   user_id: string;
-  project_id: string;
+  project_id: string | null;
+  kind: string;
+  client_id: string | null;
   name: string;
   token_hash: string;
-  permissions: string;
+  scopes: string;
   expires_at: string | null;
   created_at: string;
   last_used_at: string | null;

@@ -37,6 +37,7 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/yuntu.sql
 | `events` | Operation logs for accounts, projects, uploads, comments, etc. |
 | `design_search` | One search-index row per design: design/artboard/layer names, text, and colors; updated incrementally on save, backfilled for old data at startup |
 | `webhook_deliveries` | Webhook delivery records: event, status code, attempts, duration, failure reason, raw request body; the latest 100 records are kept per project |
+| `access_tokens` | Unified access tokens: project PAT or user OAuth token, scopes, expiration, hash, and revocation |
 
 Inspect data:
 
@@ -69,7 +70,7 @@ npm run serve
 | GET | `/api/health` | Requests that are not signed in and do not come from the server's own address only get `ok`, `service`, and `version` (used by the “Cloud” badge to detect the server); requests with a login session or from the server's own address also get uptime, database counts, storage, headless renderer, and last backup status. See “Security boundaries” |
 | GET | `/metrics` | Prometheus text metrics (projects/files/comments, DB/storage size, memory, backup status); requires Bearer when `METRICS_TOKEN` is set, and otherwise only allows direct requests from the server's own address |
 | POST | `/mcp` | Remote MCP (Streamable HTTP); accepts a project API token Bearer or OAuth 2.1; tools are shared with local stdio and write tools require a write-permission token, see [`MCP.en.md`](MCP.en.md) |
-| GET / POST | `/.well-known/oauth-*`, `/oauth/*` | OAuth 2.1 metadata, dynamic registration, authorization, and token endpoints for remote MCP; authorization issues a read-only project API token |
+| GET / POST | `/.well-known/oauth-*`, `/oauth/*` | OAuth 2.1 metadata, dynamic registration, authorization, and token endpoints for remote MCP; authorization issues a user-level access token with the approved scopes |
 | POST | `/api/auth/register` | Registration: the **first account on an empty server** creates the team; registration is closed afterwards by default and requires an invitation or `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | Account + password login; returns a token and sets the `yt_session` cookie; 5 failures for the same account lock it for 15 minutes |
 | POST | `/api/auth/password` | Change password while signed in (requires current password); other sessions become invalid |

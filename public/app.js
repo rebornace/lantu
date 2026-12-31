@@ -5863,9 +5863,10 @@
     if (event.kind === "project.purged") return "彻底删除项目「" + (payload.name || payload.id || "") + "」";
     if (event.kind === "project.auto_purged") return "回收站到期自动清理「" + (payload.name || payload.id || "") + "」";
     if (event.kind === "api.token.created") {
-      return "创建了 API Token「" + (payload.name || "CLI") + "」" +
-        (String(payload.permissions || "").indexOf("download") > -1 ? " · 可下载" : " · 只读") +
-        (payload.expiresAt ? " · 到期 " + psAuditTime(payload.expiresAt) : " · 永久");
+      var scopes = Array.isArray(payload.scopes) ? payload.scopes : String(payload.permissions || "read").split(",");
+      return "创建了 API Token「" + (payload.name || "CLI") + "」 · " + scopes.map(function (scope) {
+        return scope === "download" ? "下载" : scope === "write" ? "写入" : scope === "manage" ? "管理" : "读取";
+      }).join("/") + (payload.expiresAt ? " · 到期 " + psAuditTime(payload.expiresAt) : " · 永久");
     }
     if (event.kind === "api.token.revoked") return "撤销了 API Token「" + (payload.name || "CLI") + "」";
     if (event.kind === "api.token.used") {
@@ -6068,10 +6069,12 @@
     }
     if (empty) empty.hidden = true;
     list.innerHTML = rows.map(function (token) {
-      var perms = ["只读"];
-      if (token.permissions.indexOf("download") > -1) perms.push("下载");
-      if (token.permissions.indexOf("write") > -1) perms.push("写入");
-      var permText = perms.join(" + ");
+      var scopes = Array.isArray(token.scopes) ? token.scopes : [];
+      var labels = ["读取"];
+      if (scopes.indexOf("download") > -1) labels.push("下载");
+      if (scopes.indexOf("write") > -1) labels.push("写入");
+      if (scopes.indexOf("manage") > -1) labels.push("管理");
+      var permText = labels.join(" + ");
       var expiry = token.expiresAt ? "到期 " + psTokenTime(token.expiresAt) : "永久";
       var revoked = token.revokedAt ? " · 已撤销" : "";
       return '<div class="ps-token-row"><div class="ps-token-row-main"><b>' + psEsc(token.name) + "</b><span>" +
@@ -6097,6 +6100,7 @@
         name: name,
         download: Boolean($("psTokenDownload") && $("psTokenDownload").checked),
         write: Boolean($("psTokenWrite") && $("psTokenWrite").checked),
+        manage: Boolean($("psTokenManage") && $("psTokenManage").checked),
         expiresInDays: Number(($("psTokenExpiry") || {}).value || 0)
       });
       psState.tokenRaw = payload.token || "";
@@ -6105,6 +6109,7 @@
       if ($("psTokenName")) $("psTokenName").value = "";
       if ($("psTokenDownload")) $("psTokenDownload").checked = false;
       if ($("psTokenWrite")) $("psTokenWrite").checked = false;
+      if ($("psTokenManage")) $("psTokenManage").checked = false;
       await psLoadTokens();
       psToast("Token 已创建，请现在复制保存");
     } catch (error) {

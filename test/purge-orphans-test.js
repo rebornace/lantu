@@ -143,7 +143,7 @@ const design = (text) => ({
     const purge = await request("DELETE", "/api/trash/orphan-proj", token);
 
     const after = new Database(dbPath, { readonly: true });
-    const tables = ["projects", "project_members", "project_stars", "files", "designs", "design_versions", "design_search", "comments", "shares", "notifications", "api_tokens", "webhooks", "webhook_deliveries"];
+    const tables = ["projects", "project_members", "project_stars", "files", "designs", "design_versions", "design_search", "comments", "shares", "notifications", "access_tokens", "webhooks", "webhook_deliveries"];
     const counts = {};
     tables.forEach((table) => {
       counts[table] = after.prepare("select count(*) n from " + table + " where " + (table === "projects" ? "id" : "project_id") + " = ?").get("orphan-proj").n;

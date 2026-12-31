@@ -1,5 +1,4 @@
 import path from "node:path";
-import crypto from "node:crypto";
 import zlib from "node:zlib";
 import type { Readable } from "node:stream";
 import { promisify } from "node:util";
@@ -7,8 +6,9 @@ import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
 import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, publicProjectCanvas, requestMeta } from "../http";
 import type { Context } from "../context";
-import type { ApiTokenRow, ProjectRow } from "../types";
+import type { AccessTokenRow, ProjectRow } from "../types";
 import { normalizeAccount } from "../services/auth";
+import { PROJECT_SCOPES, normalizeScopes, newToken, parseScopes, scopeString, tokenHash } from "../services/access-tokens";
 import { WebhookError } from "../services/webhooks";
 import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
@@ -184,15 +184,13 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       .filter((id) => skipUserIds.indexOf(id) === -1), input);
   }
 
-  function tokenHash(raw: string) {
-    return crypto.createHash("sha256").update(raw).digest("hex");
-  }
-
-  function publicToken(row: ApiTokenRow) {
+  function publicToken(row: AccessTokenRow) {
     return {
       id: row.id,
       name: row.name,
-      permissions: row.permissions,
+      kind: row.kind,
+      projectId: row.project_id,
+      scopes: parseScopes(row.scopes),
       expiresAt: row.expires_at,
       createdAt: row.created_at,
       lastUsedAt: row.last_used_at,
@@ -1871,18 +1869,27 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     }
     const body = (req.body || {}) as Record<string, unknown>;
     const name = String(body.name || "CLI").trim().slice(0, 60) || "CLI";
-    const download = Boolean(body.download) || String(body.permissions || "").indexOf("download") > -1;
-    const write = Boolean(body.write) || String(body.permissions || "").indexOf("write") > -1;
-    const permissions = ["read", download ? "download" : "", write ? "write" : ""].filter(Boolean).join(",");
+    const legacyPermissions = String(body.permissions || "");
+    const requested = Array.isArray(body.scopes)
+      ? body.scopes
+      : [
+          "read",
+          body.download || legacyPermissions.indexOf("download") > -1 ? "download" : "",
+          body.write || legacyPermissions.indexOf("write") > -1 ? "write" : "",
+          body.manage || legacyPermissions.indexOf("manage") > -1 ? "manage" : ""
+        ].filter(Boolean);
+    const scopes = normalizeScopes(requested, PROJECT_SCOPES);
     const days = Number(body.expiresInDays);
-    const raw = "ytk_" + crypto.randomBytes(24).toString("base64url");
+    const raw = newToken();
     const row = await ctx.tokens.create({
       id: uid("tok"),
       user_id: user.id,
       project_id: project.id,
+      kind: "pat",
+      client_id: null,
       name,
       token_hash: tokenHash(raw),
-      permissions,
+      scopes: scopeString(scopes),
       expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
       created_at: now(),
       last_used_at: null,
@@ -1892,7 +1899,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       project: project.id,
       tokenId: row.id,
       name: row.name,
-      permissions: row.permissions,
+      scopes,
       expiresAt: row.expires_at
     }, now(), project.id, requestMeta(req));
     return reply.code(201).send({ token: raw, record: publicToken(row) });

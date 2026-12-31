@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { bearerToken, publicOrigin, requestMeta, setSessionCookie } from "../http";
+import { bearerToken, publicOrigin, requestMeta } from "../http";
 import { now, uid } from "../db";
+import { OAUTH_SCOPES, newToken, normalizeScopes, scopeString, tokenHash } from "../services/access-tokens";
 import type { Context } from "../context";
 
 interface OAuthClient {
@@ -16,13 +17,9 @@ interface AuthCode {
   redirectUri: string;
   codeChallenge: string;
   userId: string;
-  projectId: string;
   clientName: string;
+  scopes: string[];
   expiresAt: number;
-}
-
-function tokenHash(raw: string) {
-  return crypto.createHash("sha256").update(raw).digest("hex");
 }
 
 function escapeHtml(value: unknown) {
@@ -73,7 +70,7 @@ function htmlReply(reply: any, status: number, html: string) {
 }
 
 export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
-  const { config, auth, projects, tokens, events } = ctx;
+  const { config, auth, tokens, events } = ctx;
   const clients = new Map<string, OAuthClient>();
   const codes = new Map<string, AuthCode>();
   for (const row of await ctx.oauthClients.list()) {
@@ -100,13 +97,14 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     const codeChallenge = String(source.code_challenge || "").trim();
     const codeChallengeMethod = String(source.code_challenge_method || "").trim();
     const state = String(source.state || "");
+    const scopes = normalizeScopes(source.scope || "read", OAUTH_SCOPES);
     const client = clients.get(clientId);
     let problem = "";
     if (responseType !== "code") problem = "response_type 必须是 code";
     else if (!client) problem = "未知的 client_id";
     else if (!client.redirect_uris.includes(redirectUri)) problem = "redirect_uri 不在客户端登记列表中";
     else if (!codeChallenge || codeChallengeMethod !== "S256") problem = "必须使用 PKCE S256";
-    return { responseType, clientId, redirectUri, codeChallenge, codeChallengeMethod, state, client, problem };
+    return { responseType, clientId, redirectUri, codeChallenge, codeChallengeMethod, state, scopes, client, problem };
   }
 
   function loginHtml(queryUrl: string, error = "") {
@@ -126,14 +124,25 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     return page("登录蓝兔", body, script);
   }
 
-  function consentHtml(params: ReturnType<typeof readAuthorizeParams>, user: { id: string; account: string; name: string }, projectList: Array<{ id: string; name: string }>) {
+  const SCOPE_LABELS: Record<string, string> = {
+    read: "读取项目、设计稿、评论和交付数据",
+    download: "下载原始文件、切图和交付包",
+    write: "导入设计稿、创建评论和修改交付数据",
+    manage: "管理项目分享、Webhook、Token 和项目设置",
+    team: "管理团队成员、用户组、席位和团队设置"
+  };
+
+  function consentHtml(params: ReturnType<typeof readAuthorizeParams>, user: { id: string; account: string; name: string }) {
     const body = titleFor("授权 MCP 客户端") +
-      "<p><b>" + escapeHtml(params.client!.client_name) + "</b> 请求以你的身份只读访问蓝兔。</p>" +
+      "<p><b>" + escapeHtml(params.client!.client_name) + "</b> 请求以你的身份访问蓝兔。</p>" +
       "<p class=\"muted\">当前账号：" + escapeHtml(user.name || user.account) + "</p>" +
-      "<label for=\"project\">允许访问的项目</label>" +
-      "<select id=\"project\">" + projectList.map((project) =>
-        "<option value=\"" + escapeHtml(project.id) + "\">" + escapeHtml(project.name) + "</option>").join("") + "</select>" +
-      "<p class=\"muted\">只读权限。授权后可在项目的 API Token 列表中看到并撤销。</p>" +
+      "<label>授予权限</label>" +
+      params.scopes.map((scope) =>
+        "<label style=\"display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0\">" +
+        "<input type=\"checkbox\" name=\"scope\" value=\"" + escapeHtml(scope) + "\" checked style=\"width:auto\">" +
+        "<span><b>" + escapeHtml(scope) + "</b> · " + escapeHtml(SCOPE_LABELS[scope] || scope) + "</span></label>"
+      ).join("") +
+      "<p class=\"muted\">授权后可在「项目设置 → 开发者」或团队管理里撤销对应 Token。</p>" +
       "<div class=\"error\" id=\"error\"></div>" +
       "<button id=\"approve\" type=\"button\">授权</button>";
     const payload = {
@@ -142,13 +151,15 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
       redirect_uri: params.redirectUri,
       code_challenge: params.codeChallenge,
       code_challenge_method: params.codeChallengeMethod,
-      state: params.state
+      state: params.state,
+      scope: params.scopes.join(" ")
     };
     const script = "const oauth=" + safeJson(payload) + ";" +
       "const errorEl=document.getElementById('error');" +
       "document.getElementById('approve').addEventListener('click',async function(){" +
       "const btn=this;btn.disabled=true;errorEl.textContent='';" +
-      "try{const res=await fetch('/oauth/authorize/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({},oauth,{projectId:document.getElementById('project').value}))});" +
+      "const scopes=Array.from(document.querySelectorAll('input[name=scope]:checked')).map(function(el){return el.value;});" +
+      "try{const res=await fetch('/oauth/authorize/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({},oauth,{scopes:scopes}))});" +
       "const data=await res.json().catch(function(){return null});" +
       "if(!res.ok||!data||!data.redirect){errorEl.textContent=(data&&data.error_description)||(data&&data.error)||'授权失败';return;}" +
       "location.href=data.redirect;}catch(error){errorEl.textContent='网络错误，请重试';}finally{btn.disabled=false;}});";
@@ -161,7 +172,7 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
       resource: origin + "/mcp",
       authorization_servers: [origin],
       bearer_methods_supported: ["header"],
-      scopes_supported: ["mcp:read"]
+      scopes_supported: [...OAUTH_SCOPES]
     });
   });
 
@@ -171,7 +182,7 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
       resource: origin + "/mcp",
       authorization_servers: [origin],
       bearer_methods_supported: ["header"],
-      scopes_supported: ["mcp:read"]
+      scopes_supported: [...OAUTH_SCOPES]
     });
   });
 
@@ -185,7 +196,7 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
       grant_types_supported: ["authorization_code"],
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
-      scopes_supported: ["mcp:read"]
+      scopes_supported: [...OAUTH_SCOPES]
     };
   }
 
@@ -229,7 +240,7 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
       grant_types: ["authorization_code"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
-      scope: "mcp:read"
+      scope: OAUTH_SCOPES.join(" ")
     });
   });
 
@@ -240,11 +251,7 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     const token = bearerToken(req);
     const user = token ? await auth.userFromToken(token) : null;
     if (!user) return htmlReply(reply, 200, loginHtml(req.url));
-    const projectList = (await projects.listLiteForUser(user.id)).map((project) => ({ id: project.id, name: project.name }));
-    if (!projectList.length) {
-      return htmlReply(reply, 400, page("没有可用项目", titleFor("没有可用项目") + "<p>请先在蓝兔创建或加入一个项目，然后再回到授权页面。</p>", ""));
-    }
-    return htmlReply(reply, 200, consentHtml(params, user, projectList));
+    return htmlReply(reply, 200, consentHtml(params, user));
   });
 
   app.post<{ Body: Record<string, unknown> }>("/oauth/authorize/approve", async (req, reply) => {
@@ -256,18 +263,20 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     const token = bearerToken(req);
     const user = token ? await auth.userFromToken(token) : null;
     if (!user) return reply.code(401).send({ error: "login_required", error_description: "请先登录" });
-    const projectId = String(body.projectId || "").trim();
-    const projectList = await projects.listLiteForUser(user.id);
-    const project = projectList.find((row) => row.id === projectId);
-    if (!project) return reply.code(403).send({ error: "access_denied", error_description: "没有这个项目的访问权限" });
+    const requested = new Set(params.scopes);
+    const approved = normalizeScopes(body.scopes === undefined ? params.scopes : body.scopes, OAUTH_SCOPES)
+      .filter((scope) => requested.has(scope));
+    if (approved.indexOf("read") < 0) {
+      return reply.code(400).send({ error: "invalid_scope", error_description: "必须保留 read 权限" });
+    }
     const code = crypto.randomBytes(32).toString("base64url");
     codes.set(code, {
       clientId: params.clientId,
       redirectUri: params.redirectUri,
       codeChallenge: params.codeChallenge,
       userId: user.id,
-      projectId: project.id,
       clientName: params.client.client_name,
+      scopes: approved,
       expiresAt: Date.now() + 5 * 60 * 1000
     });
     const target = new URL(params.redirectUri);
@@ -299,14 +308,16 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     if (!verifier || expected !== record.codeChallenge) {
       return reply.code(400).send({ error: "invalid_grant", error_description: "PKCE 校验失败" });
     }
-    const raw = "ytk_" + crypto.randomBytes(24).toString("base64url");
+    const raw = newToken();
     const row = await tokens.create({
       id: uid("tok"),
       user_id: record.userId,
-      project_id: record.projectId,
+      project_id: null,
+      kind: "oauth",
+      client_id: clientId,
       name: ("MCP: " + record.clientName).slice(0, 60),
       token_hash: tokenHash(raw),
-      permissions: "read",
+      scopes: scopeString(record.scopes),
       expires_at: null,
       created_at: now(),
       last_used_at: null,
@@ -314,18 +325,17 @@ export async function oauthRoutes(app: FastifyInstance, ctx: Context) {
     });
     try {
       await events.record(record.userId, "api.token.created", {
-        project: record.projectId,
         tokenId: row.id,
         name: row.name,
-        permissions: row.permissions,
+        scopes: record.scopes,
         expiresAt: null,
         oauth: true
-      }, now(), record.projectId, requestMeta(req));
+      }, now(), null, requestMeta(req));
     } catch (error) {
       /* token creation succeeded; audit must not break the OAuth response */
     }
     return reply
       .header("cache-control", "no-store")
-      .send({ access_token: raw, token_type: "Bearer", scope: "mcp:read" });
+      .send({ access_token: raw, token_type: "Bearer", scope: record.scopes.join(" ") });
   });
 }

@@ -53,10 +53,12 @@ https://你的域名/mcp
 Authorization: Bearer ytk_xxx
 ```
 
-- 复用项目 API Token、项目范围、权限和审计；
+- 复用 Access Token、项目范围和审计；项目 API Token 继续按项目隔离；
 - 不需要额外容器或独立 MCP 服务；
-- 支持 OAuth 2.1（动态客户端注册 + PKCE），也接受项目 API Token 的 Bearer 认证；
-- OAuth 客户端会打开蓝兔登录/授权页，登录后选择项目，生成只读项目 API Token；该 Token 会出现在项目的 API Token 列表中，可以随时撤销；
+- 支持 OAuth 2.1（动态客户端注册 + PKCE），也接受 `ytk_...` Access Token 的 Bearer 认证；
+- OAuth 客户端会打开蓝兔登录/授权页，按客户端申请的 scope 授权；生成用户级 OAuth Access Token，可访问该用户有权限的项目；
+- 支持的 scope：`read`、`download`、`write`、`manage`、`team`；`read` 始终包含；
+- Token 在数据库只存哈希，可在对应的项目/账号设置中撤销；
 - 元数据端点：`/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`；
 - `GET /mcp` 返回 405，`DELETE /mcp` 返回 204。
 
@@ -83,12 +85,12 @@ Authorization: Bearer ytk_xxx
 | `create_slice_job` | 读/下载 | 创建切图任务；下载结果还需要 download 权限 |
 | `create_comment` | 写 | 创建项目或设计稿评论 |
 
-优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具只对 write 权限 Token 生效；OAuth 授权当前生成的是只读 Token。
+优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具需要 `write` scope，管理类操作需要 `manage`/`team` scope；具体权限还受 Token 所属账号的项目/团队角色约束。
 
 ## 安全说明
 
-- MCP 工具只使用项目 API Token，不读取蓝湖 Cookie 或 Figma Token。
+- MCP 工具只使用 Access Token，不读取蓝湖 Cookie 或 Figma Token。
 - 蓝兔服务端不调用模型；但工具返回的设计稿、评论和交付数据会进入用户自己选择的 Agent/模型上下文。
 - 公测环境不要上传敏感设计文件；远程 `/mcp` 请使用 HTTPS，并妥善保管 Token。
-- 读工具不会修改数据；写工具需要 write 权限 Token，并写入现有审计/事件记录。
-- OAuth 授权当前只生成只读 Token，可在项目设置 → 开发者中查看和撤销。
+- 读工具不会修改数据；写工具需要 `write` scope，并写入现有审计/事件记录。
+- Token 可在对应的项目设置或账号设置中查看和撤销。

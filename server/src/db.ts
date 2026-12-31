@@ -937,6 +937,63 @@ const migrations: Migration[] = [
           .execute();
       }
     }
+  },
+  {
+    id: "045_access_tokens",
+    async up(db) {
+      if (!(await tableExists(db, "access_tokens"))) {
+        await db.schema
+          .createTable("access_tokens")
+          .addColumn("id", "text", (c) => c.primaryKey())
+          .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+          .addColumn("project_id", "text", (c) => c.references("projects.id").onDelete("cascade"))
+          .addColumn("kind", "text", (c) => c.notNull().defaultTo("pat"))
+          .addColumn("client_id", "text")
+          .addColumn("name", "text", (c) => c.notNull())
+          .addColumn("token_hash", "text", (c) => c.notNull().unique())
+          .addColumn("scopes", "text", (c) => c.notNull().defaultTo("[\"read\"]"))
+          .addColumn("expires_at", "text")
+          .addColumn("created_at", "text", (c) => c.notNull())
+          .addColumn("last_used_at", "text")
+          .addColumn("revoked_at", "text")
+          .execute();
+        await db.schema.createIndex("idx_access_tokens_project").on("access_tokens").columns(["project_id"]).execute();
+        await db.schema.createIndex("idx_access_tokens_user").on("access_tokens").columns(["user_id"]).execute();
+      }
+      if (await tableExists(db, "api_tokens")) {
+        const old = await sql<{
+          id: string;
+          user_id: string;
+          project_id: string;
+          name: string;
+          token_hash: string;
+          permissions: string;
+          expires_at: string | null;
+          created_at: string;
+          last_used_at: string | null;
+          revoked_at: string | null;
+        }>`SELECT id, user_id, project_id, name, token_hash, permissions, expires_at, created_at, last_used_at, revoked_at FROM api_tokens`.execute(db);
+        for (const row of old.rows) {
+          const scopes = String(row.permissions || "read").split(",").map((item) => item.trim()).filter(Boolean);
+          if (scopes.indexOf("read") < 0) scopes.unshift("read");
+          await db.insertInto("access_tokens").values({
+            id: row.id,
+            user_id: row.user_id,
+            project_id: row.project_id,
+            kind: "pat",
+            client_id: null,
+            name: row.name,
+            token_hash: row.token_hash,
+            scopes: JSON.stringify([...new Set(scopes)]),
+            expires_at: row.expires_at,
+            created_at: row.created_at,
+            last_used_at: row.last_used_at,
+            revoked_at: row.revoked_at
+          }).execute();
+        }
+        await db.schema.dropTable("api_tokens").execute();
+      }
+    }
   }
 ];
 

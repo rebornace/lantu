@@ -53,10 +53,12 @@ https://your-domain/mcp
 Authorization: Bearer ytk_xxx
 ```
 
-- Reuses project API tokens, project scoping, permissions, and audit;
+- Reuses Access Tokens, project scoping, permissions, and audit; project API tokens remain project-isolated;
 - No extra container or separate MCP service;
-- Supports OAuth 2.1 (dynamic client registration + PKCE) as well as Bearer auth with project API tokens;
-- OAuth clients open the Lantu login/consent page, choose a project, and receive a read-only project API token; that token appears in the project's API token list and can be revoked at any time;
+- Supports OAuth 2.1 (dynamic client registration + PKCE) as well as Bearer auth with `ytk_...` access tokens;
+- OAuth clients open the Lantu login/consent page and grant the scopes requested by the client; this issues a user-level OAuth access token that can access projects the user has permission for;
+- Supported scopes: `read`, `download`, `write`, `manage`, `team`; `read` is always included;
+- Tokens are stored only as hashes and can be revoked from project/account settings;
 - Metadata endpoints: `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`;
 - `GET /mcp` returns 405, `DELETE /mcp` returns 204.
 
@@ -83,12 +85,12 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `create_slice_job` | read/download | Create a slice job; downloading results also needs download permission |
 | `create_comment` | write | Create a project or design comment |
 
-Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools work only with a write-permission token; OAuth authorization currently issues a read-only token.
+Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools require the `write` scope, and management operations require `manage`/`team`; effective permissions are also bounded by the token owner's project/team roles.
 
 ## Security notes
 
-- MCP tools use only the project API token; they never read the Lanhu cookie or Figma token.
+- MCP tools use only Access Tokens; they never read the Lanhu cookie or Figma token.
 - The Lantu server does not call a model, but tool results (design data, comments, delivery data) enter the context of the agent/model chosen by the user.
 - Do not upload sensitive designs to a public demo; use HTTPS for remote `/mcp` and keep the token safe.
-- Read tools do not modify data; write tools require a write-permission token and record existing audit/events.
-- OAuth currently issues read-only tokens, which can be viewed and revoked in Project settings → Developer.
+- Read tools do not modify data; write tools require the `write` scope and record existing audit/events.
+- Tokens can be viewed and revoked in project or account settings.

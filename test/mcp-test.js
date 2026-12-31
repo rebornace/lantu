@@ -205,7 +205,7 @@ function parseTool(result) {
       code_challenge: challenge,
       code_challenge_method: "S256",
       state: "test-state",
-      scope: "mcp:read"
+      scope: "read write"
     }).toString();
     const loginPage = await request("GET", "/oauth/authorize?" + authorizeQuery);
     const consent = await rawRequest("GET", "/oauth/authorize?" + authorizeQuery, { cookie: "yt_session=" + session });
@@ -219,7 +219,8 @@ function parseTool(result) {
       code_challenge: challenge,
       code_challenge_method: "S256",
       state: "test-state",
-      projectId: "mcp-proj"
+      scope: "read write",
+      scopes: ["read", "write"]
     });
     const redirect = approval.json && approval.json.redirect ? new URL(approval.json.redirect) : null;
     const code = redirect && redirect.searchParams.get("code");
@@ -234,6 +235,10 @@ function parseTool(result) {
     }).toString());
     const oauthToken = tokenResponse.json && tokenResponse.json.access_token;
     const oauthMcp = await request("POST", "/mcp", oauthToken, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
+    const oauthWriteComment = await request("POST", "/mcp", oauthToken, {
+      jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "create_comment", arguments: { body: "OAuth 写入评论", designId: "mcp-design" } }
+    });
+    const oauthWriteCommentData = oauthWriteComment.json && oauthWriteComment.json.result && JSON.parse(oauthWriteComment.json.result.content[0].text);
     const remoteWriteComment = await request("POST", "/mcp", writeToken, {
       jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "create_comment", arguments: { body: "MCP 写入评论", designId: "mcp-design" } }
     });
@@ -289,11 +294,14 @@ function parseTool(result) {
       oauthRegistration: registration.status === 201 && Boolean(clientId) &&
         Array.isArray(registration.json.redirect_uris),
       oauthAuthorizePage: loginPage.status === 200 && loginPage.text.includes("登录蓝兔") &&
-        consent.status === 200 && consent.text.includes("授权 MCP 客户端") && consent.text.includes("MCP 项目"),
+        consent.status === 200 && consent.text.includes("授权 MCP 客户端") && consent.text.includes("write"),
       oauthApproval: approval.status === 200 && Boolean(redirect) && redirect.searchParams.get("state") === "test-state" && Boolean(code),
       oauthToken: tokenResponse.status === 200 && String(oauthToken || "").startsWith("ytk_"),
       oauthMcpAccess: oauthMcp.status === 200 && oauthMcp.json && oauthMcp.json.result &&
         oauthMcp.json.result.tools.length >= 12,
+      oauthScopedWrite: oauthWriteComment.status === 200 && oauthWriteComment.json && oauthWriteComment.json.result &&
+        oauthWriteComment.json.result.isError === false &&
+        oauthWriteCommentData && oauthWriteCommentData.comment && oauthWriteCommentData.comment.body === "OAuth 写入评论",
       writeComment: remoteWriteComment.status === 200 && remoteWriteComment.json && remoteWriteComment.json.result &&
         remoteWriteComment.json.result.isError === false &&
         remoteWriteCommentData && remoteWriteCommentData.comment && remoteWriteCommentData.comment.body === "MCP 写入评论",

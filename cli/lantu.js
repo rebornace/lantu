@@ -195,9 +195,10 @@ async function main() {
     const payload = await request(current, "/api/v1/token");
     const project = payload.project;
     const token = payload.token || {};
+    const scopes = Array.isArray(token.scopes) ? token.scopes : [token.scopes || "read"];
     console.log("服务端 " + current.base);
     console.log("Token  " + (token.name || "CLI") + " (" + current.token.slice(0, 8) + "…" + current.token.slice(-4) + ")");
-    console.log("权限   " + (token.permissions || "read") + (token.expiresAt ? " · 到期 " + String(token.expiresAt).slice(0, 10) : " · 永久"));
+    console.log("权限   " + scopes.join(",") + (token.expiresAt ? " · 到期 " + String(token.expiresAt).slice(0, 10) : " · 永久"));
     if (project) console.log("项目   " + project.id + "\t" + project.name);
     return;
   }

@@ -40,6 +40,7 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/yuntu.s
 | `events` | 账号、项目、上传、评论等操作日志 |
 | `design_search` | 每个设计稿一行搜索索引：设计稿/画板/图层名、文字和颜色；保存时增量更新，旧数据启动时回填 |
 | `webhook_deliveries` | Webhook 投递记录：事件、状态码、尝试次数、耗时、失败原因、原始请求体；项目保留最近 100 条 |
+| `access_tokens` | 统一访问令牌：项目 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
 
 查看数据：
 
@@ -72,7 +73,7 @@ npm run serve
 | GET | `/api/health` | 未登录、又不是从服务器自己的地址发来的请求，只得到 `ok`、`service`、`version`（页面顶部的“云端”标签用它探测）；登录会话或服务器自己地址上的请求再得到运行时长、数据库计数、存储、Headless 渲染器和最近备份状态。见「安全边界」 |
 | GET | `/metrics` | Prometheus 文本指标（项目/文件/评论、DB/存储大小、内存、备份状态）；设置 `METRICS_TOKEN` 后需要 Bearer，未设置时只允许从服务器自己的地址直接读取 |
 | POST | `/mcp` | 远程 MCP（Streamable HTTP），支持项目 API Token Bearer 或 OAuth 2.1；工具与本地 stdio 共用，写工具需要 write 权限 Token，详见 [`MCP.md`](MCP.md) |
-| GET / POST | `/.well-known/oauth-*`、`/oauth/*` | MCP 远程连接的 OAuth 2.1 元数据、动态注册、授权和令牌端点；授权后生成只读项目 API Token |
+| GET / POST | `/.well-known/oauth-*`、`/oauth/*` | MCP 远程连接的 OAuth 2.1 元数据、动态注册、授权和令牌端点；按授权 scope 生成用户级 Access Token |
 | POST | `/api/auth/register` | 注册：**空服务器上的第一个账号**创建团队；之后默认关闭，需邀请或 `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |

@@ -113,7 +113,7 @@ Local mode needs no Node server: pages store projects and parsed results in loca
 - **Team roles**: `owner` / `admin` / `member` / `viewer`; manage members, user groups, seats, join approval, team settings, and system audit.
 - **Project roles**: `manager` can manage project settings, members, sharing, and deletion; `editor` can upload, edit designs, and comment; `viewer` is read-only.
 - **Project visibility**: Team admins can access all projects; other members only see projects they have been added to. APIs check permissions per endpoint, and list endpoints filter by permission.
-- **API tokens**: Project-level tokens inherit the creator's current permissions and immediately fail or become restricted if the member is removed from the project or demoted. Only token hashes are stored, and usage is audited.
+- **Access tokens**: Project PATs inherit the creator's current permissions and are restricted to one project; user OAuth tokens are checked by scope (`read` / `download` / `write` / `manage` / `team`) and the user's current role. Only token hashes are stored, and usage is audited.
 - **Public sharing**: `#/share/<token>` provides read-only access, with optional password, expiration, download toggle, version history, and watermark, without exposing login accounts.
 
 ## Key implementation notes

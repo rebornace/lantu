@@ -9,12 +9,11 @@
 打开项目 → 项目设置 → **开发者**：
 
 - 填写 Token 名称；
-- 选择是否允许下载原始文件；
-- 选择是否允许写入设计稿（导入 JSON）；
+- 选择 scope：下载原始文件、写入设计稿/评论、管理项目设置；
 - 选择有效期（永久 / 7 / 30 / 90 天）；
 - 创建后只显示一次，立即复制。
 
-Token 只属于当前项目；服务端只保存 SHA-256 哈希。
+项目 Token 只属于当前项目；scope 为 `read`、`download`、`write`、`manage`。服务端只保存 SHA-256 哈希。OAuth 用户 Token 也可以调用 v1 API，访问该用户有权限的多个项目。
 
 ## 2. 登录（推荐）
 
@@ -126,8 +125,8 @@ Authorization: Bearer ytk_xxx
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/token` | 当前 Token 元数据与所属项目 |
-| GET | `/api/v1/projects` | Token 所属项目 |
+| GET | `/api/v1/token` | 当前 Token 元数据；项目 Token 返回所属项目 |
+| GET | `/api/v1/projects` | 项目 Token 返回所属项目；用户 OAuth Token 返回可访问项目列表 |
 | GET | `/api/v1/projects/:id` | 项目详情 |
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
