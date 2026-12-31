@@ -68,7 +68,7 @@
 ├── figma-plugin/               # Figma 插件
 ├── xd-plugin/                  # Adobe XD 插件
 ├── ci/                         # GitHub Actions / Jenkins 与 Webhook relay 示例
-├── deploy/                     # Caddyfile、backup.sh、restore.sh
+├── deploy/                     # Caddyfile、backup.sh、restore.sh、reset-data.sh
 ├── test/                       # Node/无头浏览器测试脚本
 ├── build.js                    # 页面复制与解析器打包
 ├── package.json

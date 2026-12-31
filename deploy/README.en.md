@@ -164,12 +164,36 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 
 You can also specify a snapshot: `node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`. The script downloads the latest or specified snapshot to `BACKUP_RESTORE_DIR`, then calls the normal restore flow.
 
-Scheduled backup (daily at 03:00, keeping 14 local copies):
+Scheduled backup (daily at 03:00):
 
 ```bash
-chmod +x deploy/backup.sh
-echo '0 3 * * * root /srv/lantu/deploy/backup.sh' > /etc/cron.d/lantu-backup
+chmod +x deploy/backup.sh deploy/reset-data.sh
+cat > /etc/cron.d/lantu-backup <<'EOF'
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 3 * * * root /srv/lantu/deploy/backup.sh >> /var/log/lantu-backup.log 2>&1
+EOF
 ```
+
+By default `deploy/backup.sh` removes local snapshots older than 14 days. Set `BACKUP_KEEP=2` in `.env.production` to keep only the newest 2 local snapshots instead; this is recommended for a low-cost public beta together with a weekly reset:
+
+```bash
+BACKUP_KEEP=2
+```
+
+### Weekly public-beta reset
+
+To clear trial data regularly, enable `deploy/reset-data.sh`. It takes a fresh full backup first, then removes the app data volume `yuntu_yuntu-data` and recreates the app container. Caddy's certificate volumes and `deploy/certs/` are left untouched. The reset aborts if the pre-reset backup fails.
+
+```bash
+cat > /etc/cron.d/lantu-reset <<'EOF'
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 4 * * 1 root /srv/lantu/deploy/reset-data.sh --yes >> /var/log/lantu-reset.log 2>&1
+EOF
+```
+
+The example runs every Monday at 04:00. The script requires an explicit `--yes` to avoid accidental runs; local backup retention is controlled by `BACKUP_KEEP`.
 
 ### Restore
 

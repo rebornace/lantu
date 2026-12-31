@@ -164,12 +164,36 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 
 也可以指定某一版：`node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`。脚本会下载最新/指定快照到 `BACKUP_RESTORE_DIR`，再调用正常恢复流程。
 
-定时备份（每天 03:00，保留 14 天本机副本）：
+定时备份（每天 03:00）：
 
 ```bash
-chmod +x deploy/backup.sh
-echo '0 3 * * * root /srv/lantu/deploy/backup.sh' > /etc/cron.d/lantu-backup
+chmod +x deploy/backup.sh deploy/reset-data.sh
+cat > /etc/cron.d/lantu-backup <<'EOF'
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 3 * * * root /srv/lantu/deploy/backup.sh >> /var/log/lantu-backup.log 2>&1
+EOF
 ```
+
+`deploy/backup.sh` 默认清理 14 天前的本机快照；在 `.env.production` 设置 `BACKUP_KEEP=2` 后，改为只保留最近 2 份本机快照。低成本公测体验站建议配合每周重置使用较小的值，例如：
+
+```bash
+BACKUP_KEEP=2
+```
+
+### 公测每周重置数据
+
+需要定期清空体验数据时，可以启用 `deploy/reset-data.sh`。它会先做一次完整备份，再删除应用数据卷 `yuntu_yuntu-data` 并重新创建应用容器；Caddy 的证书卷和 `deploy/certs/` 不会被删除。重置前备份失败会中止重置。
+
+```bash
+cat > /etc/cron.d/lantu-reset <<'EOF'
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 4 * * 1 root /srv/lantu/deploy/reset-data.sh --yes >> /var/log/lantu-reset.log 2>&1
+EOF
+```
+
+上面的例子是每周一 04:00 重置。脚本要求显式传入 `--yes`，避免误执行；本机备份保留数量由 `BACKUP_KEEP` 控制。
 
 ### 恢复
 

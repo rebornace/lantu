@@ -68,7 +68,7 @@ If the frontend is unified on TypeScript in the future, it would need a compile 
 ├── figma-plugin/               # Figma plugin
 ├── xd-plugin/                  # Adobe XD plugin
 ├── ci/                         # GitHub Actions / Jenkins and webhook relay examples
-├── deploy/                     # Caddyfile, backup.sh, restore.sh
+├── deploy/                     # Caddyfile, backup.sh, restore.sh, reset-data.sh
 ├── test/                       # Node/headless browser test scripts
 ├── build.js                    # Copy pages and bundle parsers
 ├── package.json
