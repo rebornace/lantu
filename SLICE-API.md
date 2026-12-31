@@ -4,9 +4,9 @@
 
 > 切图只能是「源图真实像素」或矢量重绘，不把低分辨率位图伪装成更高清。
 
-## 0. 已实现（2026-11-23）
+## 0. 概览
 
-已落地底板裁剪 + Headless 重绘，代码在 `server/src/services/slices.ts` 和 `server/src/services/renderer.ts`：
+当前实现包含底板裁剪 + Headless 重绘，代码在 `server/src/services/slices.ts` 和 `server/src/services/renderer.ts`：
 
 - `POST /api/v1/projects/:id/designs/:designId/slices`
   - `mode`: `board` / `auto` / `manual`
@@ -39,8 +39,7 @@
 
 验证脚本：`node test/slice-test.js`。
 
-
-## 1. 现状
+## 1. 浏览器端现状
 
 浏览器端 `sliceTargets()` 从画板 DOM 里找 `data-spec-kind="image"` 图层和 `<img>`，最多 12 个，然后用整板截图裁切，按 1x/2x/3x 输出。
 
@@ -265,9 +264,9 @@ node cli/lantu.js slices --project <pid> --design <designId> --board 0 \
 node cli/lantu.js pack --project <pid> --design <designId> --slices auto --out ./export
 ```
 
-## 9. 实施阶段
+## 9. 实现分层
 
-### Phase 1：底板裁剪（1–2 天）
+### 底板裁剪
 
 - `POST /slices`；
 - `sourceRatio`、`upscaled`；
@@ -278,22 +277,22 @@ node cli/lantu.js pack --project <pid> --design <designId> --slices auto --out .
 
 适合：蓝湖/Figma 图片型切图。
 
-### Phase 2：Headless 完整渲染（已实现）
+### Headless 完整渲染
 
-- ✅ 单个 Chromium/Edge 进程，页面复用 `design-import` 的 board HTML；
-- ✅ 任意 box、文字/矢量、阴影/蒙版；
-- ✅ 渲染队列串行、命令/页面超时；
-- ✅ `renderMode=full` 强制重绘，`auto` 没有底板时自动重绘；
-- ✅ 每个 box 设置 viewport + `deviceScaleFactor` 后截图，避免整板大图占内存；
-- ✅ 与浏览器端 PNG 导出的 2x 像素对比：750×1624 同尺寸，平均差 0.12/255，差值 >16 的像素 0.22%；差异集中在文字抗锯齿和阴影边缘。
+- 单个 Chromium/Edge 进程，页面复用 `design-import` 的 board HTML；
+- 支持任意 box、文字/矢量、阴影/蒙版；
+- 渲染队列串行、命令/页面超时；
+- `renderMode=full` 强制重绘，`auto` 没有底板时自动重绘；
+- 每个 box 设置 viewport + `deviceScaleFactor` 后截图，避免整板大图占内存；
+- 与浏览器端 PNG 导出保持一致，差异主要集中在文字抗锯齿和阴影边缘。
 
-### Phase 3：CI 集成
+### CI 集成
 
 - Webhook：设计稿更新触发切图；
 - `manifest.json` 作为构建输入；
 - 可选 CDN 回源。
 
-## 10. 验收
+## 10. 行为约定
 
 1. 同一设计稿、同一 box、同一 scale 二次请求命中缓存；
 2. 蓝湖 2x 画板请求 3x 时 manifest 明确 `upscaled: true`；

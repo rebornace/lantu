@@ -32,7 +32,7 @@ LANTU_PROJECT=<项目 id>
 `cli/lantu.js` 只依赖 Node 内置模块，直接复制到前端仓库：
 
 ```bash
-cp /path/to/Lantu/app/cli/lantu.js scripts/lantu.js
+cp /path/to/lantu/cli/lantu.js scripts/lantu.js
 ```
 
 ### 2.2 工作流

@@ -45,9 +45,22 @@ npm run server:build   # 服务端：TypeScript 编译到 server/build/
 
 - **语言**：代码注释和提交说明用英文，提交说明的第一行是一句祈使句，说清楚这个提交让什么发生了，正文说明为什么。界面文字和写给使用者的文档用中文。
 - **页面代码**保持现有的写法：`var`、函数表达式、不引入前端框架；服务端是 TypeScript。
-- **行为改动要有测试**。测试输出 `ok   - …` 和 `FAIL - …` 两类行，失败时退出码不是 0。把脚本登记成 `package.json` 里的 `test:<名字>`，`npm test` 就会带上它；只跑几个用 `ONLY=<名字>,<名字> npm test`。更多见 README 的「测试」。
+- **行为改动要有测试**。测试输出 `ok   - …` 和 `FAIL - …` 两类行，失败时退出码不是 0。把脚本登记成 `package.json` 里的 `test:<名字>`，`npm test` 就会带上它。
 - **不要把属于个人的东西写进仓库**：个人机器上的路径、联系方式、没有授权公开的设计文件。`npm run test:repo-hygiene` 会检查这些，CI 上也跑。
 - **依赖有变化**时运行 `npm run notices`，重新生成 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+### 测试
+
+```bash
+npm test                          # 依次运行 package.json 里的全部 test:* 脚本
+ONLY=cloud,live npm test          # 只跑其中几个（名字不带 test: 前缀）
+TEST_LIMIT_MS=600000 npm test     # 调整单个测试的时限（默认 5 分钟）
+npm run test:repo-hygiene         # 检查仓库是否可以公开
+```
+
+测试按顺序逐个运行，完整输出和汇总写在 `test/out/all/`。使用无头浏览器的测试会通过 `test/browser.js` 查找 Chrome 或 Edge；浏览器装在非常见位置时，设置 `CHROME_PATH` 指向可执行文件。CI 会在每次推送到 `main` 和每个 pull request 上执行构建与完整测试。
+
+服务端和权限相关的测试大多会在临时目录里启动真实服务端并用一次性数据库验证；切图和页面测试还会启动无头浏览器。`npm run test:hardening` 单独覆盖安全边界、限流、上传和响应头；单独的 `test:<名字>` 脚本可以直接运行。仓库是否适合公开由 `npm run test:repo-hygiene` 检查：不得包含个人机器路径、私钥或服务令牌，也不能包含维护者配置在 `HYGIENE_DENY` / `git config hygiene.deny` 中的私有字符串。
 
 ### 提交
 

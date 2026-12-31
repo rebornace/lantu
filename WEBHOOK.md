@@ -116,7 +116,7 @@ if request.headers.get("X-Lantu-Signature") != expected:
 
 注意：要用原始 body，不要用重新 `JSON.stringify` 后的对象。
 
-## 4. 飞书 / 企微 / 钉钉
+## 5. 飞书 / 企微 / 钉钉
 
 选择对应格式后，服务端会发送纯文本消息：
 
@@ -140,14 +140,14 @@ if request.headers.get("X-Lantu-Signature") != expected:
 
 飞书/企微/钉钉的机器人 URL 本身带 token，服务端审计只记录 host，不记录完整 URL。
 
-## 5. 重试与超时
+## 6. 重试与超时
 
 - 超时：默认 5 秒（`WEBHOOK_TIMEOUT_MS`）；
 - 重试：最多 3 次，退避 `2s → 4s`（`WEBHOOK_RETRY_MS` 是基数）；
 - 只接受 2xx；3xx 不跟随，按失败处理；
 - 最近一次结果会显示在「集成」页，并写入 `webhook.tested` / `webhook.updated` 审计。
 
-## 6. SSRF 与网络
+## 7. SSRF 与网络
 
 - 只允许 `http` / `https`；
 - 拒绝 URL 里的账号密码；
@@ -162,7 +162,7 @@ WEBHOOK_ALLOW_PRIVATE=1
 - 保存和每次投递都会重新解析域名，降低 DNS rebinding 风险；
 - 不跟随重定向。
 
-## 7. CI 示例
+## 8. CI 示例
 
 ```js
 // 一个最小的接收器
@@ -191,7 +191,7 @@ http.createServer((req, res) => {
 }).listen(9000);
 ```
 
-## 8. 测试
+## 9. 测试
 
 ```bash
 node test/webhook-test.js
