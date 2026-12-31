@@ -1,6 +1,6 @@
 # 两段构建：构建阶段带编译工具和 devDependencies（tsc、esbuild、better-sqlite3），
 # 运行阶段只保留已编译好的生产依赖。
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ \
@@ -14,7 +14,7 @@ COPY . .
 RUN npm run build && npm run server:build
 RUN npm prune --omit=dev
 
-FROM node:22-slim
+FROM node:26-slim
 
 ARG WITH_CHROMIUM=0
 ARG APT_MIRROR=deb.debian.org

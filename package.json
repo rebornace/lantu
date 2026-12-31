@@ -103,21 +103,21 @@
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1171.0",
-    "@aws-sdk/s3-request-presigner": "^3.1171.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.3",
-    "ag-psd": "^34.2.0",
+    "ag-psd": "^34.2.9",
     "better-sqlite3": "^13.2.0",
-    "fastify": "^5.12.8",
-    "kysely": "^0.29.9",
+    "fastify": "^5.12.10",
+    "kysely": "^0.29.10",
     "openfig-core": "^0.4.1",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.6",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }
