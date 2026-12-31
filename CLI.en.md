@@ -2,7 +2,7 @@
 
 # Lantu CLI / API
 
-For frontend CI, scripts, and local delivery workflows. Read-only by default; does not modify cloud designs unless a write token is used.
+For frontend CI, scripts, and local delivery workflows. Most commands are read-only; write operations such as `import` and creating comments require a token with `write` permission.
 
 ## 1. Create a token
 
