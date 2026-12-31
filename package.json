@@ -17,6 +17,7 @@
     "server:build": "tsc -p server/tsconfig.json",
     "serve": "node --no-warnings server/index.js",
     "cli": "node cli/lantu.js",
+    "mcp": "node mcp/server.js",
     "backup": "node server/backup.js",
     "restore": "node server/restore.js",
     "restore:remote": "node server/restore-remote.js",
@@ -100,6 +101,7 @@
     "test:component-map-ui": "node --no-warnings test/component-map-ui-test.js",
     "scan:components": "node --no-warnings test/component-scan.js",
     "test:repo-hygiene": "node --no-warnings test/repo-hygiene-test.js",
+    "test:mcp": "node --no-warnings test/mcp-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },
   "dependencies": {

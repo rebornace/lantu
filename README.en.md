@@ -34,7 +34,7 @@ Lantu is an independent open-source project, not affiliated with or endorsed by 
 - **Delivery checks and board**: Check each design for gaps in colors, fonts, slices, and annotations. The delivery board summarizes the status of multiple designs. Includes a previewable cleanup assistant and delivery JSON/ZIP export.
 - **Code workbench**: Generate page and layer code for HTML/CSS, Vue 3, React, Tailwind, and mobile targets including Objective-C, Swift, Android XML, Jetpack Compose, and Flutter. Outputs design tokens and supports mapping components to code components (Code Connect).
 - **Resources and components**: Project/team resource libraries summarize real colors, fonts, radii, and shadows. The component candidate library mines components from existing designs and supports confirmation, merging, ignoring, and export.
-- **Automation APIs**: Project-level API tokens, CLI, v1 OpenAPI, slice API, webhooks (generic JSON + HMAC, Feishu/WeCom/DingTalk), Figma plugin, Adobe XD plugin (still being validated), and GitHub Actions / Jenkins examples.
+- **Automation APIs**: Project-level API tokens, CLI, v1 OpenAPI, MCP (local stdio and remote `/mcp`), slice API, webhooks (generic JSON + HMAC, Feishu/WeCom/DingTalk), Figma plugin, Adobe XD plugin (still being validated), and GitHub Actions / Jenkins examples.
 
 ### Deployment and operations
 
@@ -81,6 +81,7 @@ Documentation is available in Simplified Chinese and English; each document has 
 | [deploy/README.en.md](deploy/README.en.md) | Docker + Caddy deployment, HTTPS, backup/restore, monitoring, upgrades, and troubleshooting |
 | [SERVER.en.md](SERVER.en.md) | Server configuration, database, storage, APIs, security boundaries, and operations |
 | [CLI.en.md](CLI.en.md) | Command-line tool and v1 API guide |
+| [MCP.en.md](MCP.en.md) | Local stdio MCP and remote `/mcp` setup |
 | [WEBHOOK.en.md](WEBHOOK.en.md) | Webhook events, signatures, retries, and security |
 | [figma-plugin/README.en.md](figma-plugin/README.en.md) | Installing and using the Figma plugin |
 | [xd-plugin/README.en.md](xd-plugin/README.en.md) | Installing and using the Adobe XD plugin |

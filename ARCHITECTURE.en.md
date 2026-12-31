@@ -23,7 +23,7 @@ Lantu is a self-hostable design handoff workbench: the same frontend can run sta
 | File storage | Local disk or any S3-compatible object storage (AWS SDK v3: AWS S3, Alibaba Cloud OSS, MinIO, R2, etc.). Original files are content-addressed by SHA-256 |
 | Real-time updates | Server event stream `GET /api/events` (SSE) for comments, versions, notifications, and page refreshes; no WebSocket/CRDT service |
 | Authentication | Email/phone + password, scrypt with per-user salt; session cookies and API tokens store only SHA-256 hashes in the database |
-| CLI and plugins | `cli/lantu.js` uses only Node.js built-in modules; `figma-plugin/` and `xd-plugin/` call `/api/plugin/*` with project write tokens |
+| CLI, plugins, and MCP | `cli/lantu.js` uses only Node.js built-in modules; `mcp/` provides the read-only MCP tool layer shared by local stdio and the server's `/mcp`; `figma-plugin/` and `xd-plugin/` call `/api/plugin/*` with project write tokens |
 | Deployment | Multi-stage Docker build + Docker Compose + Caddy automatic HTTPS; backup scripts support online SQLite snapshots, local files, and S3 off-site backups |
 | Testing | Node test scripts + headless Chrome/Edge (detected via `test/browser.js`); GitHub Actions runs the full suite on Linux |
 
@@ -65,6 +65,7 @@ If the frontend is unified on TypeScript in the future, it would need a compile 
 │   ├── restore-remote.js       # Restore from S3-compatible bucket
 │   └── Dockerfile              # Server image
 ├── cli/lantu.js                # Command-line tool (zero dependencies)
+├── mcp/                        # Read-only MCP tool layer and local stdio entry
 ├── figma-plugin/               # Figma plugin
 ├── xd-plugin/                  # Adobe XD plugin
 ├── ci/                         # GitHub Actions / Jenkins and webhook relay examples

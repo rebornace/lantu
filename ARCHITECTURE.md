@@ -23,7 +23,7 @@
 | 文件存储 | 本地磁盘或任意 S3 兼容对象存储（AWS SDK v3：AWS S3、阿里云 OSS、MinIO、R2 等）；原始文件按内容寻址（SHA-256） |
 | 实时更新 | 服务端事件流 `GET /api/events`（SSE），用于评论、版本、通知和页面刷新；不引入 WebSocket/CRDT 服务 |
 | 鉴权 | 邮箱/手机号 + 密码；scrypt 每用户盐；会话 Cookie 与 API Token 在数据库中只存 SHA-256 哈希 |
-| 命令行与插件 | `cli/lantu.js` 只依赖 Node.js 内置模块；`figma-plugin/` 与 `xd-plugin/` 使用项目写入 Token 调用 `/api/plugin/*` |
+| 命令行、插件与 MCP | `cli/lantu.js` 只依赖 Node.js 内置模块；`mcp/` 提供只读 MCP 工具层（本地 stdio 与服务端 `/mcp` 共用）；`figma-plugin/` 与 `xd-plugin/` 使用项目写入 Token 调用 `/api/plugin/*` |
 | 部署 | Docker 两段构建 + Docker Compose + Caddy 自动 HTTPS；备份脚本支持 SQLite 在线快照、本地文件与 S3 异地备份 |
 | 测试 | Node 测试脚本 + 无头 Chrome/Edge（经 `test/browser.js` 探测），GitHub Actions 在 Linux 上运行完整套件 |
 
@@ -65,6 +65,7 @@
 │   ├── restore-remote.js       # 从 S3 兼容桶恢复
 │   └── Dockerfile              # 服务端镜像
 ├── cli/lantu.js                # 命令行工具（零依赖）
+├── mcp/                        # 只读 MCP 工具层与本地 stdio 入口
 ├── figma-plugin/               # Figma 插件
 ├── xd-plugin/                  # Adobe XD 插件
 ├── ci/                         # GitHub Actions / Jenkins 与 Webhook relay 示例

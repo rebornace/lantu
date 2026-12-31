@@ -68,6 +68,7 @@ npm run serve
 | --- | --- | --- |
 | GET | `/api/health` | Requests that are not signed in and do not come from the server's own address only get `ok`, `service`, and `version` (used by the “Cloud” badge to detect the server); requests with a login session or from the server's own address also get uptime, database counts, storage, headless renderer, and last backup status. See “Security boundaries” |
 | GET | `/metrics` | Prometheus text metrics (projects/files/comments, DB/storage size, memory, backup status); requires Bearer when `METRICS_TOKEN` is set, and otherwise only allows direct requests from the server's own address |
+| POST | `/mcp` | Remote read-only MCP (Streamable HTTP); `Authorization: Bearer ytk_...` uses a project API token; tools are shared with local stdio, see [`MCP.en.md`](MCP.en.md) |
 | POST | `/api/auth/register` | Registration: the **first account on an empty server** creates the team; registration is closed afterwards by default and requires an invitation or `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | Account + password login; returns a token and sets the `yt_session` cookie; 5 failures for the same account lock it for 15 minutes |
 | POST | `/api/auth/password` | Change password while signed in (requires current password); other sessions become invalid |

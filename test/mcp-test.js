@@ -1,0 +1,197 @@
+/* Local stdio MCP and remote /mcp smoke test. */
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const readline = require("readline");
+
+const appDir = path.join(__dirname, "..");
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-mcp-"));
+const dbPath = path.join(temp, "mcp.sqlite");
+const port = 13720 + Math.floor(Math.random() * 60);
+const base = "http://127.0.0.1:" + port;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")], {
+  cwd: appDir,
+  env: Object.assign({}, process.env, {
+    PORT: String(port), HOST: "127.0.0.1",
+    DB_PATH: dbPath,
+    STORAGE_DIR: path.join(temp, "files"),
+    STORAGE_DRIVER: "local",
+    PUBLIC_DIR: path.join(appDir, "dist"),
+    ACCESS_LOG: "0"
+  }),
+  stdio: ["ignore", "pipe", "pipe"]
+});
+let output = "";
+server.stdout.on("data", (chunk) => { output += chunk.toString(); });
+server.stderr.on("data", (chunk) => { output += chunk.toString(); });
+
+function request(method, pathname, token, body) {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const headers = {};
+    if (token) headers.authorization = "Bearer " + token;
+    if (payload) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = String(payload.length);
+    }
+    const req = http.request({ hostname: "127.0.0.1", port, path: pathname, method, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch (error) { /* ignore */ }
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    req.on("error", reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+async function waitForServer() {
+  for (let i = 0; i < 120; i += 1) {
+    try {
+      const health = await request("GET", "/api/health");
+      if (health.status === 200) return;
+    } catch (error) { /* retry */ }
+    await sleep(120);
+  }
+  throw new Error("server did not start: " + output.slice(-400));
+}
+
+function design() {
+  return {
+    id: "mcp-design",
+    name: "MCP 测试设计稿",
+    format: "sketch",
+    parserVersion: 7,
+    artboards: [{
+      name: "首页",
+      width: 375,
+      height: 812,
+      layers: [
+        { name: "背景", kind: "shape", x: 0, y: 0, w: 375, h: 812, fill: { hex: "#FFFFFF", alpha: 1 } },
+        { name: "标题", kind: "text", x: 20, y: 48, w: 180, h: 24, text: { content: "蓝兔", size: 18, weight: "600", family: "PingFang SC", lineHeight: 24, color: { hex: "#1F2126", alpha: 1 } } }
+      ]
+    }]
+  };
+}
+
+function startLocalMcp(token) {
+  const child = spawn(process.execPath, [path.join(appDir, "mcp", "server.js")], {
+    cwd: appDir,
+    env: Object.assign({}, process.env, {
+      LANTU_BASE: base,
+      LANTU_TOKEN: token,
+      LANTU_PROJECT: "mcp-proj",
+      LANTU_CONFIG: path.join(temp, "no-config.json")
+    }),
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  const pending = new Map();
+  let nextId = 1;
+  const rl = readline.createInterface({ input: child.stdout });
+  rl.on("line", (line) => {
+    let message;
+    try { message = JSON.parse(line); } catch (error) { return; }
+    if (message.id !== undefined && pending.has(message.id)) {
+      const resolve = pending.get(message.id);
+      pending.delete(message.id);
+      resolve(message);
+    }
+  });
+  function call(method, params) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, resolve);
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: params || {} }) + "\n");
+      setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          reject(new Error("MCP response timeout for " + method));
+        }
+      }, 5000);
+    });
+  }
+  async function notify(method, params) {
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params: params || {} }) + "\n");
+  }
+  return { child, call, notify };
+}
+
+function parseTool(result) {
+  const text = result && result.result && result.result.content && result.result.content[0] && result.result.content[0].text;
+  return text ? JSON.parse(text) : null;
+}
+
+(async () => {
+  const results = {};
+  let local = null;
+  try {
+    await waitForServer();
+    const owner = await request("POST", "/api/auth/register", "", { account: "mcp@example.com", password: "mcp password", name: "MCP 测试" });
+    const session = owner.json.token;
+    await request("POST", "/api/projects", session, { id: "mcp-proj", name: "MCP 项目" });
+    await request("PUT", "/api/projects/mcp-proj/designs/mcp-design", session, design());
+    await request("POST", "/api/projects/mcp-proj/comments", session, { body: "检查按钮间距", x: 10, y: 20 });
+    const tokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP", download: true });
+    const apiToken = tokenRes.json.token;
+
+    local = startLocalMcp(apiToken);
+    const init = await local.call("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    await local.notify("notifications/initialized");
+    const listed = await local.call("tools/list");
+    const toolNames = (listed.result && listed.result.tools || []).map((tool) => tool.name);
+    const projects = parseTool(await local.call("tools/call", { name: "list_projects", arguments: {} }));
+    const designs = parseTool(await local.call("tools/call", { name: "list_designs", arguments: { projectId: "mcp-proj" } }));
+    const summary = parseTool(await local.call("tools/call", { name: "get_design_summary", arguments: { designId: "mcp-design" } }));
+    const delivery = parseTool(await local.call("tools/call", { name: "get_delivery", arguments: { designId: "mcp-design" } }));
+    const comments = parseTool(await local.call("tools/call", { name: "list_comments", arguments: { limit: 10 } }));
+    const components = parseTool(await local.call("tools/call", { name: "get_components", arguments: {} }));
+    const unknown = await local.call("tools/call", { name: "nope", arguments: {} });
+
+    const remoteUnauthorized = await request("POST", "/mcp", "", { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    const remoteInit = await request("POST", "/mcp", apiToken, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } });
+    const remoteTools = await request("POST", "/mcp", apiToken, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const remoteDesigns = await request("POST", "/mcp", apiToken, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_designs", arguments: {} } });
+    const remoteDelete = await request("DELETE", "/mcp", apiToken);
+    const remoteGet = await request("GET", "/mcp", apiToken);
+
+    results.checks = {
+      initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
+        init.result.protocolVersion === "2024-11-05",
+      toolList: ["list_projects", "get_project", "list_designs", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files"]
+        .every((name) => toolNames.includes(name)),
+      listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
+      listDesigns: designs && designs.designs && designs.designs.length === 1 && designs.designs[0].id === "mcp-design",
+      summary: Boolean(summary && summary.design && summary.design.id === "mcp-design" &&
+        summary.boards && summary.boards.length === 1 && summary.checklist && summary.checklist.totals),
+      delivery: Boolean(delivery && delivery.design && delivery.design.id === "mcp-design" && delivery.boards.length === 1),
+      comments: Boolean(comments && comments.total >= 1 && comments.comments[0].body === "检查按钮间距"),
+      components: Boolean(components && Array.isArray(components.components)),
+      unknownTool: Boolean((unknown.result && unknown.result.isError === true) || (unknown.error && unknown.error.code === -32602)),
+      remoteAuth: remoteUnauthorized.status === 401 && remoteInit.status === 200 &&
+        remoteInit.json && remoteInit.json.result && remoteInit.json.result.serverInfo.name === "lantu",
+      remoteTools: remoteTools.status === 200 && remoteTools.json.result.tools.length >= 8,
+      remoteDesigns: remoteDesigns.status === 200 && remoteDesigns.json.result &&
+        JSON.parse(remoteDesigns.json.result.content[0].text).designs[0].id === "mcp-design",
+      remoteMethods: remoteDelete.status === 204 && remoteGet.status === 405
+    };
+    results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
+  } catch (error) {
+    results.error = String(error && error.stack || error);
+    results.ok = false;
+  } finally {
+    if (local && local.child) local.child.kill();
+    server.kill();
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch (error) { /* ignore */ }
+  }
+  console.log(JSON.stringify(results, null, 2));
+  process.exitCode = results.ok ? 0 : 1;
+})();
