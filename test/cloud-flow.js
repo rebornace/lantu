@@ -55,13 +55,8 @@ async function waitForServer() {
   throw new Error("server did not start: " + serverLog);
 }
 
-const debugPort = 9400 + Math.floor(Math.random() * 200);
-const browser = spawn(edge, [
-  "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-  `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
-  `--user-data-dir=${require("./browser").profileDir("edge-cloud-")}`,
-  base + "/#/item"
-], { stdio: "ignore" });
+let debugPort = 0;
+let browser = null;
 
 function cdpJson(pathname) {
   return new Promise((resolve, reject) => {
@@ -83,6 +78,29 @@ async function waitForPage() {
   }
   throw new Error("no browser page");
 }
+async function startBrowser() {
+  let lastError = "";
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    debugPort = 9400 + Math.floor(Math.random() * 200);
+    browser = spawn(edge, [
+      "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+      `--remote-debugging-port=${debugPort}`, "--window-size=1440,900",
+      `--user-data-dir=${require("./browser").profileDir("edge-cloud-")}`,
+      base + "/#/item"
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    browser.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+    try {
+      const page = await waitForPage();
+      return page;
+    } catch (error) {
+      lastError = error.message + (stderr ? ": " + stderr.slice(-300) : "");
+      try { browser.kill(); } catch (killError) { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+  throw new Error(lastError || "no browser page");
+}
 
 (async () => {
   const results = {};
@@ -96,7 +114,7 @@ async function waitForPage() {
       body: JSON.stringify({ account: "designer@example.com", password: "cloud flow password", name: "蓝兔设计师" })
     }).then((response) => response.json());
     const token = registered && registered.token;
-    const page = await waitForPage();
+    const page = await startBrowser();
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     let id = 0;
     const pending = new Map();
@@ -333,7 +351,7 @@ async function waitForPage() {
   } catch (error) {
     errors.push(error && error.stack || String(error));
   } finally {
-    browser.kill();
+    if (browser) browser.kill();
     server.kill();
   }
 

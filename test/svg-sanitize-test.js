@@ -273,8 +273,10 @@ function pageChecks(ev, waitFor, send, teamId, shareToken) {
   return (async () => {
     await ev("location.hash = '#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=svg-proj'; true");
     await waitFor("!document.getElementById('projectPage').hidden && document.getElementById('pjName') && document.getElementById('pjName').textContent === '矢量项目' && document.getElementById('pjLoading') && document.getElementById('pjLoading').hidden");
+    await waitFor("Array.from(document.querySelectorAll('.pj-group-row')).some(n => n.textContent.indexOf('安全分组') > -1)", 15000);
     await ev("(() => { const row = Array.from(document.querySelectorAll('.pj-group-row')).find(n => n.textContent.indexOf('安全分组') > -1); if (row) row.click(); return true; })()");
     await sleep(300);
+    await waitFor("document.querySelectorAll('.pj-artboard').length > 0", 15000);
     await ev("(() => { const all = document.querySelectorAll('.pj-artboard'); (all[0] || { dispatchEvent() {} }).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()");
     await waitFor("!document.getElementById('pjSpec').hidden && document.querySelectorAll('#projectPage svg.pj-di-vector').length === 4");
     await sleep(600);
@@ -376,8 +378,10 @@ function pageChecks(ev, waitFor, send, teamId, shareToken) {
       open: async () => {
         await ev("location.hash = '#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=svg-proj'; true");
         await waitFor("!document.getElementById('projectPage').hidden && document.getElementById('pjLoading') && document.getElementById('pjLoading').hidden");
+        await waitFor("Array.from(document.querySelectorAll('.pj-group-row')).some(n => n.textContent.indexOf('安全分组') > -1)", 15000);
         await ev("(() => { const row = Array.from(document.querySelectorAll('.pj-group-row')).find(n => n.textContent.indexOf('安全分组') > -1); if (row) row.click(); return true; })()");
         await sleep(300);
+        await waitFor("Array.from(document.querySelectorAll('.pj-artboard')).some(n => n.textContent.indexOf('图片页') > -1)", 15000);
         await ev("(() => { const all = Array.from(document.querySelectorAll('.pj-artboard')); (all.find(n => n.textContent.indexOf('图片页') > -1) || all[0]).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()");
       }
     });
@@ -426,8 +430,10 @@ async function cspTour(send, ev, waitFor, consoleNotes, teamId) {
   const annotation = async () => {
     await ev("location.hash = '#/item/project/stage?tid=" + encodeURIComponent(teamId) + "&pid=svg-proj'; true");
     await waitFor("!document.getElementById('projectPage').hidden && document.getElementById('pjLoading') && document.getElementById('pjLoading').hidden");
+    await waitFor("Array.from(document.querySelectorAll('.pj-group-row')).some(n => n.textContent.indexOf('安全分组') > -1)", 15000);
     await ev("(() => { const row = Array.from(document.querySelectorAll('.pj-group-row')).find(n => n.textContent.indexOf('安全分组') > -1); if (row) row.click(); return true; })()");
     await sleep(300);
+    await waitFor("Array.from(document.querySelectorAll('.pj-artboard')).some(n => n.textContent.indexOf('风险页') > -1)", 15000);
     await ev("(() => { const all = Array.from(document.querySelectorAll('.pj-artboard')); (all.find(n => n.textContent.indexOf('风险页') > -1) || all[0]).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()");
     await waitFor("!document.getElementById('pjSpec').hidden && document.querySelectorAll('#projectPage svg.pj-di-vector').length === 4");
   };
