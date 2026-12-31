@@ -71,7 +71,8 @@ npm run serve
 | --- | --- | --- |
 | GET | `/api/health` | 未登录、又不是从服务器自己的地址发来的请求，只得到 `ok`、`service`、`version`（页面顶部的“云端”标签用它探测）；登录会话或服务器自己地址上的请求再得到运行时长、数据库计数、存储、Headless 渲染器和最近备份状态。见「安全边界」 |
 | GET | `/metrics` | Prometheus 文本指标（项目/文件/评论、DB/存储大小、内存、备份状态）；设置 `METRICS_TOKEN` 后需要 Bearer，未设置时只允许从服务器自己的地址直接读取 |
-| POST | `/mcp` | 远程只读 MCP（Streamable HTTP），请求头 `Authorization: Bearer ytk_...` 使用项目 API Token；工具与本地 stdio 共用，详见 [`MCP.md`](MCP.md) |
+| POST | `/mcp` | 远程只读 MCP（Streamable HTTP），支持项目 API Token Bearer 或 OAuth 2.1；工具与本地 stdio 共用，详见 [`MCP.md`](MCP.md) |
+| GET / POST | `/.well-known/oauth-*`、`/oauth/*` | MCP 远程连接的 OAuth 2.1 元数据、动态注册、授权和令牌端点；授权后生成只读项目 API Token |
 | POST | `/api/auth/register` | 注册：**空服务器上的第一个账号**创建团队；之后默认关闭，需邀请或 `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |

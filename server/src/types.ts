@@ -77,6 +77,13 @@ export interface ComponentSharedGroupMemberRow {
   created_at: string;
 }
 
+export interface OAuthClientRow {
+  client_id: string;
+  client_name: string;
+  redirect_uris: string;
+  created_at: string;
+}
+
 export interface ComponentCodeMapRow {
   scope_key: string;
   structure_hash: string;
@@ -167,6 +174,7 @@ export interface Database {
   component_shared_groups: ComponentSharedGroupRow;
   component_shared_group_members: ComponentSharedGroupMemberRow;
   component_code_maps: ComponentCodeMapRow;
+  oauth_clients: OAuthClientRow;
   schema_migrations: MigrationRow;
 }
 

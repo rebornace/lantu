@@ -923,6 +923,20 @@ const migrations: Migration[] = [
         await db.schema.dropTable("component_ai_names").execute();
       }
     }
+  },
+  {
+    id: "044_oauth_clients",
+    async up(db) {
+      if (!(await tableExists(db, "oauth_clients"))) {
+        await db.schema
+          .createTable("oauth_clients")
+          .addColumn("client_id", "text", (c) => c.primaryKey())
+          .addColumn("client_name", "text", (c) => c.notNull())
+          .addColumn("redirect_uris", "text", (c) => c.notNull())
+          .addColumn("created_at", "text", (c) => c.notNull())
+          .execute();
+      }
+    }
   }
 ];
 

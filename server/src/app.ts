@@ -16,6 +16,7 @@ import { publicRoutes } from "./routes/public";
 import { lanhuRoutes } from "./routes/lanhu";
 import { figmaRoutes } from "./routes/figma";
 import { apiRoutes } from "./routes/api";
+import { oauthRoutes } from "./routes/oauth";
 import type { Context } from "./context";
 import { createRateLimiter } from "./services/rate-limit";
 import { trustProxyFrom } from "./services/trust-proxy";
@@ -180,11 +181,27 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   /* A project file arrives as raw bytes under whatever content type the
      browser gives the file, or under none at all. That one route takes the
      stream unread and writes it to disk as it arrives (services/upload-spool).
-     No other route reads a body that is not JSON or plain text. They used to
-     be read whole into memory up to MAX_UPLOAD_BYTES before being ignored,
-     which let anyone who could reach the server take that much memory without
-     signing in; now such a request is refused unread, with the answer Fastify
-     gives when no parser takes a content type. */
+     OAuth token requests use the standard form encoding; every other route
+     only reads JSON or plain text. They used to be read whole into memory up
+     to MAX_UPLOAD_BYTES before being ignored, which let anyone who could
+     reach the server take that much memory without signing in; now such a
+     request is refused unread, with the answer Fastify gives when no parser
+     takes a content type. */
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (req, body, done) => {
+    const pathname = String(req.url || "").split("?")[0];
+    if (pathname !== "/oauth/token") {
+      done(Object.assign(new Error("Unsupported Media Type"), { code: "FST_ERR_CTP_INVALID_MEDIA_TYPE", statusCode: 415 }), undefined);
+      return;
+    }
+    try {
+      const params = new URLSearchParams(String(body || ""));
+      const parsed: Record<string, string> = {};
+      params.forEach((value, key) => { parsed[key] = value; });
+      done(null, parsed);
+    } catch (error) {
+      done(error as Error);
+    }
+  });
   app.addContentTypeParser("*", (req, stream, done) => {
     if (req.is404) {
       done(null, undefined);
@@ -224,6 +241,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
 
   await authRoutes(app, ctx);
+  await oauthRoutes(app, ctx);
   await publicRoutes(app, ctx);
   await apiRoutes(app, ctx);
   await projectRoutes(app, ctx);

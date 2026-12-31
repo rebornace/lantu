@@ -1,7 +1,7 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { bearerToken, fail, publicFile, requestMeta } from "../http";
+import { bearerToken, fail, publicFile, publicOrigin, requestMeta } from "../http";
 import { now } from "../db";
 import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
@@ -884,11 +884,17 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   app.post("/mcp", async (req, reply) => {
     const authorization = String(req.headers.authorization || "");
     if (!/^bearer\s+/i.test(authorization)) {
-      return reply.code(401).send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Missing project API token" } });
+      return reply
+        .code(401)
+        .header("www-authenticate", "Bearer resource_metadata=\"" + publicOrigin(req, ctx.config) + "/.well-known/oauth-protected-resource\"")
+        .send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Missing project API token" } });
     }
     const found = await resolve(req);
     if (!found) {
-      return reply.code(401).send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "API Token 无效或已过期" } });
+      return reply
+        .code(401)
+        .header("www-authenticate", "Bearer resource_metadata=\"" + publicOrigin(req, ctx.config) + "/.well-known/oauth-protected-resource\"")
+        .send({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "API Token 无效或已过期" } });
     }
     const api = mcpCore.createApi({
       defaultProject: found.project.id,

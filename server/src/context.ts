@@ -11,6 +11,7 @@ import { statsRepo } from "./repositories/stats";
 import { notificationsRepo } from "./repositories/notifications";
 import { tokensRepo } from "./repositories/tokens";
 import { webhooksRepo } from "./repositories/webhooks";
+import { oauthClientsRepo } from "./repositories/oauth";
 import { createNotifier } from "./services/notifier";
 import { createSliceService } from "./services/slices";
 import { createRenderer } from "./services/renderer";
@@ -37,6 +38,7 @@ export interface Context {
   notifications: ReturnType<typeof notificationsRepo>;
   tokens: ReturnType<typeof tokensRepo>;
   webhooks: ReturnType<typeof webhooksRepo>;
+  oauthClients: ReturnType<typeof oauthClientsRepo>;
   webhook: ReturnType<typeof createWebhookService>;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
@@ -110,6 +112,7 @@ export async function createContext(): Promise<Context> {
     notifications,
     tokens: tokensRepo(db),
     webhooks,
+    oauthClients: oauthClientsRepo(db),
     webhook,
     slices: createSliceService({ designs, dataDir: config.dataDir, renderer }),
     renderer,

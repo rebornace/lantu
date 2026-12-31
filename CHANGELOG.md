@@ -8,6 +8,6 @@
 
 - 浏览器本地模式和可选服务端（Fastify + SQLite + 本地磁盘或 S3 兼容存储）。
 - 导入 Sketch、PSD、Figma、SVG、图片和蓝湖项目，支持标注、评论、审批、版本、分享、切图、交付检查和代码导出。
-- 团队与项目权限、实时通知、API Token、CLI、只读 MCP（本地 stdio 与远程 `/mcp`）、Webhook、Figma / Adobe XD 插件和 CI 示例。
+- 团队与项目权限、实时通知、API Token、CLI、只读 MCP（本地 stdio 与远程 `/mcp`，远程支持 OAuth 2.1 / Bearer）、Webhook、Figma / Adobe XD 插件和 CI 示例。
 - Docker Compose + Caddy 部署、备份恢复、每周数据重置、健康检查和 Prometheus 指标。
 - 会话与 API 令牌只存哈希；备份默认未加密，请放在访问受控的位置。

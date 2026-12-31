@@ -21,6 +21,13 @@ export function clearSessionCookie(reply: FastifyReply) {
   reply.clearCookie("yt_session", { path: "/" });
 }
 
+export function publicOrigin(req: FastifyRequest, config: Config): string {
+  const configured = String(config.corsOrigin || "").split(",")[0].trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const host = String(req.headers.host || "127.0.0.1");
+  return String(req.protocol || "http") + "://" + host;
+}
+
 export function bearerToken(req: FastifyRequest): string {
   const header = String(req.headers.authorization || "").replace(/^bearer\s+/i, "").trim();
   if (header) return header;

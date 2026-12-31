@@ -4,6 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const crypto = require("crypto");
 const readline = require("readline");
 
 const appDir = path.join(__dirname, "..");
@@ -45,7 +46,28 @@ function request(method, pathname, token, body) {
         const text = Buffer.concat(chunks).toString("utf8");
         let json = null;
         try { json = text ? JSON.parse(text) : null; } catch (error) { /* ignore */ }
-        resolve({ status: res.statusCode, json, text });
+        resolve({ status: res.statusCode, headers: res.headers, json, text });
+      });
+    });
+    req.on("error", reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function rawRequest(method, pathname, headers, body) {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? null : Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
+    const finalHeaders = Object.assign({}, headers || {});
+    if (payload) finalHeaders["content-length"] = String(payload.length);
+    const req = http.request({ hostname: "127.0.0.1", port, path: pathname, method, headers: finalHeaders }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch (error) { /* ignore */ }
+        resolve({ status: res.statusCode, headers: res.headers, json, text });
       });
     });
     req.on("error", reject);
@@ -163,6 +185,52 @@ function parseTool(result) {
     const remoteDelete = await request("DELETE", "/mcp", apiToken);
     const remoteGet = await request("GET", "/mcp", apiToken);
 
+    const protectedMeta = await request("GET", "/.well-known/oauth-protected-resource");
+    const authMeta = await request("GET", "/.well-known/oauth-authorization-server");
+    const registration = await request("POST", "/oauth/register", "", {
+      client_name: "MCP Test Client",
+      redirect_uris: ["http://127.0.0.1:19999/callback"]
+    });
+    const clientId = registration.json && registration.json.client_id;
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const authorizeQuery = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId || "",
+      redirect_uri: "http://127.0.0.1:19999/callback",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "test-state",
+      scope: "mcp:read"
+    }).toString();
+    const loginPage = await request("GET", "/oauth/authorize?" + authorizeQuery);
+    const consent = await rawRequest("GET", "/oauth/authorize?" + authorizeQuery, { cookie: "yt_session=" + session });
+    const approval = await rawRequest("POST", "/oauth/authorize/approve", {
+      cookie: "yt_session=" + session,
+      "content-type": "application/json"
+    }, {
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: "http://127.0.0.1:19999/callback",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "test-state",
+      projectId: "mcp-proj"
+    });
+    const redirect = approval.json && approval.json.redirect ? new URL(approval.json.redirect) : null;
+    const code = redirect && redirect.searchParams.get("code");
+    const tokenResponse = await rawRequest("POST", "/oauth/token", {
+      "content-type": "application/x-www-form-urlencoded"
+    }, new URLSearchParams({
+      grant_type: "authorization_code",
+      code: code || "",
+      client_id: clientId || "",
+      redirect_uri: "http://127.0.0.1:19999/callback",
+      code_verifier: verifier
+    }).toString());
+    const oauthToken = tokenResponse.json && tokenResponse.json.access_token;
+    const oauthMcp = await request("POST", "/mcp", oauthToken, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
+
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
@@ -181,7 +249,22 @@ function parseTool(result) {
       remoteTools: remoteTools.status === 200 && remoteTools.json.result.tools.length >= 8,
       remoteDesigns: remoteDesigns.status === 200 && remoteDesigns.json.result &&
         JSON.parse(remoteDesigns.json.result.content[0].text).designs[0].id === "mcp-design",
-      remoteMethods: remoteDelete.status === 204 && remoteGet.status === 405
+      remoteMethods: remoteDelete.status === 204 && remoteGet.status === 405,
+      remoteAuthMetadata: remoteUnauthorized.status === 401 &&
+        String(remoteUnauthorized.headers["www-authenticate"] || "").includes("oauth-protected-resource"),
+      oauthMetadata: protectedMeta.status === 200 &&
+        String(protectedMeta.json.resource || "").endsWith("/mcp") &&
+        authMeta.status === 200 &&
+        String(authMeta.json.authorization_endpoint || "").endsWith("/oauth/authorize") &&
+        String(authMeta.json.token_endpoint || "").endsWith("/oauth/token"),
+      oauthRegistration: registration.status === 201 && Boolean(clientId) &&
+        Array.isArray(registration.json.redirect_uris),
+      oauthAuthorizePage: loginPage.status === 200 && loginPage.text.includes("登录蓝兔") &&
+        consent.status === 200 && consent.text.includes("授权 MCP 客户端") && consent.text.includes("MCP 项目"),
+      oauthApproval: approval.status === 200 && Boolean(redirect) && redirect.searchParams.get("state") === "test-state" && Boolean(code),
+      oauthToken: tokenResponse.status === 200 && String(oauthToken || "").startsWith("ytk_"),
+      oauthMcpAccess: oauthMcp.status === 200 && oauthMcp.json && oauthMcp.json.result &&
+        oauthMcp.json.result.tools.length >= 8
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

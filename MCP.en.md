@@ -55,9 +55,12 @@ Authorization: Bearer ytk_xxx
 
 - Reuses project API tokens, project scoping, permissions, and audit;
 - No extra container or separate MCP service;
-- Works with remote MCP clients that support custom request headers;
-- Bearer auth is supported first; OAuth for ChatGPT custom connectors can be added later;
+- Supports OAuth 2.1 (dynamic client registration + PKCE) as well as Bearer auth with project API tokens;
+- OAuth clients open the Lantu login/consent page, choose a project, and receive a read-only project API token; that token appears in the project's API token list and can be revoked at any time;
+- Metadata endpoints: `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`;
 - `GET /mcp` returns 405, `DELETE /mcp` returns 204.
+
+In a Claude / ChatGPT custom connector, enter `https://your-domain/mcp` and follow the login and consent prompts; clients without OAuth support can use `Authorization: Bearer ytk_...` directly.
 
 Each self-hosted instance serves its own `/mcp`; design data does not need to go through an official hosted Lantu MCP service.
 
@@ -85,3 +88,4 @@ Prefer `get_design_summary` first, then call `get_design` or `get_delivery` when
 - The Lantu server does not call a model, but tool results (design data, comments, delivery data) enter the context of the agent/model chosen by the user.
 - Do not upload sensitive designs to a public demo; use HTTPS for remote `/mcp` and keep the token safe.
 - All current tools are read-only and do not modify designs, comments, or project data.
+- OAuth-issued read-only tokens can be viewed and revoked in Project settings → Developer.
