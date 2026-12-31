@@ -13,7 +13,7 @@ docker compose up -d --build
 # 打开 http://localhost:8787
 ```
 
-本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（`yuntu-data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
+本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（逻辑名 `yuntu-data`，Docker 里的实际卷名是 `yuntu_yuntu-data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
 
 ## 0.1 Headless 切图与镜像大小
 
@@ -121,7 +121,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yun
 
 ## 3. 数据与备份
 
-数据都在 Docker 卷 `yuntu-data`（`/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。
+数据都在 Docker 卷 `yuntu-data`（实际卷名 `yuntu_yuntu-data`，挂载到容器内 `/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。
 
 手动备份：
 
@@ -207,7 +207,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --
 docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 ```
 
-恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来（文件名以 `lantu.pre-restore-` 开头；改名之前的版本写的是 `yuntu.pre-restore-`），确认无误后可自行删除。
+恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来，确认无误后可自行删除。
 
 如果使用 `STORAGE_DRIVER=s3`，备份只包含数据库；对象存储请开启版本控制/跨区域复制，恢复时用桶的快照。
 
@@ -268,8 +268,6 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 数据库迁移在启动时自动执行。升级前建议先做一次备份。
 
-会话令牌改为只存哈希的那次升级，会在服务启动时清掉之前的全部会话，每个人重新登录一次（只有这一次升级需要）。
-
 ## 5. 安全默认值
 
 - 应用不直接发布端口，只由 Caddy 反代。
@@ -286,7 +284,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ## 6. 常见问题
 
-- **证书签发失败**：确认域名解析到本机、80/443 放行、没有别的程序占用 80/443。
+- **证书签发失败**：确认域名解析到本机、80/443 放行、没有别的程序占用 80/443。如果 80/443 无法用于 HTTP-01 验证，可以改用 DNS-01 申请证书（例如 `acme.sh` + 腾讯云 DNS），把证书挂载给 Caddy，并在续期后重启 Caddy。
 - **上传大文件失败**：检查 `.env.production` 的 `MAX_UPLOAD_BYTES`，以及反代/云厂商是否有请求体上限。页面提示“文件超过服务端上限”（413）就是超过了 `MAX_UPLOAD_BYTES`。另外看数据卷的空间：文件是边收边写到 `/data/upload-tmp/` 再存起来的（用对象存储时也是先落盘再传到桶里），不占内存，但要占得下这个文件的磁盘空间。
-- **备份目录权限**：`backups/` 由容器内 root 写入，宿主机定时任务读取/清理时注意权限。
+- **备份目录权限**：备份和恢复命令以容器内 `node` 用户（uid 1000）运行，`backups/` 由该用户写入；宿主机定时任务读取/清理时注意目录权限。
 - **换域名**：改 `.env.production` 的 `DOMAIN` 后重启；证书会重新签发，原有数据不受影响。

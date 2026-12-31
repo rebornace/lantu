@@ -26,7 +26,7 @@ node cli/lantu.js logout
 
 `login` 会先用 Token 访问 `/api/v1/token` 验证，然后写入 `~/.lantu/config.json`（权限 0600；Windows 下由用户目录权限保护；可用 `LANTU_CONFIG` 改路径）。之后命令不再需要环境变量。
 
-优先级：命令行参数 > 环境变量 > 配置文件。改名之前保存在 `~/.yuntu/config.json` 里的登录不会被读取，重新 `lantu login` 一次即可。
+优先级：命令行参数 > 环境变量 > 配置文件。
 
 ## 3. 环境变量
 

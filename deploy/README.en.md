@@ -13,7 +13,7 @@ docker compose up -d --build
 # open http://localhost:8787
 ```
 
-Local compose shares the same compose project name and data volume (`yuntu-data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
+Local compose shares the same compose project name and data volume (logical name `yuntu-data`, actual Docker volume name `yuntu_yuntu-data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
 
 ## 0.1 Headless slicing and image size
 
@@ -121,7 +121,7 @@ Open `https://your-domain` and register the **first account** with email + passw
 
 ## 3. Data and backups
 
-All data lives in the Docker volume `yuntu-data` (`/data`): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
+All data lives in the Docker volume `yuntu-data` (actual volume name `yuntu_yuntu-data`, mounted at `/data` in the container): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
 
 Manual backup:
 
@@ -207,7 +207,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --
 docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 ```
 
-Restore renames the current database and file directory to `.pre-restore-<time>` and keeps them (file names start with `lantu.pre-restore-`; versions before the rename used `yuntu.pre-restore-`); delete them once verified.
+Restore renames the current database and file directory to `.pre-restore-<time>` and keeps them; delete them once verified.
 
 If `STORAGE_DRIVER=s3` is used, backups contain only the database; enable versioning/cross-region replication on object storage and restore from bucket snapshots.
 
@@ -268,8 +268,6 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 Database migrations run automatically at startup. Take a backup before upgrading.
 
-The upgrade that switched session tokens to hash-only storage clears all previous sessions at server startup, so everyone signs in once again (only this upgrade needs it).
-
 ## 5. Secure defaults
 
 - The app does not publish ports directly; only Caddy is public.
@@ -286,7 +284,7 @@ The upgrade that switched session tokens to hash-only storage clears all previou
 
 ## 6. FAQ
 
-- **Certificate issuance fails**: confirm the domain resolves to this machine, ports 80/443 are open, and no other program is using 80/443.
+- **Certificate issuance fails**: confirm the domain resolves to this machine, ports 80/443 are open, and no other program is using 80/443. If ports 80/443 cannot be used for HTTP-01 validation, use DNS-01 instead (for example `acme.sh` + Tencent Cloud DNS), mount the certificate into Caddy, and restart Caddy after renewal.
 - **Large uploads fail**: check `MAX_UPLOAD_BYTES` in `.env.production` and any request body limits in the reverse proxy or cloud provider. The page message “File exceeds server limit” (413) means `MAX_UPLOAD_BYTES` was exceeded. Also check volume space: files are streamed to `/data/upload-tmp/` before being stored (with object storage they are also written to disk first and then uploaded to the bucket), so they do not use memory but need enough disk space for the file.
-- **Backup directory permissions**: `backups/` is written by root inside the container; mind permissions when host cron jobs read or clean it.
+- **Backup directory permissions**: backup and restore commands run as the `node` user (uid 1000) inside the container, so `backups/` is written by that user; mind directory permissions when host cron jobs read or clean it.
 - **Changing domains**: change `DOMAIN` in `.env.production` and restart; certificates are re-issued and existing data is unaffected.

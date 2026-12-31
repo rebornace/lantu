@@ -164,7 +164,7 @@ AI 命名是可选能力，默认关闭；只发送候选名、路径、尺寸�
 项目接口按项目权限校验：团队 owner/admin 可访问全部项目；其他成员必须被加入项目才能打开，`manager` 可管项目设置/成员/分享，`editor` 可上传文件、设计稿和评论，`viewer` 只读。工作台 `GET /api/projects` 与回收站列表也只返回有权限的项目。
 
 密码用 scrypt（N=16384, r=8, p=1）+ 每用户 16 字节随机盐，`timingSafeEqual` 比较；哈希只存在服务端。
-早期版本创建、没有密码的账号不能自助领取，由管理员重设：
+管理员可以重设账号密码：
 
 ```bash
 node server/reset-password.js someone@example.com 'new password'
@@ -174,7 +174,7 @@ node server/reset-password.js someone@example.com 'new password'
 
 - **谁是客户端**：`X-Forwarded-For` 只在请求来自受信任的代理时才读，并且只取代理写下的最后一跳。默认受信任的是回环地址和内网地址上的对端（同机的 Caddy / nginx、内网的网关）；`TRUST_PROXY` 可以写成 `never`（前面没有代理）、`loopback`、地址或网段（`10.0.0.5,10.0.0.0/8`）。写错的值会让服务在启动时报错，不会悄悄放行。限流、分享密码锁定和访问审计里的地址都以此为准。
 - **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，其他写接口 180。分享页的读取（`/api/share/*`）每分钟 120 次。超限返回 429 和 `Retry-After`。限流状态在进程内存里，多进程部署时各算各的。
-- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。会话令牌改为只存哈希的那次升级，会在服务启动时清掉之前的全部会话，所有人重新登录一次。
+- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。
 - **出站请求**：蓝湖和 Figma 的图片、接口代理不跟随跳转，每一跳都重新过白名单（https、443 端口、蓝湖或 Figma 自己的主机），最多三跳；蓝湖 Cookie 只发往 `lanhuapp.com`，Figma 令牌只发往接口本身。Webhook 默认不投递到内网和回环地址（`WEBHOOK_ALLOW_PRIVATE=1` 才放开），也不跟随跳转。
 - **设计稿里的矢量**：图层的 SVG 标记在保存时按白名单重建（`server/src/services/svg-sanitize.ts`），只留绘图要用的元素和属性，不带脚本、事件、样式表和外部地址；生成代码时再重建一次，页面画出来时还会重建一次，所以在这之前存进库里的设计稿也是安全的。每个矢量的 `id` 带自己的前缀，不会和页面的元素重名。
 - **页面策略**：每个页面都带 `Content-Security-Policy`，只允许运行本站的脚本，不允许内联脚本、内联事件和 `eval`。`index.html` 里有同样一份 meta，不经服务端打开（从磁盘、静态托管）时也生效；这种页面可以连另一个地址的服务端，所以 meta 里的图片和请求来源是放宽的，服务端发出的响应头才收紧。图片只从本站、`data:`、`blob:`、导入来源的主机（蓝湖和 Figma 的图片域名，和两个代理的白名单一致——导入的设计稿把图片留在这些主机上，页面直接向它们加载，没登录的分享页访客也能看到）加载；用 S3 存储时自动加上桶的地址，自己的 CDN 用 `CSP_IMG_SOURCES` 追加。设计稿里指向其他网站的远程图片不会再让访客的浏览器去请求。页面唯一直接访问的外部地址是 Figma 的接口（粘贴 Figma 令牌导入时）。Figma `.fig` 文件的解析不生成、不执行代码（`src/kiwi-interpreter.js` 按 schema 读取）。
@@ -209,7 +209,7 @@ docker run -p 8787:8787 \
 
 `docker-compose.yml` 里已经写好同样的挂载与环境变量；把 `S3_*` 填上就改用对象存储。
 
-环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`RENDER_ENABLED`、`CHROME_PATH`。可选的还有：组件库的 AI 命名（`AI_NAMING_URL` / `AI_NAMING_KEY` / `AI_NAMING_MODEL`，或 `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`，见 [`deploy/README.md`](deploy/README.md) 的 0.5 节），以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
+环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`。可选的还有：组件库的 AI 命名（`AI_NAMING_URL` / `AI_NAMING_KEY` / `AI_NAMING_MODEL`，或 `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`，见 [`deploy/README.md`](deploy/README.md) 的 0.5 节），以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
 
 Figma 高清图缓存在 `DATA_DIR/figma-cache/`，默认上限 2GB；超过后自动删最旧的文件。`GET /api/figma/cache` 查看文件数与占用，`DELETE /api/figma/cache` 清空。缓存命中不需要 Figma 令牌，首次生成才需要。
 

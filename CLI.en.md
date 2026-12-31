@@ -26,7 +26,7 @@ node cli/lantu.js logout
 
 `login` first validates the token against `/api/v1/token`, then writes `~/.lantu/config.json` (mode 0600; on Windows protected by user directory permissions; override the path with `LANTU_CONFIG`). Subsequent commands no longer need environment variables.
 
-Priority: command-line arguments > environment variables > config file. Sign-ins saved in `~/.yuntu/config.json` before the rename are not read; run `lantu login` once again.
+Priority: command-line arguments > environment variables > config file.
 
 ## 3. Environment variables
 
