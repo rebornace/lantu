@@ -69,9 +69,7 @@ You need a Linux server with Docker and Compose, a domain pointing to the server
 
 ## Configuration
 
-See [`.env.example`](.env.example) for local environment variables and [`.env.production.example`](.env.production.example) for production deployment. For server configuration, APIs, and security boundaries, see [SERVER.en.md](SERVER.en.md).
-
-In production, keep HTTPS enabled, set `COOKIE_SECURE=1` and a fixed `CORS_ORIGIN`, adjust `TRUST_PROXY` as needed, and protect backup encryption and access. Backups are not encrypted and contain accounts, password hashes, comments, and original design files.
+See [`.env.example`](.env.example) and [`.env.production.example`](.env.production.example) for environment variables, and [SERVER.en.md](SERVER.en.md) for server configuration, APIs, and security boundaries. Keep HTTPS enabled in production; backups are unencrypted by default and contain accounts, password hashes, comments, and original design files, so keep them somewhere with controlled access.
 
 ## Documentation
 
@@ -90,7 +88,6 @@ Documentation is available in Simplified Chinese and English; each document has 
 | [CONTRIBUTING.en.md](CONTRIBUTING.en.md) | Contribution guide, development setup, and tests |
 | [SECURITY.en.md](SECURITY.en.md) | Reporting vulnerabilities and security scope |
 | [CHANGELOG.en.md](CHANGELOG.en.md) | Changelog |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community code of conduct (Chinese and English) |
 
 ## Known limitations
 
@@ -104,7 +101,7 @@ Documentation is available in Simplified Chinese and English; each document has 
 
 ## Contributing
 
-See [CONTRIBUTING.en.md](CONTRIBUTING.en.md) to report issues, request features, or contribute code. Do not report security issues publicly; see [SECURITY.en.md](SECURITY.en.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and note notable changes in the [changelog](CHANGELOG.en.md).
+See [CONTRIBUTING.en.md](CONTRIBUTING.en.md) to report issues, request features, or contribute code. Do not report security issues publicly; see [SECURITY.en.md](SECURITY.en.md), and note notable changes in the [changelog](CHANGELOG.en.md).
 
 ## License
 

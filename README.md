@@ -69,9 +69,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ## 配置
 
-本地运行的环境变量示例见 [`.env.example`](.env.example)，生产部署见 [`.env.production.example`](.env.production.example)。完整的服务端配置、接口与安全边界见 [SERVER.md](SERVER.md)。
-
-生产环境请保持 HTTPS，设置 `COOKIE_SECURE=1` 和固定的 `CORS_ORIGIN`，按需调整 `TRUST_PROXY`，并处理好备份文件的加密与访问权限。备份文件本身不加密，里面包含账号、密码哈希、评论和原始设计文件。
+环境变量示例见 [`.env.example`](.env.example) 和 [`.env.production.example`](.env.production.example)，完整的服务端配置、接口与安全边界见 [SERVER.md](SERVER.md)。生产环境请保持 HTTPS；备份文件默认未加密，里面包含账号、密码哈希、评论和原始设计文件，请放在访问受控的位置。
 
 ## 文档
 
@@ -90,7 +88,6 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南、开发环境与测试 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告方式与安全范围 |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志 |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则（中英双语） |
 
 ## 已知限制
 
@@ -104,7 +101,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ## 参与
 
-报告问题、提功能、改代码请看 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请不要公开提交，见 [SECURITY.md](SECURITY.md)。参与社区请遵守[行为准则](CODE_OF_CONDUCT.md)，值得注意的改动记在[更新日志](CHANGELOG.md)里。
+报告问题、提功能、改代码请看 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请不要公开提交，见 [SECURITY.md](SECURITY.md)；值得注意的改动记在[更新日志](CHANGELOG.md)里。
 
 ## 许可证
 
