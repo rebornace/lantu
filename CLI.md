@@ -139,7 +139,7 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/slice-jobs/:jobId/download` | 切图 ZIP（需 download 权限） |
 | GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | 单张 PNG（需 download 权限） |
 | GET | `/api/v1/projects/:id/slice-cache` | 切图缓存用量 |
-| GET | `/api/v1/projects/:id/comments` | 评论 |
+| GET / POST | `/api/v1/projects/:id/comments` | 评论列表 / 创建评论（POST 需要 write 权限） |
 | GET | `/api/v1/projects/:id/files` | 原始文件列表 |
 | GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限） |
 

@@ -2,7 +2,7 @@
 
 # MCP
 
-Lantu provides a **read-only MCP interface** so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components.
+Lantu provides an MCP interface so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components; write tools require a project API token with write permission.
 
 Lantu itself does not call a model or need a model API key; the model and subscription come from the user's own agent.
 
@@ -66,26 +66,29 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 
 ## Tools
 
-Only read-only tools are exposed for now:
+| Tool | Permission | Purpose |
+| --- | --- | --- |
+| `list_projects` | read | List projects visible to the token |
+| `get_project` | read | Basic project information |
+| `get_project_overview` | read | Project overview: designs, recent comments, component and file counts |
+| `list_designs` | read | Design list |
+| `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
+| `get_design` | read | Full design JSON (may be large) |
+| `get_delivery` | read | Full delivery data (may be large) |
+| `list_comments` | read | Project comments, optionally limited |
+| `get_components` | read | Confirmed component list |
+| `list_files` | read | Original file list |
+| `get_slice_job` | read | Slice job status and manifest |
+| `import_design` | write | Import or replace a design JSON (previous versions are archived) |
+| `create_slice_job` | read/download | Create a slice job; downloading results also needs download permission |
+| `create_comment` | write | Create a project or design comment |
 
-| Tool | Purpose |
-| --- | --- |
-| `list_projects` | List projects visible to the token |
-| `get_project` | Basic project information |
-| `list_designs` | Design list |
-| `get_design_summary` | Design summary: boards, delivery checklist, comment and component counts |
-| `get_design` | Full design JSON (may be large) |
-| `get_delivery` | Full delivery data (may be large) |
-| `list_comments` | Project comments, optionally limited |
-| `get_components` | Confirmed component list |
-| `list_files` | Original file list |
-
-Prefer `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools are not available yet; they can be added later with token permissions and audit.
+Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools work only with a write-permission token; OAuth authorization currently issues a read-only token.
 
 ## Security notes
 
 - MCP tools use only the project API token; they never read the Lanhu cookie or Figma token.
 - The Lantu server does not call a model, but tool results (design data, comments, delivery data) enter the context of the agent/model chosen by the user.
 - Do not upload sensitive designs to a public demo; use HTTPS for remote `/mcp` and keep the token safe.
-- All current tools are read-only and do not modify designs, comments, or project data.
-- OAuth-issued read-only tokens can be viewed and revoked in Project settings → Developer.
+- Read tools do not modify data; write tools require a write-permission token and record existing audit/events.
+- OAuth currently issues read-only tokens, which can be viewed and revoked in Project settings → Developer.

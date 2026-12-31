@@ -97,6 +97,7 @@ function design() {
       name: "首页",
       width: 375,
       height: 812,
+      previewSrc: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       layers: [
         { name: "背景", kind: "shape", x: 0, y: 0, w: 375, h: 812, fill: { hex: "#FFFFFF", alpha: 1 } },
         { name: "标题", kind: "text", x: 20, y: 48, w: 180, h: 24, text: { content: "蓝兔", size: 18, weight: "600", family: "PingFang SC", lineHeight: 24, color: { hex: "#1F2126", alpha: 1 } } }
@@ -164,6 +165,8 @@ function parseTool(result) {
     await request("POST", "/api/projects/mcp-proj/comments", session, { body: "检查按钮间距", x: 10, y: 20 });
     const tokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP", download: true });
     const apiToken = tokenRes.json.token;
+    const writeTokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP write", download: true, write: true });
+    const writeToken = writeTokenRes.json.token;
 
     local = startLocalMcp(apiToken);
     const init = await local.call("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } });
@@ -171,6 +174,7 @@ function parseTool(result) {
     const listed = await local.call("tools/list");
     const toolNames = (listed.result && listed.result.tools || []).map((tool) => tool.name);
     const projects = parseTool(await local.call("tools/call", { name: "list_projects", arguments: {} }));
+    const overview = parseTool(await local.call("tools/call", { name: "get_project_overview", arguments: {} }));
     const designs = parseTool(await local.call("tools/call", { name: "list_designs", arguments: { projectId: "mcp-proj" } }));
     const summary = parseTool(await local.call("tools/call", { name: "get_design_summary", arguments: { designId: "mcp-design" } }));
     const delivery = parseTool(await local.call("tools/call", { name: "get_delivery", arguments: { designId: "mcp-design" } }));
@@ -230,13 +234,38 @@ function parseTool(result) {
     }).toString());
     const oauthToken = tokenResponse.json && tokenResponse.json.access_token;
     const oauthMcp = await request("POST", "/mcp", oauthToken, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
+    const remoteWriteComment = await request("POST", "/mcp", writeToken, {
+      jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "create_comment", arguments: { body: "MCP 写入评论", designId: "mcp-design" } }
+    });
+    const remoteWriteCommentData = remoteWriteComment.json && remoteWriteComment.json.result && JSON.parse(remoteWriteComment.json.result.content[0].text);
+    const remoteReadDenied = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "create_comment", arguments: { body: "不应成功" } }
+    });
+    const importedDesign = Object.assign({}, design(), { id: "mcp-design-2", name: "MCP 导入设计稿" });
+    const remoteImport = await request("POST", "/mcp", writeToken, {
+      jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "import_design", arguments: { design: importedDesign } }
+    });
+    const remoteImportData = remoteImport.json && remoteImport.json.result && JSON.parse(remoteImport.json.result.content[0].text);
+    const designsAfterImport = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "list_designs", arguments: {} }
+    });
+    const designsAfterImportData = designsAfterImport.json && designsAfterImport.json.result && JSON.parse(designsAfterImport.json.result.content[0].text);
+    const sliceStart = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "create_slice_job", arguments: { designId: "mcp-design", mode: "board", renderMode: "plate", scales: [1] } }
+    });
+    const sliceStartData = sliceStart.json && sliceStart.json.result && JSON.parse(sliceStart.json.result.content[0].text);
+    const sliceGet = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_slice_job", arguments: { jobId: sliceStartData && sliceStartData.jobId } }
+    });
+    const sliceGetData = sliceGet.json && sliceGet.json.result && JSON.parse(sliceGet.json.result.content[0].text);
 
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
-      toolList: ["list_projects", "get_project", "list_designs", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files"]
+      toolList: ["list_projects", "get_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
+      overview: overview && overview.project && overview.project.id === "mcp-proj" && overview.counts && overview.counts.designs === 1 && overview.counts.comments >= 1,
       listDesigns: designs && designs.designs && designs.designs.length === 1 && designs.designs[0].id === "mcp-design",
       summary: Boolean(summary && summary.design && summary.design.id === "mcp-design" &&
         summary.boards && summary.boards.length === 1 && summary.checklist && summary.checklist.totals),
@@ -264,7 +293,19 @@ function parseTool(result) {
       oauthApproval: approval.status === 200 && Boolean(redirect) && redirect.searchParams.get("state") === "test-state" && Boolean(code),
       oauthToken: tokenResponse.status === 200 && String(oauthToken || "").startsWith("ytk_"),
       oauthMcpAccess: oauthMcp.status === 200 && oauthMcp.json && oauthMcp.json.result &&
-        oauthMcp.json.result.tools.length >= 8
+        oauthMcp.json.result.tools.length >= 12,
+      writeComment: remoteWriteComment.status === 200 && remoteWriteComment.json && remoteWriteComment.json.result &&
+        remoteWriteComment.json.result.isError === false &&
+        remoteWriteCommentData && remoteWriteCommentData.comment && remoteWriteCommentData.comment.body === "MCP 写入评论",
+      readTokenDeniedWrite: remoteReadDenied.json && remoteReadDenied.json.result &&
+        remoteReadDenied.json.result.isError === true &&
+        String(remoteReadDenied.json.result.content[0].text).includes("写入权限"),
+      writeImport: remoteImport.json && remoteImport.json.result &&
+        remoteImport.json.result.isError === false &&
+        remoteImportData && remoteImportData.design && remoteImportData.design.id === "mcp-design-2",
+      designsAfterImport: designsAfterImportData && designsAfterImportData.designs.some((item) => item.id === "mcp-design-2"),
+      sliceTools: Boolean(sliceStartData && sliceStartData.jobId) &&
+        Boolean(sliceGetData && sliceGetData.jobId === sliceStartData.jobId)
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

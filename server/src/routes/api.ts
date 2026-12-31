@@ -1,8 +1,8 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { bearerToken, fail, publicFile, publicOrigin, requestMeta } from "../http";
-import { now } from "../db";
+import { bearerToken, fail, publicComment, publicFile, publicOrigin, requestMeta } from "../http";
+import { now, uid } from "../db";
 import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
@@ -562,7 +562,10 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         "/api/v1/slice-jobs/{jobId}/download": { get: { summary: "下载切图 ZIP（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "slices.zip" }, "403": { description: "没有下载权限" }, "409": { description: "任务未完成" } } } },
         "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }], responses: { "200": { description: "PNG" }, "403": { description: "没有下载权限" } } } },
         "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件数、字节数、上限" } } } },
-        "/api/v1/projects/{id}/comments": { get: { summary: "评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论列表" } } } },
+        "/api/v1/projects/{id}/comments": {
+          get: { summary: "评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论列表" } } },
+          post: { summary: "创建评论（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["body"], properties: { body: { type: "string" }, designId: { type: "string" }, parentId: { type: "string" }, boardIndex: { type: "integer" }, x: { type: "number" }, y: { type: "number" } } } } } }, responses: { "201": { description: "已创建评论" }, "403": { description: "没有写入权限" } } }
+        },
         "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件列表" } } } },
         "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
       }
@@ -588,6 +591,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET /api/v1/slice-jobs/:jobId/download</code>（ZIP，需 download 权限）</li>
 <li><code>GET /api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2</code>（单张 PNG，需 download 权限）</li>
 <li><code>GET /api/v1/projects/:id/comments</code></li>
+<li><code>POST /api/v1/projects/:id/comments</code>（创建评论，需 write 权限）</li>
 <li><code>GET /api/v1/projects/:id/files</code></li>
 <li><code>GET /api/v1/projects/:id/files/:fileId/content</code>（需 download 权限）</li>
 </ul>
@@ -849,6 +853,55 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         createdAt: row.created_at
       }))
     });
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/comments", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const text = String(body.body || "").trim();
+    if (!text) return fail(reply, 400, "评论不能为空", "empty_comment");
+    const parentId = body.parentId ? String(body.parentId) : null;
+    if (parentId) {
+      const parent = await comments.byId(parentId);
+      if (!parent || parent.project_id !== found.project.id) {
+        return fail(reply, 400, "回复的评论不存在", "bad_parent");
+      }
+    }
+    const designId = body.designId ? String(body.designId) : null;
+    if (designId) {
+      const design = await designs.load(found.project.id, designId);
+      if (!design) return fail(reply, 404, "设计稿不存在", "not_found");
+    }
+    const row = await comments.create({
+      id: uid("cmt"),
+      project_id: found.project.id,
+      file_id: body.fileId ? String(body.fileId) : null,
+      design_id: designId,
+      board_index: Number(body.boardIndex) || 0,
+      x: Number(body.x) || 0,
+      y: Number(body.y) || 0,
+      body: text.slice(0, 2000),
+      user_id: found.token.user_id,
+      parent_id: parentId,
+      status: "open",
+      reviewer_id: null,
+      resolved_at: null,
+      resolved_by: null,
+      approved_at: null,
+      approved_by: null,
+      mentions: null,
+      created_at: now()
+    });
+    await events.record(found.token.user_id, "comment.created", {
+      project: found.project.id,
+      designId,
+      commentId: row.id,
+      parentId,
+      excerpt: text.slice(0, 80),
+      via: "api"
+    }, now(), found.project.id, requestMeta(req));
+    return reply.code(201).header("cache-control", "no-store").send({ comment: publicComment(row) });
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/files", async (req, reply) => {

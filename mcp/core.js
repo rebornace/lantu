@@ -1,8 +1,8 @@
 /* Shared MCP tool layer for Lantu.
 
-   The same read-only tools are exposed over stdio (mcp/server.js) and over
-   Streamable HTTP (POST /mcp on the Lantu server). They call the existing
-   project-scoped v1 API, so permissions and token checks stay in one place. */
+   The same tools are exposed over stdio (mcp/server.js) and over Streamable
+   HTTP (POST /mcp on the Lantu server). They call the existing project-scoped
+   v1 API, so permissions and token checks stay in one place. */
 "use strict";
 
 const pkg = require("../package.json");
@@ -32,6 +32,18 @@ const TOOLS = [
     name: "list_designs",
     title: "List designs",
     description: "List design files in a project with their artboard/layer counts and metadata.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_project_overview",
+    title: "Get project overview",
+    description: "Get a compact overview of a project: project metadata, design list, recent comments, component and file counts.",
     inputSchema: {
       type: "object",
       properties: {
@@ -118,6 +130,71 @@ const TOOLS = [
       }
     },
     annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_slice_job",
+    title: "Get slice job",
+    description: "Read the status and manifest of a slice job created by create_slice_job.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        jobId: { type: "string", description: "Slice job id." }
+      },
+      required: ["jobId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "import_design",
+    title: "Import or replace a design",
+    description: "Import a parsed design JSON as a new design, or replace an existing design with the same id (previous versions are archived). Requires a project API token with write permission.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        design: { type: "object", description: "Parsed design JSON: id, name, format, parserVersion, artboards; same shape as CLI import/export." }
+      },
+      required: ["design"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
+  },
+  {
+    name: "create_slice_job",
+    title: "Create a slice job",
+    description: "Create a PNG slice job for one design. Use get_slice_job to read progress and manifest. The token needs download permission to fetch the resulting files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id." },
+        boardIndex: { type: "integer", minimum: 0, description: "Artboard index (default 0)." },
+        mode: { type: "string", enum: ["auto", "board", "manual", "marked"], description: "Slice selection mode." },
+        renderMode: { type: "string", enum: ["auto", "plate", "full"], description: "Slicing render mode." },
+        scales: { type: "array", items: { type: "number", minimum: 1, maximum: 4 }, description: "Output scales, e.g. [1,2]." },
+        boxes: { type: "array", items: { type: "object", description: "Manual boxes for mode=manual: {name,x,y,w,h,scales?}." } }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "create_comment",
+    title: "Create a comment",
+    description: "Add a comment to a project or design. Requires a project API token with write permission.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        body: { type: "string", description: "Comment text." },
+        designId: { type: "string", description: "Optional design id." },
+        parentId: { type: "string", description: "Optional parent comment id for a reply." },
+        boardIndex: { type: "integer", minimum: 0, description: "Artboard index (default 0)." },
+        x: { type: "number", description: "Percentage x coordinate." },
+        y: { type: "number", description: "Percentage y coordinate." }
+      },
+      required: ["body"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
   }
 ];
 
@@ -213,6 +290,27 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/designs");
   }
+  if (name === "get_project_overview") {
+    const projectId = await resolveProjectId(api, input);
+    const [project, designsPayload, componentsPayload, commentsPayload, filesPayload] = await Promise.all([
+      api.request(projectPrefix(projectId)),
+      api.request(projectPrefix(projectId) + "/designs"),
+      api.request(projectPrefix(projectId) + "/components"),
+      api.request(projectPrefix(projectId) + "/comments"),
+      api.request(projectPrefix(projectId) + "/files")
+    ]);
+    const comments = Array.isArray(commentsPayload.comments) ? commentsPayload.comments : [];
+    const components = Array.isArray(componentsPayload.components) ? componentsPayload.components : [];
+    const files = Array.isArray(filesPayload.files) ? filesPayload.files : [];
+    const designs = Array.isArray(designsPayload.designs) ? designsPayload.designs : [];
+    return {
+      project: project.project,
+      counts: { designs: designs.length, components: components.length, comments: comments.length, files: files.length },
+      designs,
+      recentComments: comments.slice(-10),
+      components
+    };
+  }
   if (name === "get_design_summary") {
     const projectId = await resolveProjectId(api, input);
     const designId = requiredText(input.designId, "designId");
@@ -245,6 +343,39 @@ async function callTool(api, name, args) {
   if (name === "list_files") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/files");
+  }
+  if (name === "get_slice_job") {
+    const jobId = requiredText(input.jobId, "jobId");
+    const payload = await api.request("/api/v1/slice-jobs/" + encode(jobId));
+    return payload.job;
+  }
+  if (name === "import_design") {
+    const projectId = await resolveProjectId(api, input);
+    if (!input.design || typeof input.design !== "object" || Array.isArray(input.design)) {
+      throw new Error("Missing required object argument: design");
+    }
+    return api.request(projectPrefix(projectId) + "/designs", { method: "POST", body: input.design });
+  }
+  if (name === "create_slice_job") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const body = {};
+    if (input.boardIndex !== undefined) body.boardIndex = input.boardIndex;
+    if (input.mode !== undefined) body.mode = input.mode;
+    if (input.renderMode !== undefined) body.renderMode = input.renderMode;
+    if (input.scales !== undefined) body.scales = input.scales;
+    if (input.boxes !== undefined) body.boxes = input.boxes;
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/slices", { method: "POST", body });
+  }
+  if (name === "create_comment") {
+    const projectId = await resolveProjectId(api, input);
+    const body = { body: requiredText(input.body, "body") };
+    if (input.designId !== undefined) body.designId = input.designId;
+    if (input.parentId !== undefined) body.parentId = input.parentId;
+    if (input.boardIndex !== undefined) body.boardIndex = input.boardIndex;
+    if (input.x !== undefined) body.x = input.x;
+    if (input.y !== undefined) body.y = input.y;
+    return api.request(projectPrefix(projectId) + "/comments", { method: "POST", body });
   }
   throw new Error("Unknown tool: " + name);
 }
@@ -291,7 +422,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Read-only Lantu design handoff tools. Use list_projects / list_designs first, then get_design_summary, get_delivery, get_design, list_comments, or get_components. Tokens are project-scoped; no write tools are exposed."
+          instructions: "Lantu design handoff tools. Start with get_project_overview or list_designs, then get_design_summary / get_delivery / get_design. Write tools (import_design, create_comment, create_slice_job) require a project API token with write permission. Tokens are project-scoped."
         }
       };
     }

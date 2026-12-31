@@ -2,7 +2,7 @@
 
 # MCP
 
-蓝兔提供**只读 MCP 接口**，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件。
+蓝兔提供 MCP 接口，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件；写工具需要带 write 权限的项目 API Token。
 
 蓝兔本身不调用模型，也不需要模型 API Key；模型和订阅由用户自己的 Agent 提供。
 
@@ -66,26 +66,29 @@ Authorization: Bearer ytk_xxx
 
 ## 工具
 
-当前只提供只读工具：
+| 工具 | 权限 | 用途 |
+| --- | --- | --- |
+| `list_projects` | 读 | 列出 Token 可见的项目 |
+| `get_project` | 读 | 项目基本信息 |
+| `get_project_overview` | 读 | 项目概览：设计稿、最近评论、组件和文件数量 |
+| `list_designs` | 读 | 设计稿列表 |
+| `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
+| `get_design` | 读 | 完整设计稿 JSON（可能较大） |
+| `get_delivery` | 读 | 完整交付数据（可能较大） |
+| `list_comments` | 读 | 项目评论，可限制条数 |
+| `get_components` | 读 | 已确认组件清单 |
+| `list_files` | 读 | 原始文件列表 |
+| `get_slice_job` | 读 | 查询切图任务状态和 manifest |
+| `import_design` | 写 | 导入或覆盖设计稿 JSON（旧版本自动归档） |
+| `create_slice_job` | 读/下载 | 创建切图任务；下载结果还需要 download 权限 |
+| `create_comment` | 写 | 创建项目或设计稿评论 |
 
-| 工具 | 用途 |
-| --- | --- |
-| `list_projects` | 列出 Token 可见的项目 |
-| `get_project` | 项目基本信息 |
-| `list_designs` | 设计稿列表 |
-| `get_design_summary` | 设计稿摘要：画板、交付检查、评论和组件数量 |
-| `get_design` | 完整设计稿 JSON（可能较大） |
-| `get_delivery` | 完整交付数据（可能较大） |
-| `list_comments` | 项目评论，可限制条数 |
-| `get_components` | 已确认组件清单 |
-| `list_files` | 原始文件列表 |
-
-优先使用 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写操作尚未开放，后续会按 Token 权限和审计逐步增加。
+优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具只对 write 权限 Token 生效；OAuth 授权当前生成的是只读 Token。
 
 ## 安全说明
 
 - MCP 工具只使用项目 API Token，不读取蓝湖 Cookie 或 Figma Token。
 - 蓝兔服务端不调用模型；但工具返回的设计稿、评论和交付数据会进入用户自己选择的 Agent/模型上下文。
 - 公测环境不要上传敏感设计文件；远程 `/mcp` 请使用 HTTPS，并妥善保管 Token。
-- 当前工具全部只读，不会修改设计稿、评论或项目数据。
-- OAuth 授权生成的只读 Token 可在项目设置 → 开发者中查看和撤销。
+- 读工具不会修改数据；写工具需要 write 权限 Token，并写入现有审计/事件记录。
+- OAuth 授权当前只生成只读 Token，可在项目设置 → 开发者中查看和撤销。
