@@ -2,7 +2,9 @@
 # the Chrome the runner brings along. test/repo-hygiene-test.js reads the
 # strings that are private to the owner from the repository's secret
 # HYGIENE_DENY, and looks through the whole history as well, so the checkout is
-# a complete one.
+# a complete one. GitHub does not give that secret to pull requests from forks
+# or Dependabot, so those runs skip only the private-string part; pushes to main
+# require it.
 name: ci
 
 on:
@@ -19,6 +21,8 @@ jobs:
     timeout-minutes: 45
     env:
       HYGIENE_DENY: ${{ secrets.HYGIENE_DENY }}
+      # PR runs from forks and Dependabot cannot see the secret; main must have it
+      HYGIENE_REQUIRE_DENY: ${{ github.event_name == 'push' && '1' || '' }}
       HYGIENE_HISTORY: "1"
       # the Chromium of the runner does not start its sandbox; its Chrome does
       CHROME_PATH: /usr/bin/google-chrome

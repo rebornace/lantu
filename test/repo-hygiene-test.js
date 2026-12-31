@@ -7,7 +7,7 @@
    (what the continuous integration is given as a secret) or, failing that,
    from `git config hygiene.deny` of the checkout. Either is a list separated
    by commas or new lines. Without a list the private strings are not looked
-   for, which the integration does not accept.
+   for, except on main where the integration requires them (HYGIENE_REQUIRE_DENY=1).
      npm run test:repo-hygiene                     files and the commits of this branch
      HYGIENE_HISTORY=1 npm run test:repo-hygiene    and the files of every commit */
 "use strict";
@@ -102,8 +102,13 @@ const fromConfig = git(["config", "--get", "hygiene.deny"]);
 const deny = (process.env.HYGIENE_DENY || (fromConfig.status === 0 ? fromConfig.text : ""))
   .split(/[\n,]+/).map((item) => item.trim()).filter(Boolean);
 if (!deny.length) {
-  if (process.env.CI) check("the integration is given the private strings (HYGIENE_DENY)", false, "the secret is empty or not set");
-  else console.log("note - HYGIENE_DENY is not set and `git config hygiene.deny` is empty: private strings are not looked for");
+  if (process.env.HYGIENE_REQUIRE_DENY === "1") {
+    check("the integration is given the private strings (HYGIENE_DENY)", false, "the secret is empty or not set");
+  } else if (process.env.CI) {
+    console.log("note - HYGIENE_DENY is not set (pull requests from forks and Dependabot do not get it): private strings are only checked on main");
+  } else {
+    console.log("note - HYGIENE_DENY is not set and `git config hygiene.deny` is empty: private strings are not looked for");
+  }
 } else {
   const inFiles = [];
   for (const [file, data] of contents) {
