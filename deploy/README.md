@@ -97,10 +97,10 @@ ANTHROPIC_MODEL=...
 
 ## 2. 第一次部署
 
-在服务器上把项目放到 `/srv/lanhu`（或任意目录），然后：
+在服务器上把项目放到 `/srv/lantu`（或任意目录），然后：
 
 ```bash
-cd /srv/lanhu
+cd /srv/lantu
 cp .env.production.example .env.production
 # 编辑 .env.production，至少把 DOMAIN 改成你的域名
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
@@ -110,10 +110,10 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
 ```
 
-`lantu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
+`yuntu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
 
 打开 `https://你的域名`，用邮箱 + 密码注册**第一个账号**。这个账号会成为团队所有者；之后默认关闭注册，靠邀请加入。
 
@@ -124,7 +124,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lan
 手动备份：
 
 ```bash
-cd /srv/lanhu
+cd /srv/lantu
 STAMP=$(date +%Y%m%d-%H%M%S)
 docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node yuntu \
   node server/backup.js "/backups/$STAMP"
@@ -153,11 +153,11 @@ BACKUP_REMOTE_KEEP=30
 ### 从异地恢复
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node \
-  -e BACKUP_RESTORE_DIR=/backups/remote-restore lantu \
+  -e BACKUP_RESTORE_DIR=/backups/remote-restore yuntu \
   node server/restore-remote.js --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 ```
 
 也可以指定某一版：`node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`。脚本会下载最新/指定快照到 `BACKUP_RESTORE_DIR`，再调用正常恢复流程。
@@ -166,7 +166,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 
 ```bash
 chmod +x deploy/backup.sh
-echo '0 3 * * * root /srv/lanhu/deploy/backup.sh' > /etc/cron.d/yuntu-backup
+echo '0 3 * * * root /srv/lantu/deploy/backup.sh' > /etc/cron.d/lantu-backup
 ```
 
 ### 恢复
@@ -174,11 +174,11 @@ echo '0 3 * * * root /srv/lanhu/deploy/backup.sh' > /etc/cron.d/yuntu-backup
 先停应用（Caddy 可以继续跑），执行恢复，再启动：
 
 ```bash
-cd /srv/lanhu
-docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
+cd /srv/lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
   node server/restore.js "/backups/20260101-030000" --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 ```
 
 恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来（文件名以 `lantu.pre-restore-` 开头；改名之前的版本写的是 `yuntu.pre-restore-`），确认无误后可自行删除。
@@ -192,7 +192,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 
 # 应用日志（每条 API 请求是一行 JSON：time/level/msg/id/method/path/status/ms/ip）
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
 
 # Caddy 访问日志
 docker compose --env-file .env.production -f docker-compose.prod.yml logs -f caddy
@@ -235,7 +235,7 @@ scrape_configs:
 升级：
 
 ```bash
-cd /srv/lanhu
+cd /srv/lantu
 git pull            # 或重新上传代码
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
