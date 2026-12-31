@@ -59,7 +59,7 @@ services:
       # this compose is. See SERVER.md.
       TRUST_PROXY: ${TRUST_PROXY:-}
       CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
-      OPEN_REGISTRATION: "0"
+      OPEN_REGISTRATION: ${OPEN_REGISTRATION:-0}
       AUTH_ALLOW_DEVICE: "0"
       ACCESS_LOG: "1"
       COOKIE_SECURE: "1"
