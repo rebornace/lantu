@@ -1,3 +1,5 @@
+简体中文 | [English](CHANGELOG.en.md)
+
 # 更新日志
 
 本文件记录蓝兔每个值得注意的改动。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号参照[语义化版本](https://semver.org/lang/zh-CN/)。

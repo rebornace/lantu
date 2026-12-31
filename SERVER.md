@@ -1,3 +1,5 @@
+简体中文 | [English](SERVER.en.md)
+
 # 服务端（可选）
 
 整套站点默认是纯静态的：账号、项目和导入的设计稿保存在浏览器（localStorage + IndexedDB）。

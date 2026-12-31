@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 安全问题
+  - name: Security / 安全问题
     url: https://github.com/rebornace/lantu/security/advisories/new
-    about: 漏洞请私下来报，不要开公开的 issue。见 SECURITY.md。
+    about: Report vulnerabilities privately; do not open a public issue. See SECURITY.md. / 漏洞请私下来报，不要开公开的 issue。见 SECURITY.md。

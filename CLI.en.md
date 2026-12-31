@@ -1,0 +1,196 @@
+[简体中文](CLI.md) | English
+
+# Lantu CLI / API
+
+For frontend CI, scripts, and local delivery workflows. Read-only by default; does not modify cloud designs unless a write token is used.
+
+## 1. Create a token
+
+Open a project → project settings → **Developer**:
+
+- Enter a token name;
+- Choose whether raw file downloads are allowed;
+- Choose whether writing designs (importing JSON) is allowed;
+- Choose an expiration (never / 7 / 30 / 90 days);
+- The token is shown only once after creation; copy it immediately.
+
+A token belongs to the current project only; the server stores only its SHA-256 hash.
+
+## 2. Sign in (recommended)
+
+```bash
+node cli/lantu.js login --base https://design.example.com --token ytk_xxx
+node cli/lantu.js whoami
+node cli/lantu.js logout
+```
+
+`login` first validates the token against `/api/v1/token`, then writes `~/.lantu/config.json` (mode 0600; on Windows protected by user directory permissions; override the path with `LANTU_CONFIG`). Subsequent commands no longer need environment variables.
+
+Priority: command-line arguments > environment variables > config file. Sign-ins saved in `~/.yuntu/config.json` before the rename are not read; run `lantu login` once again.
+
+## 3. Environment variables
+
+```bash
+export LANTU_BASE=https://design.example.com
+export LANTU_TOKEN=ytk_xxxxxxxx
+export LANTU_PROJECT=<project id>
+```
+
+Or pass arguments each time:
+
+```bash
+node cli/lantu.js designs --base https://design.example.com --token ytk_xxx --project <pid>
+```
+
+## 4. Commands
+
+```bash
+# projects accessible to the current token
+node cli/lantu.js projects
+
+# design list
+node cli/lantu.js designs --project <pid>
+
+# comments
+node cli/lantu.js comments --project <pid>
+
+# confirmed component inventory (add --json to export components.json)
+node cli/lantu.js components --project <pid>
+
+# export a single design JSON
+node cli/lantu.js export --project <pid> --design <designId> --out ./export
+
+# export delivery annotation JSON (artboards, layers, text, colors, comments, files, delivery checks)
+node cli/lantu.js delivery --project <pid> --design <designId> --out ./export
+
+# export a delivery ZIP (design.json + delivery.json + checklist.json + components.json + components.md + manifest.json)
+node cli/lantu.js pack --project <pid> --design <designId> --out ./export
+
+# include data-URL layer images / original files in the delivery ZIP
+node cli/lantu.js pack --project <pid> --design <designId> --assets --files --out ./export
+
+# import a single design JSON (token needs "allow write")
+node cli/lantu.js import --project <pid> --file ./design.json
+
+# batch import the designs directory exported by pull
+node cli/lantu.js import --project <pid> --dir ./lantu-export/designs
+
+# pull an entire project: manifest + all design JSON
+node cli/lantu.js pull --project <pid> --out ./lantu-export
+
+# also export delivery annotation JSON for each design
+node cli/lantu.js pull --project <pid> --out ./lantu-export --delivery
+
+# include original files (token needs "allow download")
+node cli/lantu.js pull --project <pid> --out ./lantu-export --files
+
+# slicing: automatically detect image layers (fall back to the whole board), output 1x/2x
+node cli/lantu.js slices --project <pid> --design <designId> --out ./slices
+
+# export only layers marked as slices on the annotation page, using each slice's scale/name
+node cli/lantu.js slices --project <pid> --design <designId> --marked --out ./slices
+
+# whole-board slices at specific scales
+node cli/lantu.js slices --project <pid> --design <designId> \
+  --mode board --board 0 --scales 1,2,3 --out ./slices
+
+# pure-vector artboard: force headless browser redraw
+node cli/lantu.js slices --project <pid> --design <designId> \
+  --mode board --render full --scales 1,2 --out ./slices
+
+# manual slices (repeat --box as needed)
+node cli/lantu.js slices --project <pid> --design <designId> \
+  --box cover:24,120,327,180 --scales 1,2 --out ./slices
+```
+
+Output layout:
+
+```text
+lantu-export/
+  manifest.json
+  designs/
+    <designId>.json
+  files/
+    <original file name>
+```
+
+`import` accepts only pre-parsed design JSON (the same format produced by `export` / `pull`); it does not parse Sketch/PSD/Figma files on the server. Overwriting a design with a write token keeps version history.
+
+## 5. v1 API
+
+Every request includes:
+
+```http
+Authorization: Bearer ytk_xxx
+```
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/v1/token` | Current token metadata and project |
+| GET | `/api/v1/projects` | The token's project |
+| GET | `/api/v1/projects/:id` | Project details |
+| GET | `/api/v1/projects/:id/designs` | Design list |
+| POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
+| GET | `/api/v1/projects/:id/designs/:designId` | Full design JSON |
+| GET | `/api/v1/projects/:id/designs/:designId/delivery` | Delivery annotation JSON, including `checklist` (gaps in colors/fonts/slices/annotations) |
+| GET | `/api/v1/projects/:id/designs/:designId/package` | Delivery ZIP (including `checklist.json`), with optional `files=1` / `assets=1` |
+| POST | `/api/v1/projects/:id/designs/:designId/slices` | Create a slice job (`mode=marked` uses marked slices; `manual`/`auto`/`board` are also available) |
+| GET | `/api/v1/slice-jobs/:jobId` | Query a slice job and its manifest |
+| GET | `/api/v1/slice-jobs/:jobId/download` | Slice ZIP (requires download permission) |
+| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | Single PNG (requires download permission) |
+| GET | `/api/v1/projects/:id/slice-cache` | Slice cache usage |
+| GET | `/api/v1/projects/:id/comments` | Comments |
+| GET | `/api/v1/projects/:id/files` | Original file list |
+| GET | `/api/v1/projects/:id/files/:fileId/content` | Download an original file (requires download permission) |
+
+## 6. CI example
+
+```bash
+LANTU_BASE=https://design.example.com \
+LANTU_TOKEN=$LANTU_TOKEN \
+LANTU_PROJECT=$PROJECT_ID \
+node cli/lantu.js pull --out design-export --files
+
+# subsequent builds can read design-export/designs/*.json directly
+```
+
+Reverse import (token needs "allow write"):
+
+```bash
+node cli/lantu.js import --project $PROJECT_ID --dir ./design-export/designs
+```
+
+If a token is invalid, expired, or revoked, the API returns 401 and the CLI exits with a non-zero status.
+
+## 7. Slicing
+
+Slicing supports two modes: cropping the artboard plate (Lanhu originals / Figma previews / bitmap imports) and headless redraw:
+
+```bash
+node cli/lantu.js slices --project <pid> --design <designId> \
+  --board 0 --scales 1,2 --out ./slices
+```
+
+- `--mode auto` (default): find layers with `kind=image` or image fills, up to 50; if none are found, fall back to the whole board;
+- `--mode board`: the entire artboard;
+- `--mode manual`: use repeatable `--box name:x,y,w,h`, up to 200;
+- `--render auto` (default): crop the plate when available, otherwise use headless rendering;
+- `--render plate`: plate cropping only;
+- `--render full`: force Chrome/Edge redraw, suitable for pure-vector artboards;
+- `--scales 1,2,3`: up to 4 scales, range 1–4;
+- `--timeout 180`: seconds the CLI waits for a job; after timeout the job continues in the background;
+- Plate mode still outputs slices above the source image's true scale, but marks them `"upscaled": true` in the manifest;
+- Slice quality cannot exceed the plate image itself; Lanhu plates are q90 previews saved at import time — pixel dimensions are correct but they are not lossless originals;
+- For pure-vector artboards with no plate image, use `--render full`; if the server has no usable browser it returns `501 renderer_unavailable`.
+- The production image does not include Chromium by default; to use `--render full`, rebuild with `WITH_CHROMIUM=1` (see `deploy/README.en.md`).
+
+ZIP layout:
+
+```text
+manifest.json
+slices/
+  cover@1x.png
+  cover@2x.png
+```
+
+The slice cache defaults to 4 GB and can be changed with `SLICE_CACHE_BYTES`; a second request for the same design, box, and scale hits the cache directly.

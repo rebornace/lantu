@@ -1,4 +1,6 @@
-﻿# 蓝兔 CLI / API
+简体中文 | [English](CLI.en.md)
+
+# 蓝兔 CLI / API
 
 给前端 CI、脚本和本地交付使用。只读，不会修改云端设计稿。
 
@@ -162,7 +164,7 @@ Token 失效、过期或被撤销时，API 返回 401，CLI 以非 0 退出码�
 
 ## 7. 切图
 
-Phase 1 只裁画板底板图片（蓝湖原图 / Figma 预览 / 位图导入），Phase 2 增加 Headless 重绘：
+切图支持画板底板裁剪（蓝湖原图 / Figma 预览 / 位图导入）和 Headless 重绘两种方式：
 
 ```bash
 node cli/lantu.js slices --project <pid> --design <designId> \

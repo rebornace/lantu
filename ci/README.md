@@ -1,3 +1,5 @@
+简体中文 | [English](README.en.md)
+
 # CI 集成示例
 
 目标：设计稿更新 → Lantu Webhook → CI → `lantu pull` → 构建 / 产物。

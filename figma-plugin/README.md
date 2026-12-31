@@ -1,3 +1,5 @@
+简体中文 | [English](README.en.md)
+
 # 蓝兔 Figma 插件
 
 在 Figma 里选中画板，直接发送到自己的蓝兔项目。

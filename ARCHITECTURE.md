@@ -1,3 +1,5 @@
+简体中文 | [English](ARCHITECTURE.en.md)
+
 # 架构
 
 蓝兔是一套可私有部署的设计交付工作台：同一套前端既能在浏览器本地模式下独立使用，也能连接 Node 服务端切换到云端模式。
@@ -9,6 +11,75 @@
 - **一套渲染路径**：不同来源的设计稿统一落到「底板 + 可选中图层」的数据结构，由同一个查看器负责缩放、标注和切图。
 - **凭据只留在浏览器**：蓝湖 Cookie 与 Figma 访问令牌不写库、不进日志，服务端只按请求转发需要用到的数据。
 - **实时用 SSE**：评论、版本、通知和在线成员通过服务端事件流刷新；不做设计稿在线编辑和 CRDT 协同。
+
+## 技术栈
+
+| 层 | 技术与说明 |
+| --- | --- |
+| 页面 | `public/` 下的原生 JavaScript 与手写 CSS，不依赖前端框架；`app.js` 负责工作台，`project.js` 负责项目页、标注与代码工作台，`cloud.js` 负责服务端通信 |
+| 设计稿解析 | 浏览器内解析，源码在 `src/`；Sketch 读取 ZIP/JSON，PSD/PSB 使用 `ag-psd`，Figma 使用 `openfig-core` 与 kiwi 解释器，SVG/图片按几何与像素生成图层；`build.js` 用 esbuild 打包到 `dist/vendor/` |
+| 服务端 | `server/src/`：Fastify 5 + TypeScript；`server/index.js` 只是启动器，源码比构建新时自动编译 |
+| 数据库 | SQLite（`better-sqlite3`）+ Kysely；迁移集中在 `server/src/db.ts`，`schema_migrations` 记录版本；查询集中在 `server/src/repositories/` |
+| 文件存储 | 本地磁盘或任意 S3 兼容对象存储（AWS SDK v3：AWS S3、阿里云 OSS、MinIO、R2 等）；原始文件按内容寻址（SHA-256） |
+| 实时更新 | 服务端事件流 `GET /api/events`（SSE），用于评论、版本、通知和页面刷新；不引入 WebSocket/CRDT 服务 |
+| 鉴权 | 邮箱/手机号 + 密码；scrypt 每用户盐；会话 Cookie 与 API Token 在数据库中只存 SHA-256 哈希 |
+| 命令行与插件 | `cli/lantu.js` 只依赖 Node.js 内置模块；`figma-plugin/` 与 `xd-plugin/` 使用项目写入 Token 调用 `/api/plugin/*` |
+| 部署 | Docker 两段构建 + Docker Compose + Caddy 自动 HTTPS；备份脚本支持 SQLite 在线快照、本地文件与 S3 异地备份 |
+| 测试 | Node 测试脚本 + 无头 Chrome/Edge（经 `test/browser.js` 探测），GitHub Actions 在 Linux 上运行完整套件 |
+
+### 为什么同时使用 JavaScript 和 TypeScript？
+
+这是有意的取舍，不是遗漏：
+
+- **服务端用 TypeScript**：数据库模型、接口参数、权限和业务规则较多，Kysely 与 Fastify 的类型检查能在编译期发现错误；服务端有独立的构建步骤（`tsc`），适合使用类型系统。
+- **页面保持原生 JavaScript**：`public/` 不引入前端框架和打包器，浏览器可以直接加载源码，部署简单、调试直接，也延续了项目现有的 ES5 风格写法。只有 `src/` 里的设计稿解析器需要 esbuild 打包。
+- **CLI 与插件保持 JavaScript**：CLI 需要零依赖、能被直接复制到 CI 仓库运行；插件运行在设计工具提供的沙箱环境中，同样不适合引入额外构建链。
+
+如果未来要统一为 TypeScript，前端需要引入编译步骤并改造大量原生页面脚本，收益主要是类型提示；目前优先保持部署简单与页面直接可运行。
+
+## 项目目录结构
+
+```text
+.
+├── public/                     # 前端页面与样式（原生 JS + CSS）
+│   ├── index.html              # 单页入口
+│   ├── app.js                  # 工作台：项目/文件夹/团队管理入口
+│   ├── project.js              # 项目页、标注、代码工作台、组件库界面
+│   ├── cloud.js                # 服务端通信、登录态与同步
+│   ├── design-import.js        # 浏览器端导入与画布渲染辅助
+│   ├── code-map-ui.js          # 组件代码映射界面
+│   └── styles/                 # theme.css、project.css、workbench.css 等
+├── src/                        # 设计稿解析器（Sketch / PSD / Figma / SVG / 图片）
+├── server/
+│   ├── index.js、launch.js     # 启动器与按需编译
+│   ├── src/
+│   │   ├── config.ts           # 环境变量
+│   │   ├── app.ts              # Fastify 装配（CORS、Cookie、上传、静态兜底）
+│   │   ├── db.ts               # 表结构与迁移
+│   │   ├── storage.ts          # 本地盘 / S3 驱动
+│   │   ├── routes/             # HTTP 路由（薄）
+│   │   ├── repositories/       # 数据库查询（唯一写 SQL 的地方）
+│   │   └── services/           # 鉴权、代码生成、切图、组件挖掘等业务规则
+│   ├── backup.js               # 备份脚本
+│   ├── restore.js              # 本地恢复脚本
+│   ├── restore-remote.js       # 从 S3 兼容桶恢复
+│   └── Dockerfile              # 服务端镜像
+├── cli/lantu.js                # 命令行工具（零依赖）
+├── figma-plugin/               # Figma 插件
+├── xd-plugin/                  # Adobe XD 插件
+├── ci/                         # GitHub Actions / Jenkins 与 Webhook relay 示例
+├── deploy/                     # Caddyfile、backup.sh、restore.sh
+├── test/                       # Node/无头浏览器测试脚本
+├── build.js                    # 页面复制与解析器打包
+├── package.json
+├── docker-compose.yml          # 本机/开发编排
+├── docker-compose.prod.yml     # 生产编排（Caddy + 应用）
+├── .env.example                # 本地环境变量示例
+├── .env.production.example     # 生产环境变量示例
+└── *.md                        # 项目文档
+```
+
+`dist/` 是 `npm run build` 的产物，`server/data/` 是运行时数据库与上传文件目录，两者都不提交到仓库。
 
 ## 总体结构
 
@@ -27,19 +98,6 @@ Node 进程（Fastify API）
 
 本地模式不需要 Node 服务端：页面把项目与解析结果保存在 localStorage + IndexedDB，设计稿在浏览器内解析。连接服务端后，页面自动切换到云端模式，项目、设计稿、评论、分享和版本以服务端为准。
 
-## 代码结构
-
-| 目录 | 内容 |
-| --- | --- |
-| `public/` | 页面与样式，不依赖前端框架；`app.js` 是工作台，`project.js` 是项目页、标注与代码工作台，`cloud.js` 负责服务端通信 |
-| `src/` | 浏览器端设计稿解析器（Sketch、PSD、Figma 等），由 `build.js` 打包到 `dist/vendor/` |
-| `server/src/` | Fastify + TypeScript 服务端：`repositories/` 写 SQL，`services/` 放业务规则，`routes/` 保持薄路由 |
-| `cli/` | 零依赖命令行工具 `lantu` |
-| `figma-plugin/`、`xd-plugin/` | 设计工具插件 |
-| `ci/` | GitHub Actions / Jenkins 与 Webhook relay 示例 |
-| `deploy/` | Caddy 配置、备份与恢复脚本 |
-| `test/` | 单元、接口、链路与浏览器测试脚本 |
-
 ## 数据流
 
 1. **导入**：Sketch/PSD/`.fig`/SVG/图片在浏览器解析；Figma 链接与蓝湖链接由服务端代理第三方接口后交给浏览器整理；插件直接把画板与图层发送到 `/api/plugin/designs`。
@@ -57,12 +115,22 @@ Node 进程（Fastify API）
 - **API Token**：项目级令牌继承创建者当前权限，成员被移出项目或降权后立即失效或受限；令牌只保存哈希并记录使用审计。
 - **公开分享**：`#/share/<token>` 为只读访问，可设置密码、有效期、下载开关、历史版本和水印，不暴露登录账号。
 
-## 服务端边界
+## 关键实现说明
+
+### 服务端边界
 
 - 路由只负责参数校验与响应；业务规则放在 `services/`，SQL 集中在 `repositories/`。
 - 数据表与迁移由 `server/src/db.ts` 管理，启动时自动执行；完整表结构和接口列表见 [SERVER.md](SERVER.md)。
 - 安全边界（代理信任、限流、CSP、上传限制、出站请求白名单、备份加密提示）见 [SERVER.md](SERVER.md) 与 [SECURITY.md](SECURITY.md)。
 - 部署、HTTPS、备份恢复和监控见 [deploy/README.md](deploy/README.md)。
+
+### 组件候选库
+
+组件库只消费已保存的 `designs.payload`，按统一的结构指纹挖掘「组件候选」，不读取原始设计文件，也不声称恢复原始主件—实例关系。候选支持置信度分层、团队确认/合并/拆分、个人忽略、真实位图预览（无 Headless 时回退 SVG）和可选 AI 命名；组件映射按结构哈希关联到代码组件，并支持 Code Connect 文件的导出与导入。相关端点见 [CLI.md](CLI.md) 与 [SERVER.md](SERVER.md) 的组件 API 说明。
+
+### 切图
+
+切图支持底板裁剪和 Headless 浏览器重绘两种方式：有底板时直接裁剪，纯矢量画板可用 `renderMode=full` 重绘；生产镜像默认不包含 Chromium，需要时通过 `WITH_CHROMIUM=1` 构建。细节见 [CLI.md](CLI.md) 的切图说明与 [SERVER.md](SERVER.md)。
 
 ## 演进方向
 

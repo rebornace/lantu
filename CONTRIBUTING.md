@@ -1,3 +1,5 @@
+简体中文 | [English](CONTRIBUTING.en.md)
+
 # 贡献指南
 
 蓝兔欢迎各种形式的贡献：报告问题、改进文档、修正错误、提出和实现新功能。动手之前请读一读本页；参与这个社区要遵守[行为准则](CODE_OF_CONDUCT.md)。
@@ -39,11 +41,12 @@ npm run server:build   # 服务端：TypeScript 编译到 server/build/
 | `server/` | 可选的服务端：Fastify + Kysely + SQLite，TypeScript。源码在 `server/src/`，表结构和迁移按顺序写在 `server/src/db.ts` 里。 |
 | `cli/`、`figma-plugin/`、`xd-plugin/` | 命令行工具，以及 Figma 和 Adobe XD 的两个插件。 |
 | `test/` | 测试脚本，每个都是能单独运行的 Node 程序。 |
+| `ARCHITECTURE.md` | 架构、技术栈、项目目录结构、数据流和权限模型。 |
 | `SERVER.md`、`CLI.md`、`deploy/README.md` | 服务端的接口、安全边界和备份，命令行工具，以及用 Docker 部署的步骤。 |
 
 ### 约定
 
-- **语言**：代码注释和提交说明用英文，提交说明的第一行是一句祈使句，说清楚这个提交让什么发生了，正文说明为什么。界面文字和写给使用者的文档用中文。
+- **语言**：代码注释和提交说明用英文，提交说明的第一行是一句祈使句，说清楚这个提交让什么发生了，正文说明为什么。界面文字以中文为主；项目文档同时维护简体中文和英文两个版本（对应的 `.en.md` 文件），修改文档时请同步更新两种语言。
 - **页面代码**保持现有的写法：`var`、函数表达式、不引入前端框架；服务端是 TypeScript。
 - **行为改动要有测试**。测试输出 `ok   - …` 和 `FAIL - …` 两类行，失败时退出码不是 0。把脚本登记成 `package.json` 里的 `test:<名字>`，`npm test` 就会带上它。
 - **不要把属于个人的东西写进仓库**：个人机器上的路径、联系方式、没有授权公开的设计文件。`npm run test:repo-hygiene` 会检查这些，CI 上也跑。

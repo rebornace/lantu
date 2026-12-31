@@ -1,3 +1,5 @@
+简体中文 | [English](README.en.md)
+
 # 蓝兔 · Adobe XD 插件
 
 把选中的 Adobe XD 画板导出为 PNG + 文字/形状图层树，通过蓝兔的 `/api/plugin/designs` 接口发送到你的私有蓝兔。

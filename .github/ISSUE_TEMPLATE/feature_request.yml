@@ -1,26 +1,26 @@
-name: 提功能
-description: 想要什么，为什么想要。
+name: Feature request / 提功能
+description: What you want and why. / 想要什么，为什么想要。
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: 要解决的问题
-      description: 现在的做法哪里不够用，谁会用到。
+      label: Problem to solve / 要解决的问题
+      description: Why the current approach falls short and who would use this. / 现在的做法哪里不够用，谁会用到。
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: 你想要的样子
+      label: What you want / 你想要的样子
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: 想过或试过的其他办法
+      label: Alternatives considered / 想过或试过的其他办法
   - type: textarea
     id: more
     attributes:
-      label: 补充
-      description: 截图、别处的做法；愿意的话，说说你能不能帮忙实现。
+      label: Extra context / 补充
+      description: Screenshots, how others do it; optionally tell us whether you can help implement it. / 截图、别处的做法；愿意的话，说说你能不能帮忙实现。

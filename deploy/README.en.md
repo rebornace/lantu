@@ -1,0 +1,268 @@
+[简体中文](README.md) | English
+
+# Deployment (Docker + Caddy + HTTPS)
+
+This guide puts Lantu on a publicly accessible server. Caddy handles automatic HTTPS certificate issuance and renewal, while the app only listens on `8787` inside the container network and is not exposed directly.
+
+## 0. Local rehearsal
+
+If you want to try it locally before touching a server, use the normal compose setup (HTTP, no Caddy):
+
+```bash
+docker compose up -d --build
+# open http://localhost:8787
+```
+
+Local compose shares the same compose project name and data volume (`yuntu-data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
+
+## 0.1 Headless slicing and image size
+
+The production image does **not** include Chromium by default, keeping it small and the first build fast; plate cropping (Lanhu/Figma previews/bitmaps) and the CLI all work, while `renderMode=full` on pure-vector artboards returns `501 renderer_unavailable`. Component library bitmap previews also depend on headless rendering: `/api/components/preview/:key` renders the representative artboard and crops the candidate area; without Chromium the page falls back to SVG structure previews, without affecting candidate mining, confirmation, or export.
+
+To enable headless redraw, set in `.env.production`:
+
+```bash
+WITH_CHROMIUM=1
+# servers in mainland China can switch the mirror to speed up the first build
+APT_MIRROR=mirrors.aliyun.com
+```
+
+Then rebuild:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+Chromium dependencies take about 800 MB after installation, the unpacked image is about 1.5 GB, and the first build downloads about 200 MB; at least 2 cores and 2 GB RAM is recommended. After the build, `renderer.available` should be `true`; public requests to `/api/health` only see `ok`, `service`, and `version`, so read the full status inside the container:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T yuntu \
+  node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>r.json()).then(h=>console.log(h.renderer))"
+```
+
+If Chromium is already installed on the server, you can keep `WITH_CHROMIUM=0` and manually add `RENDER_ENABLED=1` and `CHROME_PATH=/usr/bin/chromium` to the compose `environment`.
+
+## 0.2 Webhook outbound traffic
+
+- The container must be able to reach the webhook URL (Feishu/WeCom/DingTalk HTTPS domains, or internal CI addresses);
+- Loopback/private/link-local/cloud metadata addresses are rejected by default; internal receivers need:
+
+```bash
+WEBHOOK_ALLOW_PRIVATE=1
+```
+
+- Compose sets `PUBLIC_BASE_URL` to `https://${DOMAIN}`; project links in webhook text messages use it;
+- Timeout `WEBHOOK_TIMEOUT_MS` (default 5000), retry base `WEBHOOK_RETRY_MS` (default 2000, up to 3 attempts).
+
+## 0.3 Figma plugin
+
+- Figma desktop → Plugins → Development → Import plugin from manifest, and select `figma-plugin/manifest.json`;
+- Create a token with “allow write” under project settings → Developer;
+- The plugin exports selected artboards as PNG + text/shape layers and sends them to `/api/plugin/designs`;
+- After validating the token, the plugin calls `GET /api/plugin/designs` to list existing designs in the project; choosing one overwrites it, and the old version automatically goes into version history;
+- `/api/plugin/*` returns `Access-Control-Allow-Origin: *` to the plugin iframe and accepts only Bearer tokens, not login cookies; no extra `CORS_ORIGIN` change is needed;
+- At most 20 artboards at a time, and at most 500 layers per artboard.
+
+## 0.4 CI
+
+- `ci/relay-github.js` is a small standalone service: it verifies the Lantu HMAC and then calls GitHub `repository_dispatch`;
+- The GitHub token lives only in the relay, never in Lantu;
+- Jenkins can use a Generic Webhook Trigger token URL directly;
+- `lantu pull` in CI uses a read-only/download token and does not need write permission;
+- See `ci/README.en.md` for details.
+
+## 0.5 Optional AI naming
+
+Disabled by default. Add these variables to `.env.production`; compose passes them into the container. An OpenAI-compatible endpoint is recommended:
+
+```bash
+AI_NAMING_URL=https://api.openai.com/v1/chat/completions
+AI_NAMING_KEY=...
+AI_NAMING_MODEL=gpt-4.1-mini
+```
+
+Anthropic is also supported:
+
+```bash
+ANTHROPIC_API_KEY=...
+ANTHROPIC_MODEL=...
+```
+
+Once enabled, “AI naming” appears in the component library toolbar and generates names for candidates in batches, cached in `component_ai_names`. Only candidate names, paths, sizes, and tokens are sent — never design images or file contents — with at most 24 candidates per request. When unconfigured, the entry is hidden automatically.
+
+## 1. Preparation
+
+- A Linux server (2 cores / 2 GB RAM minimum) with Docker and the Compose plugin installed.
+- A domain name, for example `design.example.com`.
+- DNS: add an `A` record (and `AAAA` if IPv6 is available) pointing to the server's public IP.
+- Firewall/security group: allow **80** and **443** (80 is used for certificate validation and redirects).
+
+## 2. First deployment
+
+Put the project at `/srv/lantu` (or any directory) on the server, then:
+
+```bash
+cd /srv/lantu
+cp .env.production.example .env.production
+# edit .env.production and set at least DOMAIN to your domain
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+Check status:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+```
+
+`yuntu` should be `healthy` and `caddy` should be `running`. The first certificate issuance takes a few dozen seconds; on failure, check `logs caddy` (usually DNS not propagated or ports 80/443 unreachable).
+
+Open `https://your-domain` and register the **first account** with email + password. This account becomes the team owner; registration is closed afterwards by default, and others join by invitation.
+
+## 3. Data and backups
+
+All data lives in the Docker volume `yuntu-data` (`/data`): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
+
+Manual backup:
+
+```bash
+cd /srv/lantu
+STAMP=$(date +%Y%m%d-%H%M%S)
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node yuntu \
+  node server/backup.js "/backups/$STAMP"
+```
+
+This produces `backups/<time>/yuntu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; the latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
+
+Backups are not encrypted and contain accounts, password hashes, comments, and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
+
+### Off-site backup (S3-compatible)
+
+Set in `.env.production`:
+
+```bash
+BACKUP_S3_BUCKET=yuntu-backups
+BACKUP_S3_REGION=oss-cn-hangzhou
+BACKUP_S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com
+BACKUP_S3_ACCESS_KEY=...
+BACKUP_S3_SECRET_KEY=...
+BACKUP_S3_PREFIX=yuntu-backups/
+BACKUP_REMOTE_KEEP=30
+```
+
+Afterwards each `backup.sh` run uploads the entire backup to `s3://bucket/prefix/<time>/`, with the manifest uploaded last; only the latest 30 copies are kept remotely. S3 credentials are given only to the backup process and are not logged.
+
+### Restoring from off-site backup
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node \
+  -e BACKUP_RESTORE_DIR=/backups/remote-restore yuntu \
+  node server/restore-remote.js --yes
+docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+```
+
+You can also specify a snapshot: `node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`. The script downloads the latest or specified snapshot to `BACKUP_RESTORE_DIR`, then calls the normal restore flow.
+
+Scheduled backup (daily at 03:00, keeping 14 local copies):
+
+```bash
+chmod +x deploy/backup.sh
+echo '0 3 * * * root /srv/lantu/deploy/backup.sh' > /etc/cron.d/lantu-backup
+```
+
+### Restore
+
+Stop the app first (Caddy can keep running), run the restore, then start:
+
+```bash
+cd /srv/lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
+  node server/restore.js "/backups/20260101-030000" --yes
+docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+```
+
+Restore renames the current database and file directory to `.pre-restore-<time>` and keeps them (file names start with `lantu.pre-restore-`; versions before the rename used `yuntu.pre-restore-`); delete them once verified.
+
+If `STORAGE_DRIVER=s3` is used, backups contain only the database; enable versioning/cross-region replication on object storage and restore from bucket snapshots.
+
+## 4. Routine maintenance
+
+```bash
+# status
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+
+# app logs (each API request is one JSON line: time/level/msg/id/method/path/status/ms/ip)
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+
+# Caddy access logs
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f caddy
+```
+
+### Monitoring
+
+When signed in (or when reading from the server's own address), `/api/health` returns database counts, storage, headless renderer, and last backup status; unauthenticated visitors only get `ok`, `service`, and `version`. `/metrics` outputs Prometheus text format:
+
+- `lantu_up`, `lantu_uptime_seconds`
+- `lantu_users / projects / files / comments`
+- `lantu_database_size_bytes`, `lantu_storage_size_bytes`
+- process RSS / heap
+- `lantu_renderer_available`
+- `lantu_backup_ok`, `lantu_backup_age_seconds`, `lantu_backup_last_success_timestamp_seconds`
+
+When `METRICS_TOKEN=...` is set in `.env.production`, `/metrics` only accepts `Authorization: Bearer <token>`; when unset, it only allows direct reads from the server's own address — both the peer and client address must be loopback, for example accessing `127.0.0.1:8787` inside the container. Requests proxied through Caddy are rejected, and spoofing `X-Forwarded-For: 127.0.0.1` from an internal client does not count, preventing public exposure.
+
+Prometheus example:
+
+```yaml
+scrape_configs:
+  - job_name: lantu
+    metrics_path: /metrics
+    authorization:
+      credentials: change-me-metrics-token
+    static_configs:
+      - targets: ["design.example.com"]
+```
+
+Suggested alerts:
+
+- `up == 0`: service unreachable;
+- `lantu_backup_age_seconds > 129600`: no successful backup for over 36 hours;
+- `lantu_backup_ok == 0`: latest backup failed;
+- `lantu_renderer_available == 0`: when pure-vector headless slicing is needed.
+
+Logs go to stdout by default, and Docker limits them to 5 × 10 MB; connect Loki/ELK on the host if needed. Request logs are one JSON line each with time/level/method/path/status/ms/ip and never record tokens, passwords, or design content.
+
+Upgrade:
+
+```bash
+cd /srv/lantu
+git pull            # or re-upload the code
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+Database migrations run automatically at startup. Take a backup before upgrading.
+
+The upgrade that switched session tokens to hash-only storage clears all previous sessions at server startup, so everyone signs in once again (only this upgrade needs it).
+
+## 5. Secure defaults
+
+- The app does not publish ports directly; only Caddy is public.
+- `COOKIE_SECURE=1`, so session cookies travel only over HTTPS.
+- `CORS_ORIGIN` is fixed to `https://your-domain` and no longer reflects arbitrary origins.
+- Registration is closed by default; the first account creates the team and the rest join by invitation.
+- Legacy passwordless device login is off (`AUTH_ALLOW_DEVICE=0`).
+- Same-origin real-time notifications use HttpOnly cookies and never put session tokens in SSE URLs.
+- Login sessions and API tokens are stored in the database only as SHA-256 hashes, so database or backups cannot be used to sign in directly; backup files themselves are not encrypted, see “Data and backups”.
+- Share password failures lock for 60 seconds after 5 consecutive failures; uploaded active content such as HTML/SVG is forced to download, and only PNG/JPG/WebP/GIF/AVIF may display inline.
+- Write endpoints are rate-limited by IP bucket: login/register 20/min, comments 60, uploads/shares/project creation 30, designs 120, other writes 180; exceeding returns 429 with `Retry-After`.
+- The container entrypoint fixes ownership of `/data` and `/backups`, then runs the main process as `node` (uid 1000) via `gosu`; backup/restore commands explicitly pass `--user node`.
+- Container logs rotate at 10 MB × 5 files.
+
+## 6. FAQ
+
+- **Certificate issuance fails**: confirm the domain resolves to this machine, ports 80/443 are open, and no other program is using 80/443.
+- **Large uploads fail**: check `MAX_UPLOAD_BYTES` in `.env.production` and any request body limits in the reverse proxy or cloud provider. The page message “File exceeds server limit” (413) means `MAX_UPLOAD_BYTES` was exceeded. Also check volume space: files are streamed to `/data/upload-tmp/` before being stored (with object storage they are also written to disk first and then uploaded to the bucket), so they do not use memory but need enough disk space for the file.
+- **Backup directory permissions**: `backups/` is written by root inside the container; mind permissions when host cron jobs read or clean it.
+- **Changing domains**: change `DOMAIN` in `.env.production` and restart; certificates are re-issued and existing data is unaffected.

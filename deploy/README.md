@@ -1,3 +1,5 @@
+简体中文 | [English](README.en.md)
+
 # 部署（Docker + Caddy + HTTPS）
 
 这份说明把蓝兔放到一台可公网访问的服务器上。Caddy 负责自动申请/续期 HTTPS 证书，应用只监听容器内网 `8787`，不直接暴露。

@@ -1,3 +1,5 @@
+简体中文 | [English](README.en.md)
+
 # 蓝兔 · 设计协作工作台
 
 [![CI](https://github.com/rebornace/lantu/actions/workflows/ci.yml/badge.svg)](https://github.com/rebornace/lantu/actions/workflows/ci.yml)
@@ -73,25 +75,22 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ## 文档
 
+文档提供简体中文和英文版本，每份文档顶部都可以切换语言。
+
 | 文档 | 内容 |
 | --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 系统架构、技术栈、项目目录结构、数据流与权限模型 |
 | [deploy/README.md](deploy/README.md) | Docker + Caddy 部署、HTTPS、备份恢复、监控、升级与故障排查 |
 | [SERVER.md](SERVER.md) | 服务端配置、数据库、存储、接口、安全边界与运维 |
 | [CLI.md](CLI.md) | 命令行工具与 v1 API 使用说明 |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 系统架构、代码结构、数据流与权限模型 |
-| [STACK.md](STACK.md) | 技术栈与选型说明 |
-| [PRODUCT.md](PRODUCT.md) | 产品定位、目标用户与能力边界 |
-| [ROADMAP.md](ROADMAP.md) | 路线图与暂不做的范围 |
-| [DESIGN.md](DESIGN.md) | 蓝兔设计系统与界面规范 |
-| [COMPONENT-LIBRARY.md](COMPONENT-LIBRARY.md) | 组件候选库与组件代码映射 |
-| [SLICE-API.md](SLICE-API.md) | 切图 API 设计与行为约定 |
 | [WEBHOOK.md](WEBHOOK.md) | Webhook 事件、签名、重试与安全策略 |
 | [figma-plugin/README.md](figma-plugin/README.md) | Figma 插件安装与使用 |
+| [xd-plugin/README.md](xd-plugin/README.md) | Adobe XD 插件安装与使用 |
 | [ci/README.md](ci/README.md) | GitHub Actions / Jenkins 集成示例 |
-| [CHANGELOG.md](CHANGELOG.md) | 更新日志 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南、开发环境与测试 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告方式与安全范围 |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则 |
+| [CHANGELOG.md](CHANGELOG.md) | 更新日志 |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则（中英双语） |
 
 ## 已知限制
 
