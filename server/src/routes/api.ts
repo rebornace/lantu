@@ -8,13 +8,12 @@ import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
 import { mineComponentCandidates } from "../services/component-miner";
 import { hasScope, OAUTH_SCOPES, parseScopes, PROJECT_SCOPES, tokenHash } from "../services/access-tokens";
-import { hashPassword } from "../services/auth";
 import { WebhookError } from "../services/webhooks";
 import { COVER_PRESETS, parseProjectCanvas } from "../services/projects";
 import { grantedScopes, publicToken } from "../services/tokens";
 import { TEAM_RANK } from "../services/folders";
 import { TRASH_RETENTION_DAYS } from "../services/project-purge";
-import type { AccessTokenRow, ProjectRow, ShareRow } from "../types";
+import type { AccessTokenRow, ProjectRow } from "../types";
 import type { SpooledUpload } from "../services/upload-spool";
 import type { Context } from "../context";
 
@@ -1945,94 +1944,34 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     }
   );
 
-  function publicShare(share: ShareRow) {
-    return {
-      token: share.token,
-      path: "/api/share/" + share.token,
-      webPath: "/#/share/" + share.token,
-      createdAt: share.created_at,
-      expiresAt: share.expires_at,
-      allowDownload: share.allow_download === 1,
-      allowVersions: share.allow_versions === 1,
-      watermark: share.watermark === 1,
-      hasPassword: Boolean(share.password_hash),
-      visits: share.visits,
-      lastVisitAt: share.last_visit_at
-    };
-  }
-
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/share", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const share = await shares.byProject(found.project.id);
-    return reply.header("cache-control", "no-store").send({ share: share ? publicShare(share) : null });
+    const result = await ctx.shareService.settings(found.token.user_id, found.project.id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/share", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const body = (req.body || {}) as Record<string, unknown>;
-    const expiresAt = body.expiresInDays == null
-      ? undefined
-      : Number(body.expiresInDays) > 0
-        ? new Date(Date.now() + Number(body.expiresInDays) * 86400000).toISOString()
-        : null;
-    const allowDownload = body.allowDownload == null ? undefined : body.allowDownload ? 1 : 0;
-    const allowVersions = body.allowVersions == null ? undefined : body.allowVersions ? 1 : 0;
-    const watermark = body.watermark == null ? undefined : body.watermark ? 1 : 0;
-    const password = body.password === undefined ? undefined : String(body.password || "");
-    let share = await shares.byProject(found.project.id);
-    if (!share) {
-      const token = uid("s").replace("s_", "");
-      const created = password ? hashPassword(password) : null;
-      share = await shares.create({
-        token,
-        project_id: found.project.id,
-        user_id: found.token.user_id,
-        created_at: now(),
-        expires_at: expiresAt === undefined ? null : expiresAt,
-        password_hash: created ? created.hash : null,
-        password_salt: created ? created.salt : null,
-        allow_download: allowDownload == null ? 1 : allowDownload,
-        allow_versions: allowVersions == null ? 0 : allowVersions,
-        watermark: watermark == null ? 0 : watermark,
-        visits: 0,
-        last_visit_at: null
-      });
-      await events.record(found.token.user_id, "share.created", { project: found.project.id }, now(), found.project.id, requestMeta(req));
-    } else {
-      const patch: Parameters<typeof shares.update>[1] = {};
-      if (expiresAt !== undefined) patch.expires_at = expiresAt;
-      if (allowDownload !== undefined) patch.allow_download = allowDownload;
-      if (allowVersions !== undefined) patch.allow_versions = allowVersions;
-      if (watermark !== undefined) patch.watermark = watermark;
-      if (password !== undefined) {
-        if (password) {
-          const created = hashPassword(password);
-          patch.password_hash = created.hash;
-          patch.password_salt = created.salt;
-        } else {
-          patch.password_hash = null;
-          patch.password_salt = null;
-        }
-      }
-      if (Object.keys(patch).length) {
-        await shares.update(share.token, patch);
-        await events.record(found.token.user_id, "share.updated", { project: found.project.id }, now(), found.project.id, requestMeta(req));
-        share = (await shares.byToken(share.token)) as ShareRow;
-      }
-    }
-    return reply.header("cache-control", "no-store").send({ share: publicShare(share) });
+    const result = await ctx.shareService.save(found.token.user_id, found.project.id, (req.body || {}) as {
+      expiresInDays?: number | null;
+      password?: string | null;
+      allowDownload?: boolean;
+      allowVersions?: boolean;
+      watermark?: boolean;
+    }, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/share", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const share = await shares.byProject(found.project.id);
-    if (!share) return reply.send({ ok: true, removed: false });
-    const removed = await shares.remove(share.token);
-    if (removed) await events.record(found.token.user_id, "share.removed", { project: found.project.id }, now(), found.project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const result = await ctx.shareService.remove(found.token.user_id, found.project.id, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/tokens", async (req, reply) => {

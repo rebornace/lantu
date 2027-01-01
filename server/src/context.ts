@@ -25,6 +25,7 @@ import { createTeamService, type TeamService } from "./services/teams";
 import { createNotificationService, type NotificationService } from "./services/notifications";
 import { createComponentService, type ComponentService } from "./services/components";
 import { createProjectMemberService, type ProjectMemberService } from "./services/project-members";
+import { createShareService, type ShareService } from "./services/shares";
 import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
@@ -61,6 +62,7 @@ export interface Context {
   notificationService: NotificationService;
   componentService: ComponentService;
   projectMemberService: ProjectMemberService;
+  shareService: ShareService;
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
@@ -121,6 +123,7 @@ export async function createContext(): Promise<Context> {
   const comments = commentsRepo(db);
   const commentService = createCommentService({ comments, users, events, teams, projects, notifier, webhook });
   const files = filesRepo(db);
+  const shares = sharesRepo(db);
   const projectService = createProjectService({
     projects, teams, designs, files, events, teamFor: (userId) => auth.teamFor(userId)
   });
@@ -136,6 +139,7 @@ export async function createContext(): Promise<Context> {
   const slices = createSliceService({ designs, dataDir: config.dataDir, renderer });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
+  const shareService = createShareService({ projects, shares, files, comments, designs, storage, events });
   return {
     config,
     db,
@@ -150,7 +154,7 @@ export async function createContext(): Promise<Context> {
     designs,
     components,
     comments,
-    shares: sharesRepo(db),
+    shares,
     events,
     stats: statsRepo(db),
     notifications,
@@ -167,6 +171,7 @@ export async function createContext(): Promise<Context> {
     notificationService,
     componentService,
     projectMemberService,
+    shareService,
     trashService,
     searchService,
     resourceService,
