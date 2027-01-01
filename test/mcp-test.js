@@ -602,6 +602,92 @@ function remoteTool(token) {
       v1: { trash: v1Trash.status, foldersByProjectToken: v1FolderByProjectToken.status, folderNameless: v1FolderNameless.status, searchPage: v1SearchPage.status, resources: v1Resources.status }
     };
 
+    /* Teams through the tools: an account token with team scope lists and makes a team, changes its settings,
+       its members, groups, invitations, join links, join requests, reads the access matrix and audit and passes
+       ownership on. A token without team scope, a project token and a plain member are refused; a revoked join
+       link stops working. The same v1 routes behave the same. */
+    const teamTokenMade = await request("POST", "/api/me/tokens", session, { name: "Agent 团队令牌", scopes: ["read", "write", "manage", "team"] });
+    const teamToken = teamTokenMade.json && teamTokenMade.json.token;
+    const secondTeamTokenMade = await request("POST", "/api/me/tokens", secondSession, { name: "第二位成员团队令牌", scopes: ["read", "team"] });
+    const secondTeamToken = secondTeamTokenMade.json && secondTeamTokenMade.json.token;
+    const thirdTeamTokenMade = await request("POST", "/api/me/tokens", thirdSession, { name: "第三位成员团队令牌", scopes: ["read", "team"] });
+    const thirdTeamToken = thirdTeamTokenMade.json && thirdTeamTokenMade.json.token;
+    const teamAgent = as(teamToken);
+    const teamListed = await teamAgent("list_teams");
+    const teamNeedsScope = await as(personToken)("create_team", { name: "不该成功" });
+    const teamByProjectToken = await as(manageToken)("list_teams");
+    const v1TeamsByProjectToken = await request("GET", "/api/v1/teams", manageToken);
+    const v1TeamsByAccount = await request("GET", "/api/v1/teams", accountToken);
+    const teamCreated = await teamAgent("create_team", { name: "Agent 新建团队" });
+    const newTeamId = teamCreated.data && teamCreated.data.team && teamCreated.data.team.id;
+    const newTeam = await teamAgent("get_team", { teamId: newTeamId });
+    const teamUpdated = await teamAgent("update_team", { teamId: newTeamId, name: "Agent 改名的团队", joinApproval: true });
+    const teamInvited = await teamAgent("invite_team_member", { teamId: newTeamId, account: "second@example.com", role: "viewer" });
+    const memberRoleChanged = await teamAgent("update_team_member_role", { teamId: newTeamId, userId: secondId, role: "member" });
+    const memberCannotUpdate = await as(secondTeamToken)("update_team", { teamId: newTeamId, name: "成员不能改" });
+    const groupOne = await teamAgent("create_team_group", { teamId: newTeamId, name: "设计组" });
+    const groupTwo = await teamAgent("create_team_group", { teamId: newTeamId, name: "研发组" });
+    const g1 = groupOne.data && groupOne.data.group && groupOne.data.group.id;
+    const g2 = groupTwo.data && groupTwo.data.group && groupTwo.data.group.id;
+    const groupRenamed = await teamAgent("rename_team_group", { teamId: newTeamId, groupId: g2, name: "研发二组" });
+    const groupsSet = await teamAgent("set_team_member_groups", { teamId: newTeamId, userId: secondId, groupIds: [g1, g2] });
+    const groupsNow = await teamAgent("list_team_groups", { teamId: newTeamId });
+    const membersNow = await teamAgent("list_team_members", { teamId: newTeamId });
+    const groupDeleted = await teamAgent("delete_team_group", { teamId: newTeamId, groupId: g2 });
+    const pendingInvite = await teamAgent("invite_team_member", { teamId: newTeamId, account: "future@example.com", role: "viewer" });
+    const invitesNow = await teamAgent("list_team_invites", { teamId: newTeamId });
+    const inviteCancelled = await teamAgent("cancel_team_invite", { teamId: newTeamId, inviteId: pendingInvite.data && pendingInvite.data.invite && pendingInvite.data.invite.id });
+    const linkMade = await teamAgent("create_team_join_link", { teamId: newTeamId, role: "viewer", expiresInDays: 3 });
+    const linkId = linkMade.data && linkMade.data.link && linkMade.data.link.id;
+    const linkToken = linkMade.data && linkMade.data.link && linkMade.data.link.token;
+    const linksNow = await teamAgent("list_team_join_links", { teamId: newTeamId });
+    const previewed = await teamAgent("preview_join_link", { token: linkToken });
+    const thirdAccepted = await as(thirdTeamToken)("accept_join_link", { token: linkToken });
+    const joinRequestId = thirdAccepted.data && thirdAccepted.data.requestId;
+    const requestsNow = await teamAgent("list_team_join_requests", { teamId: newTeamId });
+    const approvedJoin = await teamAgent("approve_team_join_request", { teamId: newTeamId, requestId: joinRequestId });
+    const afterApproveMembers = await teamAgent("list_team_members", { teamId: newTeamId });
+    const removedThird = await teamAgent("remove_team_member", { teamId: newTeamId, userId: third.json.user.id });
+    const joinedDirect = await as(thirdTeamToken)("join_team", { teamId: newTeamId });
+    const joinedRequestId = joinedDirect.data && joinedDirect.data.requestId;
+    const rejectedJoin = await teamAgent("reject_team_join_request", { teamId: newTeamId, requestId: joinedRequestId });
+    const linkRevoked = await teamAgent("revoke_team_join_link", { teamId: newTeamId, linkId });
+    const stalePreview = await teamAgent("preview_join_link", { token: linkToken });
+    const access = await teamAgent("get_team_access", { teamId: newTeamId });
+    const teamAudit = await teamAgent("get_team_audit", { teamId: newTeamId, limit: 200 });
+    const teamAuditKinds = await teamAgent("get_team_audit", { teamId: newTeamId, kind: "team.created" });
+    const transferred = await teamAgent("transfer_team_owner", { teamId: newTeamId, userId: secondId });
+    const afterTransfer = await as(secondTeamToken)("get_team", { teamId: newTeamId });
+    const v1Team = await request("GET", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), teamToken);
+    const v1TeamPatch = await request("PATCH", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), teamToken, { name: "Agent 改名的团队" });
+    const v1TeamForbidden = await request("PATCH", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), personToken, { name: "越权" });
+    const v1TeamProjectToken = await request("GET", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), manageToken);
+
+    results.teamWork = {
+      listed: teamListed.isError ? teamListed.text : "",
+      needsScope: teamNeedsScope.text,
+      byProjectToken: teamByProjectToken.text,
+      created: teamCreated.isError ? teamCreated.text : "",
+      updated: teamUpdated.isError ? teamUpdated.text : "",
+      memberCannotUpdate: memberCannotUpdate.text,
+      groupsNow: groupsNow.isError ? groupsNow.text : "",
+      membersNow: membersNow.isError ? membersNow.text : "",
+      join: {
+        accepted: thirdAccepted.isError ? thirdAccepted.text : "",
+        direct: joinedDirect.isError ? joinedDirect.text : "",
+        stale: stalePreview.text
+      },
+      auditTotal: teamAudit.data && teamAudit.data.total,
+      v1: {
+        byProjectToken: v1TeamsByProjectToken.status,
+        byAccount: v1TeamsByAccount.status,
+        team: v1Team.status,
+        patch: v1TeamPatch.status,
+        forbidden: v1TeamForbidden.status,
+        projectToken: v1TeamProjectToken.status
+      }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -618,7 +704,13 @@ function remoteTool(token) {
       toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_file", "upload_file", "download_file", "delete_file", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
         "list_account_tokens", "create_account_token", "revoke_account_token",
-        "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources"]
+        "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources",
+        "list_teams", "create_team", "get_team", "update_team", "transfer_team_owner",
+        "list_team_members", "invite_team_member", "update_team_member_role", "remove_team_member", "set_team_member_groups",
+        "list_team_groups", "create_team_group", "rename_team_group", "delete_team_group",
+        "list_team_invites", "cancel_team_invite", "list_team_join_links", "create_team_join_link", "revoke_team_join_link",
+        "preview_join_link", "accept_join_link", "join_team", "list_team_join_requests",
+        "approve_team_join_request", "reject_team_join_request", "get_team_access", "get_team_audit"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
       overview: overview && overview.project && overview.project.id === "mcp-proj" && overview.counts && overview.counts.designs === 1 && overview.counts.comments >= 1,
@@ -789,7 +881,44 @@ function remoteTool(token) {
         !searchByProjectToken.isError && searchByProjectToken.data.designs.length >= 1 && searchByProjectToken.data.designs.every((item) => !item.projectId || item.projectId === "mcp-proj"),
       searchStaysInTheProject: searchOtherProject.isError && searchOtherProject.text.includes("不属于该项目"),
       resourcesCollected: !resources.isError && Boolean(resources.data.tokens) && Array.isArray(resources.data.tokens.colors) &&
-        resources.data.projects.some((item) => item.id === "mcp-proj") && v1Resources.status === 200
+        resources.data.projects.some((item) => item.id === "mcp-proj") && v1Resources.status === 200,
+      teamTools: !teamListed.isError && teamListed.data.teams.some((item) => item.id === owner.json.team.id && item.role === "owner") &&
+        !teamCreated.isError && Boolean(newTeamId) && newTeam.data.team.role === "owner" &&
+        teamUpdated.data.team.name === "Agent 改名的团队" && teamUpdated.data.team.joinApproval === true &&
+        !teamInvited.isError && teamInvited.data.member && teamInvited.data.member.role === "viewer" &&
+        !memberRoleChanged.isError && memberRoleChanged.data.role === "member" &&
+        !groupOne.isError && Boolean(g1) && Boolean(g2) && groupRenamed.data.name === "研发二组" &&
+        !groupsSet.isError && groupsSet.data.groupIds.length === 2 &&
+        !groupsNow.isError && groupsNow.data.groups.some((item) => item.id === g1 && item.members === 1) &&
+        !membersNow.isError && membersNow.data.members.some((item) => item.userId === secondId && item.groups.includes("设计组") && item.groups.includes("研发二组")) &&
+        !groupDeleted.isError && groupDeleted.data.ok === true &&
+        !pendingInvite.isError && pendingInvite.data.invite && pendingInvite.data.invite.account === "future@example.com" &&
+        !invitesNow.isError && invitesNow.data.invites.some((item) => item.account === "future@example.com") &&
+        !inviteCancelled.isError && inviteCancelled.data.ok === true,
+      teamJoinFlow: !linkMade.isError && Boolean(linkId) && Boolean(linkToken) && linkMade.data.link.role === "viewer" &&
+        !linksNow.isError && linksNow.data.links.some((item) => item.id === linkId && item.active === true) &&
+        !previewed.isError && previewed.data.team.id === newTeamId && previewed.data.role === "viewer" && previewed.data.requiresApproval === true &&
+        !thirdAccepted.isError && thirdAccepted.data.pending === true && Boolean(joinRequestId) &&
+        !requestsNow.isError && requestsNow.data.requests.some((item) => item.id === joinRequestId && item.status === "pending") &&
+        !approvedJoin.isError && approvedJoin.data.status === "approved" &&
+        !afterApproveMembers.isError && afterApproveMembers.data.members.some((item) => item.userId === third.json.user.id) &&
+        !removedThird.isError && removedThird.data.ok === true &&
+        !joinedDirect.isError && joinedDirect.data.pending === true && Boolean(joinedRequestId) &&
+        !rejectedJoin.isError && rejectedJoin.data.status === "rejected" &&
+        !linkRevoked.isError && linkRevoked.data.revoked === true &&
+        stalePreview.isError && stalePreview.text.includes("邀请链接已失效"),
+      teamAccessAndAudit: !access.isError && access.data.members.some((item) => item.userId === secondId) && Array.isArray(access.data.projects) &&
+        !teamAudit.isError && teamAudit.data.total > 0 && teamAudit.data.events.some((item) => item.kind === "team.join.approved") &&
+        !teamAuditKinds.isError && teamAuditKinds.data.events.length >= 1 && teamAuditKinds.data.events.every((item) => item.kind === "team.created") &&
+        !transferred.isError && transferred.data.ownerId === secondId &&
+        !afterTransfer.isError && afterTransfer.data.team.role === "owner" && afterTransfer.data.team.ownerId === secondId,
+      teamPermissions: teamNeedsScope.isError && teamNeedsScope.text.includes("团队管理权限") &&
+        teamByProjectToken.isError && teamByProjectToken.text.includes("账号级") &&
+        memberCannotUpdate.isError && memberCannotUpdate.text.includes("只有管理员可以修改团队设置") &&
+        v1TeamsByProjectToken.status === 403 && v1TeamsByProjectToken.json.error.code === "project_token" &&
+        v1TeamsByAccount.status === 200 && v1Team.status === 200 && v1Team.json.team.role === "admin" &&
+        v1TeamPatch.status === 200 && v1TeamForbidden.status === 403 && v1TeamForbidden.json.error.code === "forbidden" &&
+        v1TeamProjectToken.status === 403 && v1TeamProjectToken.json.error.code === "project_token"
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

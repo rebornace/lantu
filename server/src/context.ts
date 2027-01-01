@@ -21,6 +21,7 @@ import { createProjectService, type ProjectService } from "./services/projects";
 import { createTokenService, type TokenService } from "./services/tokens";
 import { createFolderService, type FolderService } from "./services/folders";
 import { createFileService, type FileService } from "./services/files";
+import { createTeamService, type TeamService } from "./services/teams";
 import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
@@ -53,6 +54,7 @@ export interface Context {
   tokenService: TokenService;
   folderService: FolderService;
   fileService: FileService;
+  teamService: TeamService;
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
@@ -76,6 +78,7 @@ export async function createContext(): Promise<Context> {
   const webhooks = webhooksRepo(db);
   const projects = projectsRepo(db);
   const notifier = createNotifier(notifications);
+  const teamService = createTeamService({ teams, projects, users, events, notifier, auth });
   const webhook = createWebhookService({
     repo: webhooks,
     onFailure: async (project, failure) => {
@@ -150,6 +153,7 @@ export async function createContext(): Promise<Context> {
     tokenService,
     folderService,
     fileService,
+    teamService,
     trashService,
     searchService,
     resourceService,

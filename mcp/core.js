@@ -545,6 +545,359 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "list_teams",
+    title: "List teams",
+    description: "List the teams the account belongs to, with the role it holds in each. Needs an account-level token.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_team",
+    title: "Create team",
+    description: "Create a team; the account becomes its owner. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: { name: { type: "string", description: "Up to 40 characters." } },
+      required: ["name"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "get_team",
+    title: "Get team",
+    description: "Read a team's name, owner, join approval setting, seat limit and the caller's role. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "update_team",
+    title: "Update team",
+    description: "Change a team's name or join approval setting. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        name: { type: "string" },
+        joinApproval: { type: "boolean", description: "With it on, joining asks an owner or admin to approve." }
+      },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "transfer_team_owner",
+    title: "Transfer team ownership",
+    description: "Make another member the owner of the team; the caller becomes admin. Only the current owner may do this. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        userId: { type: "string", description: "The member who becomes owner." }
+      },
+      required: ["teamId", "userId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "list_team_members",
+    title: "List team members",
+    description: "List a team's members with role, last seen time, joined date and user groups. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "invite_team_member",
+    title: "Invite team member",
+    description: "Add an existing account to the team at once, or leave a pending invitation for an account that has not registered yet. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        account: { type: "string", description: "Email, phone number or account name." },
+        role: { type: "string", enum: ["admin", "member", "viewer"], description: "Defaults to member." }
+      },
+      required: ["teamId", "account"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "update_team_member_role",
+    title: "Update team member role",
+    description: "Change a member's role among admin, member and viewer. An admin may only change members below them; the owner's role cannot be changed here. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        userId: { type: "string" },
+        role: { type: "string", enum: ["admin", "member", "viewer"] }
+      },
+      required: ["teamId", "userId", "role"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "remove_team_member",
+    title: "Remove team member",
+    description: "Remove a member from the team. An admin may only remove members below them; the last owner cannot be removed. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        userId: { type: "string" }
+      },
+      required: ["teamId", "userId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "set_team_member_groups",
+    title: "Set team member groups",
+    description: "Replace the whole list of user groups a member belongs to. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        userId: { type: "string" },
+        groupIds: { type: "array", items: { type: "string" }, description: "Group ids; an empty array removes all groups." }
+      },
+      required: ["teamId", "userId", "groupIds"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "list_team_groups",
+    title: "List team groups",
+    description: "List a team's user groups with how many members each has. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_team_group",
+    title: "Create team group",
+    description: "Create a user group in a team. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        name: { type: "string", description: "Up to 30 characters." }
+      },
+      required: ["teamId", "name"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "rename_team_group",
+    title: "Rename team group",
+    description: "Rename a user group in a team. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        groupId: { type: "string" },
+        name: { type: "string" }
+      },
+      required: ["teamId", "groupId", "name"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "delete_team_group",
+    title: "Delete team group",
+    description: "Delete a user group from a team. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        groupId: { type: "string" }
+      },
+      required: ["teamId", "groupId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_team_invites",
+    title: "List team invitations",
+    description: "List pending invitations to the team. Requires an account-level token and the admin role or higher.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "cancel_team_invite",
+    title: "Cancel team invitation",
+    description: "Cancel a pending invitation to the team. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        inviteId: { type: "string" }
+      },
+      required: ["teamId", "inviteId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_team_join_links",
+    title: "List team join links",
+    description: "List a team's invitation links with their role, expiry and whether they are active. Requires an account-level token and the admin role or higher.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_team_join_link",
+    title: "Create team join link",
+    description: "Make a link that lets people ask to join or join the team directly. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        role: { type: "string", enum: ["viewer", "member"], description: "Role granted through the link; defaults to member." },
+        expiresInDays: { type: "integer", minimum: 1, maximum: 30, description: "Defaults to 7 days." }
+      },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "revoke_team_join_link",
+    title: "Revoke team join link",
+    description: "Revoke a team join link so it stops working. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        linkId: { type: "string" }
+      },
+      required: ["teamId", "linkId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "preview_join_link",
+    title: "Preview join link",
+    description: "See which team a join link is for, the role it grants, whether approval is needed and when it expires.",
+    inputSchema: {
+      type: "object",
+      properties: { token: { type: "string", description: "The token from the join link." } },
+      required: ["token"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "accept_join_link",
+    title: "Accept join link",
+    description: "Join a team through its invitation link, or ask to join when approval is required. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: { token: { type: "string", description: "The token from the join link." } },
+      required: ["token"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "join_team",
+    title: "Join team",
+    description: "Join a team directly, or ask to join when the team requires approval. Requires an account-level token with team scope.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "list_team_join_requests",
+    title: "List team join requests",
+    description: "List requests to join the team, pending by default. Requires an account-level token and the admin role or higher.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        status: { type: "string", description: "pending, approved or rejected; defaults to pending." }
+      },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "approve_team_join_request",
+    title: "Approve team join request",
+    description: "Approve a request to join the team; the person becomes a member. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        requestId: { type: "string" }
+      },
+      required: ["teamId", "requestId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "reject_team_join_request",
+    title: "Reject team join request",
+    description: "Reject a request to join the team. Requires an account-level token with team scope and at least the admin role.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        requestId: { type: "string" }
+      },
+      required: ["teamId", "requestId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "get_team_access",
+    title: "Get team access matrix",
+    description: "See which team members have which role in each project. Requires an account-level token and the admin role or higher.",
+    inputSchema: {
+      type: "object",
+      properties: { teamId: { type: "string" } },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_team_audit",
+    title: "Get team audit",
+    description: "Read the team's cross-project audit events, including projects that were purged, with the team's members and projects for filtering. Requires an account-level token and the admin role or higher.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" },
+        actor: { type: "string", description: "Only events by this user id." },
+        kind: { type: "string", description: "Only events of this kind, such as project.purged." },
+        project: { type: "string", description: "Only events of this project id." },
+        from: { type: "string", description: "Only events at or after this ISO time." },
+        to: { type: "string", description: "Only events at or before this ISO time." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Default 50, maximum 500." },
+        offset: { type: "integer", minimum: 0 }
+      },
+      required: ["teamId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: "get_webhook",
     title: "Get project webhook",
     description: "Read the project's webhook configuration. Requires manage scope.",
@@ -797,6 +1150,10 @@ async function resolveProjectId(api, args) {
 
 function projectPrefix(projectId) {
   return "/api/v1/projects/" + encode(projectId);
+}
+
+function teamPrefix(teamId) {
+  return "/api/v1/teams/" + encode(requiredText(teamId, "teamId"));
 }
 
 function compactDeliverySummary(delivery) {
@@ -1081,6 +1438,111 @@ async function callTool(api, name, args) {
     const tokenId = requiredText(input.tokenId, "tokenId");
     return api.request("/api/v1/tokens/" + encode(tokenId), { method: "DELETE" });
   }
+  if (name === "list_teams") return api.request("/api/v1/teams");
+  if (name === "create_team") {
+    return api.request("/api/v1/teams", { method: "POST", body: { name: requiredText(input.name, "name") } });
+  }
+  if (name === "get_team") return api.request(teamPrefix(input.teamId));
+  if (name === "update_team") {
+    const body = {};
+    for (const key of ["name", "joinApproval"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(teamPrefix(input.teamId), { method: "PATCH", body });
+  }
+  if (name === "transfer_team_owner") {
+    return api.request(teamPrefix(input.teamId), {
+      method: "PATCH",
+      body: { ownerId: requiredText(input.userId, "userId") }
+    });
+  }
+  if (name === "list_team_members") return api.request(teamPrefix(input.teamId) + "/members");
+  if (name === "invite_team_member") {
+    const body = { account: requiredText(input.account, "account") };
+    if (input.role !== undefined) body.role = input.role;
+    return api.request(teamPrefix(input.teamId) + "/members", { method: "POST", body });
+  }
+  if (name === "update_team_member_role") {
+    const userId = requiredText(input.userId, "userId");
+    const role = requiredText(input.role, "role");
+    return api.request(teamPrefix(input.teamId) + "/members/" + encode(userId), { method: "PATCH", body: { role } });
+  }
+  if (name === "remove_team_member") {
+    const userId = requiredText(input.userId, "userId");
+    return api.request(teamPrefix(input.teamId) + "/members/" + encode(userId), { method: "DELETE" });
+  }
+  if (name === "set_team_member_groups") {
+    const userId = requiredText(input.userId, "userId");
+    if (!Array.isArray(input.groupIds)) throw new Error("Missing required array argument: groupIds");
+    return api.request(teamPrefix(input.teamId) + "/members/" + encode(userId) + "/groups", {
+      method: "PUT",
+      body: { groupIds: input.groupIds }
+    });
+  }
+  if (name === "list_team_groups") return api.request(teamPrefix(input.teamId) + "/groups");
+  if (name === "create_team_group") {
+    return api.request(teamPrefix(input.teamId) + "/groups", {
+      method: "POST",
+      body: { name: requiredText(input.name, "name") }
+    });
+  }
+  if (name === "rename_team_group") {
+    const groupId = requiredText(input.groupId, "groupId");
+    return api.request(teamPrefix(input.teamId) + "/groups/" + encode(groupId), {
+      method: "PATCH",
+      body: { name: requiredText(input.name, "name") }
+    });
+  }
+  if (name === "delete_team_group") {
+    const groupId = requiredText(input.groupId, "groupId");
+    return api.request(teamPrefix(input.teamId) + "/groups/" + encode(groupId), { method: "DELETE" });
+  }
+  if (name === "list_team_invites") return api.request(teamPrefix(input.teamId) + "/invites");
+  if (name === "cancel_team_invite") {
+    const inviteId = requiredText(input.inviteId, "inviteId");
+    return api.request(teamPrefix(input.teamId) + "/invites/" + encode(inviteId), { method: "DELETE" });
+  }
+  if (name === "list_team_join_links") return api.request(teamPrefix(input.teamId) + "/join-links");
+  if (name === "create_team_join_link") {
+    const body = {};
+    for (const key of ["role", "expiresInDays"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(teamPrefix(input.teamId) + "/join-links", { method: "POST", body });
+  }
+  if (name === "revoke_team_join_link") {
+    const linkId = requiredText(input.linkId, "linkId");
+    return api.request(teamPrefix(input.teamId) + "/join-links/" + encode(linkId), { method: "DELETE" });
+  }
+  if (name === "preview_join_link") {
+    const token = requiredText(input.token, "token");
+    return api.request("/api/v1/join/" + encode(token));
+  }
+  if (name === "accept_join_link") {
+    const token = requiredText(input.token, "token");
+    return api.request("/api/v1/join/" + encode(token), { method: "POST" });
+  }
+  if (name === "join_team") return api.request(teamPrefix(input.teamId) + "/join", { method: "POST" });
+  if (name === "list_team_join_requests") {
+    const params = new URLSearchParams();
+    if (input.status !== undefined) params.set("status", String(input.status));
+    const query = params.toString();
+    return api.request(teamPrefix(input.teamId) + "/requests" + (query ? "?" + query : ""));
+  }
+  if (name === "approve_team_join_request" || name === "reject_team_join_request") {
+    const requestId = requiredText(input.requestId, "requestId");
+    const action = name === "approve_team_join_request" ? "approve" : "reject";
+    return api.request(teamPrefix(input.teamId) + "/requests/" + encode(requestId) + "/" + action, { method: "POST" });
+  }
+  if (name === "get_team_access") return api.request(teamPrefix(input.teamId) + "/access");
+  if (name === "get_team_audit") {
+    const params = new URLSearchParams();
+    for (const key of ["actor", "kind", "project", "from", "to", "limit", "offset"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(teamPrefix(input.teamId) + "/audit" + (query ? "?" + query : ""));
+  }
   if (name === "get_webhook") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/webhook");
@@ -1213,7 +1675,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

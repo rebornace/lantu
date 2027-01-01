@@ -591,13 +591,21 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const tokenIdParam = { name: "tokenId", in: "path", required: true, schema: { type: "string" } };
     const folderIdParam = { name: "folderId", in: "path", required: true, schema: { type: "string" } };
     const fileIdParam = { name: "fileId", in: "path", required: true, schema: { type: "string" } };
+    const teamIdParam = { name: "teamId", in: "path", required: true, schema: { type: "string" } };
+    const userIdParam = { name: "userId", in: "path", required: true, schema: { type: "string" } };
+    const groupIdParam = { name: "groupId", in: "path", required: true, schema: { type: "string" } };
+    const inviteIdParam = { name: "inviteId", in: "path", required: true, schema: { type: "string" } };
+    const linkIdParam = { name: "linkId", in: "path", required: true, schema: { type: "string" } };
+    const requestIdParam = { name: "requestId", in: "path", required: true, schema: { type: "string" } };
+    const joinTokenParam = { name: "token", in: "path", required: true, schema: { type: "string" } };
+    const query = (name: string, description?: string) => ({ name, in: "query", schema: { type: "string" }, description });
     const json = (schema: Record<string, unknown>) => ({ required: true, content: { "application/json": { schema } } });
     return reply.header("cache-control", "public, max-age=300").send({
       openapi: "3.0.3",
       info: {
         title: "蓝兔 API",
         version: "1.0.0",
-        description: "API Token 带权限范围（read / download / write / manage / team）。项目级 Token 只管一个项目；账号级 Token 还能列出和新建项目、管理文件夹、查看回收站与搜索。write 可导入/覆盖设计稿，manage 可改项目设置、分享、Token 与 Webhook。"
+        description: "API Token 带权限范围（read / download / write / manage / team）。项目级 Token 只管一个项目；账号级 Token 还能列出和新建项目、管理文件夹、查看回收站与搜索，以及管理团队（成员、用户组、邀请链接、加入申请、访问矩阵与审计；改动团队需要 team 权限）。write 可导入/覆盖设计稿，manage 可改项目设置、分享、Token 与 Webhook。"
       },
       servers: [{ url: "/" }],
       security: [{ bearerAuth: [] }],
@@ -724,6 +732,68 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
             parameters: [idParam, fileIdParam, { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }],
             responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" }, "413": { description: "as=base64 时文件超过 8 MB" } }
           }
+        },
+        "/api/v1/teams": {
+          get: { summary: "账号所在的团队及自己的角色（账号级 Token）", responses: { "200": { description: "团队列表" }, "403": { description: "Token 属于某个项目" } } },
+          post: { summary: "新建团队（账号级 Token，需 team 权限）；创建者成为所有者", requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" } } }), responses: { "201": { description: "新团队" }, "400": { description: "名称为空" }, "403": { description: "Token 属于某个项目或没有 team 权限" } } }
+        },
+        "/api/v1/teams/{teamId}": {
+          get: { summary: "团队详情：名称、所有者、加入审批、席位上限与自己的角色（账号级 Token）", parameters: [teamIdParam], responses: { "200": { description: "团队" }, "404": { description: "团队不存在或没有权限" } } },
+          patch: { summary: "修改团队（账号级 Token，需 team 权限）：名称与加入审批；传 ownerId 时移交所有者（仅所有者）", parameters: [teamIdParam], requestBody: json({ type: "object", properties: { name: { type: "string" }, joinApproval: { type: "boolean" }, ownerId: { type: "string", description: "新所有者的用户 id；仅所有者可移交" } } }), responses: { "200": { description: "修改后的团队，或移交后的 { ok, ownerId }" }, "400": { description: "名称为空" }, "403": { description: "权限不足或不是所有者" }, "404": { description: "团队或成员不存在" }, "409": { description: "目标已经是所有者" } } }
+        },
+        "/api/v1/teams/{teamId}/members": {
+          get: { summary: "团队成员、角色、最后在线时间与所属用户组（账号级 Token）", parameters: [teamIdParam], responses: { "200": { description: "成员列表" }, "404": { description: "团队不存在或没有权限" } } },
+          post: { summary: "邀请或添加成员（账号级 Token，需 team 权限）；已有账号直接加入，未知账号留下待接受邀请", parameters: [teamIdParam], requestBody: json({ type: "object", required: ["account"], properties: { account: { type: "string", description: "邮箱、手机号或账号" }, role: { type: "string", enum: ["admin", "member", "viewer"] } } }), responses: { "201": { description: "{ member } 或 { invite }" }, "400": { description: "账号或角色无效" }, "403": { description: "权限不足" }, "404": { description: "团队不存在或没有权限" }, "409": { description: "已经是成员或已经邀请过" } } }
+        },
+        "/api/v1/teams/{teamId}/members/{userId}": {
+          patch: { summary: "修改成员角色（账号级 Token，需 team 权限；管理员只能改权限比自己低的成员）", parameters: [teamIdParam, userIdParam], requestBody: json({ type: "object", required: ["role"], properties: { role: { type: "string", enum: ["admin", "member", "viewer"] } } }), responses: { "200": { description: "已修改" }, "400": { description: "角色无效" }, "403": { description: "权限不足或不能修改所有者" }, "404": { description: "成员不在团队里" } } },
+          delete: { summary: "移除成员（账号级 Token，需 team 权限）；最后一位所有者不可移除", parameters: [teamIdParam, userIdParam], responses: { "200": { description: "已移除" }, "403": { description: "权限不足或不能移除所有者" }, "404": { description: "成员不在团队里" }, "409": { description: "团队至少要有 1 位所有者" } } }
+        },
+        "/api/v1/teams/{teamId}/members/{userId}/groups": {
+          put: { summary: "设置成员所属用户组（账号级 Token，需 team 权限）；整组替换", parameters: [teamIdParam, userIdParam], requestBody: json({ type: "object", properties: { groupIds: { type: "array", items: { type: "string" } } } }), responses: { "200": { description: "已应用的用户组 id" }, "403": { description: "权限不足" }, "404": { description: "成员不在团队里" } } }
+        },
+        "/api/v1/teams/{teamId}/groups": {
+          get: { summary: "团队用户组及成员数（账号级 Token）", parameters: [teamIdParam], responses: { "200": { description: "用户组列表" } } },
+          post: { summary: "新建用户组（账号级 Token，需 team 权限）", parameters: [teamIdParam], requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" } } }), responses: { "201": { description: "新用户组" }, "400": { description: "名称为空" }, "403": { description: "权限不足" }, "409": { description: "已经有同名用户组" } } }
+        },
+        "/api/v1/teams/{teamId}/groups/{groupId}": {
+          patch: { summary: "重命名用户组（账号级 Token，需 team 权限）", parameters: [teamIdParam, groupIdParam], requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" } } }), responses: { "200": { description: "已重命名" }, "400": { description: "名称为空" }, "403": { description: "权限不足" }, "404": { description: "用户组不存在" } } },
+          delete: { summary: "删除用户组（账号级 Token，需 team 权限）", parameters: [teamIdParam, groupIdParam], responses: { "200": { description: "已删除" }, "403": { description: "权限不足" }, "404": { description: "用户组不存在" } } }
+        },
+        "/api/v1/teams/{teamId}/invites": {
+          get: { summary: "待接受的成员邀请（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "邀请列表" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/teams/{teamId}/invites/{inviteId}": {
+          delete: { summary: "撤销邀请（账号级 Token，需 team 权限）", parameters: [teamIdParam, inviteIdParam], responses: { "200": { description: "已撤销" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/teams/{teamId}/join": {
+          post: { summary: "加入团队（账号级 Token，需 team 权限）；开启加入审批时提交申请，否则直接加入", parameters: [teamIdParam], responses: { "200": { description: "已加入或已有待处理申请" }, "201": { description: "已提交加入申请" }, "403": { description: "权限不足" }, "404": { description: "团队不存在" } } }
+        },
+        "/api/v1/teams/{teamId}/join-links": {
+          get: { summary: "团队加入链接（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "链接列表，含 active" }, "403": { description: "权限不足" } } },
+          post: { summary: "创建加入链接（账号级 Token，需 team 权限）", parameters: [teamIdParam], requestBody: json({ type: "object", properties: { role: { type: "string", enum: ["viewer", "member"] }, expiresInDays: { type: "integer", minimum: 1, maximum: 30, description: "默认 7 天" } } }), responses: { "201": { description: "新链接，含 token" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/teams/{teamId}/join-links/{linkId}": {
+          delete: { summary: "撤销加入链接（账号级 Token，需 team 权限）", parameters: [teamIdParam, linkIdParam], responses: { "200": { description: "已撤销" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/join/{token}": {
+          get: { summary: "预览加入链接（公开，无需登录）", security: [], parameters: [joinTokenParam], responses: { "200": { description: "团队名称、链接角色、是否需要审批与过期时间" }, "404": { description: "链接已失效或团队不存在" } } },
+          post: { summary: "接受加入链接（账号级 Token，需 team 权限）；开启审批或席位已满时的结果见返回", parameters: [joinTokenParam], responses: { "200": { description: "已加入或已有待处理申请" }, "201": { description: "已提交加入申请" }, "401": { description: "Token 无效" }, "403": { description: "没有 team 权限或团队席位已满" }, "404": { description: "链接已失效或团队不存在" } } }
+        },
+        "/api/v1/teams/{teamId}/requests": {
+          get: { summary: "加入申请（账号级 Token，需管理员）；默认 status=pending", parameters: [teamIdParam, query("status", "pending、approved、rejected 等")], responses: { "200": { description: "申请列表" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/teams/{teamId}/requests/{requestId}/approve": {
+          post: { summary: "通过加入申请（账号级 Token，需 team 权限；通过后成为 member）", parameters: [teamIdParam, requestIdParam], responses: { "200": { description: "已通过" }, "403": { description: "权限不足" }, "404": { description: "申请不存在" }, "409": { description: "申请已经处理过" } } }
+        },
+        "/api/v1/teams/{teamId}/requests/{requestId}/reject": {
+          post: { summary: "拒绝加入申请（账号级 Token，需 team 权限）", parameters: [teamIdParam, requestIdParam], responses: { "200": { description: "已拒绝" }, "403": { description: "权限不足" }, "404": { description: "申请不存在" }, "409": { description: "申请已经处理过" } } }
+        },
+        "/api/v1/teams/{teamId}/access": {
+          get: { summary: "项目访问矩阵：团队成员与各项目的成员角色（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "成员与项目访问" }, "403": { description: "权限不足" } } }
+        },
+        "/api/v1/teams/{teamId}/audit": {
+          get: { summary: "团队跨项目审计（账号级 Token，需管理员）；可按 actor、kind、project、from、to 过滤", parameters: [teamIdParam, query("actor"), query("kind"), query("project"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员与项目、总数与分页" }, "403": { description: "权限不足" } } }
         }
       }
     });
@@ -758,6 +828,16 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/files</code>（上传需 write 权限：字节流或 JSON 的 contentBase64 / url）</li>
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
+<li><code>GET|POST /api/v1/teams</code>（账号级 Token；新建需 team 权限）</li>
+<li><code>GET|PATCH /api/v1/teams/:teamId</code>（修改与移交所有者需 team 权限）</li>
+<li><code>GET|POST /api/v1/teams/:teamId/members</code>、<code>PATCH|DELETE …/members/:userId</code>、<code>PUT …/members/:userId/groups</code>（写需 team 权限）</li>
+<li><code>GET|POST /api/v1/teams/:teamId/groups</code>、<code>PATCH|DELETE …/groups/:groupId</code>（写需 team 权限）</li>
+<li><code>GET /api/v1/teams/:teamId/invites</code>、<code>DELETE …/invites/:inviteId</code>（需 team 权限）</li>
+<li><code>GET|POST /api/v1/teams/:teamId/join-links</code>、<code>DELETE …/join-links/:linkId</code>（写需 team 权限）</li>
+<li><code>GET /api/v1/join/:token</code>（公开预览）、<code>POST /api/v1/join/:token</code>（接受，需 team 权限）</li>
+<li><code>POST /api/v1/teams/:teamId/join</code>（加入或申请，需 team 权限）</li>
+<li><code>GET /api/v1/teams/:teamId/requests</code>、<code>POST …/requests/:requestId/approve|reject</code>（处理需 team 权限）</li>
+<li><code>GET /api/v1/teams/:teamId/access</code>、<code>GET /api/v1/teams/:teamId/audit</code>（管理员）</li>
 </ul>
 <p>切图默认优先裁底板；纯矢量画板加 <code>renderMode: "full"</code> 走 Headless 渲染。</p>
 <p>CLI 用法见项目里的 <code>CLI.md</code>。</p></html>`);
@@ -1048,6 +1128,240 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const token = await personToken(req, reply);
     if (!token) return;
     return reply.send(await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim()));
+  });
+
+  /* Teams: the account's teams, their members, groups, invitations, join links, join requests, access matrix and
+     audit. Reads take any account-level token; every change takes a token with team scope, and the caller's
+     current role in the team still decides what they may do. */
+  app.get("/api/v1/teams", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.list(token.user_id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/teams", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.create(token.user_id, body.name);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.detail(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.patch<{ Params: { teamId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (body.ownerId !== undefined) {
+      const result = await ctx.teamService.transferOwner(token.user_id, req.params.teamId, body.ownerId);
+      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+      return reply.header("cache-control", "no-store").send(result.value);
+    }
+    const result = await ctx.teamService.updateSettings(token.user_id, req.params.teamId, {
+      name: body.name,
+      joinApproval: body.joinApproval
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/members", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.members(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { teamId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/members", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.inviteMember(token.user_id, req.params.teamId, {
+      account: body.account,
+      role: body.role
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).header("cache-control", "no-store").send(result.value);
+  });
+
+  app.patch<{ Params: { teamId: string; userId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/members/:userId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.changeMemberRole(token.user_id, req.params.teamId, req.params.userId, body.role);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.delete<{ Params: { teamId: string; userId: string } }>("/api/v1/teams/:teamId/members/:userId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.removeMember(token.user_id, req.params.teamId, req.params.userId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.put<{ Params: { teamId: string; userId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/members/:userId/groups", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.setMemberGroups(token.user_id, req.params.teamId, req.params.userId, body.groupIds);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/groups", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.listGroups(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { teamId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/groups", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.createGroup(token.user_id, req.params.teamId, body.name);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).header("cache-control", "no-store").send(result.value);
+  });
+
+  app.patch<{ Params: { teamId: string; groupId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/groups/:groupId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.renameGroup(token.user_id, req.params.teamId, req.params.groupId, body.name);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.delete<{ Params: { teamId: string; groupId: string } }>("/api/v1/teams/:teamId/groups/:groupId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.deleteGroup(token.user_id, req.params.teamId, req.params.groupId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/invites", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.listInvites(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.delete<{ Params: { teamId: string; inviteId: string } }>("/api/v1/teams/:teamId/invites/:inviteId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.cancelInvite(token.user_id, req.params.teamId, req.params.inviteId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/join-links", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.listJoinLinks(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { teamId: string }; Body: Record<string, unknown> }>("/api/v1/teams/:teamId/join-links", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.teamService.createJoinLink(token.user_id, req.params.teamId, {
+      role: body.role,
+      expiresInDays: body.expiresInDays
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).header("cache-control", "no-store").send(result.value);
+  });
+
+  app.delete<{ Params: { teamId: string; linkId: string } }>("/api/v1/teams/:teamId/join-links/:linkId", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.revokeJoinLink(token.user_id, req.params.teamId, req.params.linkId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { token: string } }>("/api/v1/join/:token", async (req, reply) => {
+    const result = await ctx.teamService.previewJoinLink(req.params.token);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { token: string } }>("/api/v1/join/:token", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.acceptJoinLink(token.user_id, req.params.token);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(result.value.status).header("cache-control", "no-store").send(result.value.body);
+  });
+
+  app.post<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/join", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.join(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(result.value.status).header("cache-control", "no-store").send(result.value.body);
+  });
+
+  app.get<{ Params: { teamId: string }; Querystring: { status?: string } }>("/api/v1/teams/:teamId/requests", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.listRequests(token.user_id, req.params.teamId, req.query.status);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { teamId: string; requestId: string } }>("/api/v1/teams/:teamId/requests/:requestId/approve", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.decideRequest(token.user_id, req.params.teamId, req.params.requestId, true);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { teamId: string; requestId: string } }>("/api/v1/teams/:teamId/requests/:requestId/reject", async (req, reply) => {
+    const token = await personToken(req, reply, "team");
+    if (!token) return;
+    const result = await ctx.teamService.decideRequest(token.user_id, req.params.teamId, req.params.requestId, false);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/access", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.accessMatrix(token.user_id, req.params.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{
+    Params: { teamId: string };
+    Querystring: { actor?: string; kind?: string; project?: string; from?: string; to?: string; limit?: string; offset?: string };
+  }>("/api/v1/teams/:teamId/audit", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.teamService.audit(token.user_id, req.params.teamId, req.query);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   /* Personal favourites: only the token owner's list changes. */

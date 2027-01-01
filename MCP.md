@@ -2,13 +2,13 @@
 
 # MCP
 
-蓝兔提供 MCP 接口，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件，也能新建、修改、复制和删除项目；写工具需要带 write 权限的 API Token。
+蓝兔提供 MCP 接口，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件，也能新建、修改、复制和删除项目，并管理队员、用户组、邀请与加入申请；写工具需要带对应权限的 API Token。
 
 蓝兔本身不调用模型，也不需要模型 API Key；模型和订阅由用户自己的 Agent 提供。
 
 ## 本地 stdio
 
-1. 在蓝兔里创建 API Token：只操作一个项目，在「项目设置 → 开发者」创建项目 Token；要跨项目工作（新建项目、文件夹、回收站、搜索），在右上角头像菜单 →「账号 Token」创建账号级 Token。
+1. 在蓝兔里创建 API Token：只操作一个项目，在「项目设置 → 开发者」创建项目 Token；要跨项目工作（新建项目、文件夹、回收站、搜索）或管理团队（成员、用户组、邀请链接、加入申请、审计），在右上角头像菜单 →「账号 Token」创建账号级 Token，并勾选「团队管理」（`team` scope）。
 2. 配置环境变量，或者先运行 `node cli/lantu.js login --base ... --token ...`：
 
 ```bash
@@ -87,6 +87,33 @@ Authorization: Bearer ytk_xxx
 | `purge_project` | manage | 彻底删除回收站里的项目和文件，不可恢复（需要账号级 Token） |
 | `search` | 读 | 搜索项目名，设计稿的名、画板、图层、文字和颜色；项目 Token 搜它所属的项目，账号级 Token 搜能打开的全部项目 |
 | `get_resources` | 读 | 团队资源：跨项目汇总的真实颜色、字体、圆角、阴影和来源（需要账号级 Token） |
+| `list_teams` | 读 | 账号所在的团队及自己在每个团队的角色（需要账号级 Token） |
+| `create_team` | team | 新建团队，创建者成为所有者（需要账号级 Token） |
+| `get_team` | 读 | 团队详情：名称、所有者、加入审批、席位上限和自己的角色 |
+| `update_team` | team | 修改团队名称、是否开启加入审批（需管理员及以上） |
+| `transfer_team_owner` | team | 移交团队所有者（仅当前所有者） |
+| `list_team_members` | 读 | 团队成员、角色、最后在线时间与所属用户组 |
+| `invite_team_member` | team | 邀请成员：已有账号直接加入，未知账号留下待接受邀请（需管理员及以上） |
+| `update_team_member_role` | team | 修改成员角色（admin / member / viewer）；只能改权限比自己低的成员 |
+| `remove_team_member` | team | 移除成员；最后一位所有者不可移除，且只能移除权限比自己低的成员 |
+| `set_team_member_groups` | team | 整组替换成员所属的用户组（需管理员及以上） |
+| `list_team_groups` | 读 | 团队用户组及成员数 |
+| `create_team_group` | team | 新建用户组（需管理员及以上） |
+| `rename_team_group` | team | 重命名用户组（需管理员及以上） |
+| `delete_team_group` | team | 删除用户组（需管理员及以上） |
+| `list_team_invites` | 读 | 待接受的成员邀请（需管理员及以上） |
+| `cancel_team_invite` | team | 撤销成员邀请（需管理员及以上） |
+| `list_team_join_links` | 读 | 团队加入链接及是否有效（需管理员及以上） |
+| `create_team_join_link` | team | 创建加入链接（角色为 viewer / member，默认 7 天有效；需管理员及以上） |
+| `revoke_team_join_link` | team | 撤销加入链接（需管理员及以上） |
+| `preview_join_link` | 读 | 预览加入链接对应的团队、角色、是否需要审批与过期时间（公开） |
+| `accept_join_link` | team | 通过加入链接加入团队或提交加入申请（需要账号级 Token） |
+| `join_team` | team | 直接加入团队，或提交加入申请（需要账号级 Token） |
+| `list_team_join_requests` | 读 | 加入申请列表，默认 pending（需管理员及以上） |
+| `approve_team_join_request` | team | 通过加入申请，申请人成为 member（需管理员及以上） |
+| `reject_team_join_request` | team | 拒绝加入申请（需管理员及以上） |
+| `get_team_access` | 读 | 项目访问矩阵：团队成员与各项目的成员角色（需管理员及以上） |
+| `get_team_audit` | 读 | 团队跨项目审计，可按 actor、kind、project、时间与分页过滤（需管理员及以上） |
 | `list_designs` | 读 | 设计稿列表 |
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
@@ -130,7 +157,9 @@ Authorization: Bearer ytk_xxx
 
 一个项目通常这样开始：`create_project` 新建（可以放进 `create_folder` 建的文件夹），`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；找东西用 `search`。`delete_project` 只是移进回收站：`list_trash` 看到，`restore_project` 恢复，`purge_project` 才是彻底删除，30 天后也会自动清掉。
 
-账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
+账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目、管理团队这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
+
+团队管理工具都要求账号级 Token；读操作只需 Token 自带的 `read`，任何改动（建团队、改设置、成员与用户组、邀请与加入链接、审批加入申请、移交所有者）还需要 `team` scope。即使 Token 有 `team` scope，实际能做什么仍受 Token 所属账号当前团队角色约束：只有所有者可以移交团队或移除最后一位所有者之外的所有者，管理员只能管理权限比自己低的成员，普通成员和访客只能查看。项目 Token 调用团队接口会返回 403。
 
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 
@@ -139,5 +168,5 @@ Authorization: Bearer ytk_xxx
 - MCP 工具只使用 Access Token，不读取蓝湖 Cookie 或 Figma Token。
 - 蓝兔服务端不调用模型；但工具返回的设计稿、评论和交付数据会进入用户自己选择的 Agent/模型上下文。
 - 公测环境不要上传敏感设计文件；远程 `/mcp` 请使用 HTTPS，并妥善保管 Token。
-- 读工具不会修改数据；写工具需要 `write` scope，并写入现有审计/事件记录。
+- 读工具不会修改数据；写工具需要 `write` scope（团队写操作需要 `team` scope），并写入现有审计/事件记录。
 - Token 可在对应的项目设置或账号设置中查看和撤销。

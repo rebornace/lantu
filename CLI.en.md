@@ -139,6 +139,23 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
+| GET / POST | `/api/v1/teams` | Teams the account belongs to with roles / create a team (account-level token with team scope) |
+| GET / PATCH | `/api/v1/teams/:teamId` | Team details / change name and join approval, or transfer ownership with `ownerId` (team scope) |
+| GET / POST | `/api/v1/teams/:teamId/members` | Team members / invite or add a member (write needs team scope) |
+| PATCH / DELETE | `/api/v1/teams/:teamId/members/:userId` | Change a member's role / remove a member (team scope; bounded by the caller's role) |
+| PUT | `/api/v1/teams/:teamId/members/:userId/groups` | Set a member's user groups (team scope) |
+| GET / POST | `/api/v1/teams/:teamId/groups` | Groups with member counts / create a group (write needs team scope) |
+| PATCH / DELETE | `/api/v1/teams/:teamId/groups/:groupId` | Rename / delete a group (team scope) |
+| GET | `/api/v1/teams/:teamId/invites` | Pending member invitations (admin) |
+| DELETE | `/api/v1/teams/:teamId/invites/:inviteId` | Cancel an invitation (team scope) |
+| GET / POST | `/api/v1/teams/:teamId/join-links` | Join links / create a join link (write needs team scope) |
+| DELETE | `/api/v1/teams/:teamId/join-links/:linkId` | Revoke a join link (team scope) |
+| GET / POST | `/api/v1/join/:token` | Preview a join link (public) / accept it (account-level token with team scope) |
+| POST | `/api/v1/teams/:teamId/join` | Join a team directly or ask to join (account-level token with team scope) |
+| GET | `/api/v1/teams/:teamId/requests` | Join requests, `status=pending` by default (admin) |
+| POST | `/api/v1/teams/:teamId/requests/:requestId/approve`, `.../reject` | Approve / reject a join request (team scope) |
+| GET | `/api/v1/teams/:teamId/access` | Project access matrix (admin) |
+| GET | `/api/v1/teams/:teamId/audit` | Team-wide cross-project audit, filterable by `actor`, `kind`, `project`, `from`, `to` and paging (admin) |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
 | GET | `/api/v1/projects/:id/designs/:designId` | Full design JSON |

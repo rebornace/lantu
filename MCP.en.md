@@ -2,13 +2,13 @@
 
 # MCP
 
-Lantu provides an MCP interface so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components, and can create, change, copy and delete projects; write tools require an API token with write permission.
+Lantu provides an MCP interface so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components, create, change, copy and delete projects, and manage team members, groups, invitations and join requests; write tools require an API token with the matching permission.
 
 Lantu itself does not call a model or need a model API key; the model and subscription come from the user's own agent.
 
 ## Local stdio
 
-1. Create an API token in Lantu: for one project only, under **Project settings → Developer**; to work across projects (creating projects, folders, the trash, search), an account-level token under the avatar menu → **Account tokens**.
+1. Create an API token in Lantu: for one project only, under **Project settings → Developer**; to work across projects (creating projects, folders, the trash, search) or manage teams (members, groups, join links, join requests, audit), an account-level token under the avatar menu → **Account tokens** with **Team management** (`team` scope) checked.
 2. Set environment variables, or run `node cli/lantu.js login --base ... --token ...` first:
 
 ```bash
@@ -87,6 +87,33 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `purge_project` | manage | Remove a project from the trash for good, with its files; cannot be undone (needs an account-level token) |
 | `search` | read | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token every project it can reach |
 | `get_resources` | read | Team resources: real colours, fonts, corner radii and shadows across projects, with their sources (needs an account-level token) |
+| `list_teams` | read | The teams the account belongs to, with its role in each (needs an account-level token) |
+| `create_team` | team | Create a team; the account becomes its owner (needs an account-level token) |
+| `get_team` | read | Team details: name, owner, join approval, seat limit and the caller's role |
+| `update_team` | team | Change a team's name or join approval setting (admin or higher) |
+| `transfer_team_owner` | team | Transfer team ownership (current owner only) |
+| `list_team_members` | read | Team members with role, last seen time and user groups |
+| `invite_team_member` | team | Invite a member: an existing account joins at once, an unknown one gets a pending invitation (admin or higher) |
+| `update_team_member_role` | team | Change a member's role (admin / member / viewer); only members below the caller can be changed |
+| `remove_team_member` | team | Remove a member; the last owner cannot be removed and only members below the caller can be removed |
+| `set_team_member_groups` | team | Replace the whole list of groups a member belongs to (admin or higher) |
+| `list_team_groups` | read | Team groups with member counts |
+| `create_team_group` | team | Create a user group (admin or higher) |
+| `rename_team_group` | team | Rename a user group (admin or higher) |
+| `delete_team_group` | team | Delete a user group (admin or higher) |
+| `list_team_invites` | read | Pending member invitations (admin or higher) |
+| `cancel_team_invite` | team | Cancel a member invitation (admin or higher) |
+| `list_team_join_links` | read | Team join links and whether they are active (admin or higher) |
+| `create_team_join_link` | team | Create a join link (viewer / member role, 7 days by default; admin or higher) |
+| `revoke_team_join_link` | team | Revoke a join link (admin or higher) |
+| `preview_join_link` | read | Preview the team, role, approval requirement and expiry of a join link (public) |
+| `accept_join_link` | team | Join a team through a join link or ask to join (needs an account-level token) |
+| `join_team` | team | Join a team directly or ask to join (needs an account-level token) |
+| `list_team_join_requests` | read | Join requests, pending by default (admin or higher) |
+| `approve_team_join_request` | team | Approve a join request; the person becomes a member (admin or higher) |
+| `reject_team_join_request` | team | Reject a join request (admin or higher) |
+| `get_team_access` | read | Project access matrix: team members and their roles in each project (admin or higher) |
+| `get_team_audit` | read | Team-wide cross-project audit, filterable by actor, kind, project, time and paging (admin or higher) |
 | `list_designs` | read | Design list |
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
@@ -130,7 +157,9 @@ Prefer `get_project_overview` or `get_design_summary` first, then call `get_desi
 
 A project usually starts like this: `create_project` makes it (in a folder from `create_folder`, if wanted), `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `search` finds things. `delete_project` only moves it to the trash: `list_trash` shows it, `restore_project` brings it back, and only `purge_project` removes it for good — as time does after 30 days.
 
-Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one, takes that token; with it `list_projects` shows every project the account can open.
+Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one or managing a team, takes that token; with it `list_projects` shows every project the account can open.
+
+Team tools all need an account-level token. Reads only need the `read` scope every token carries; every change (making a team, settings, members and groups, invitations and join links, deciding join requests, transferring ownership) also needs the `team` scope. Even then, what the token may do is bounded by the account's current role in the team: only the owner can transfer ownership or remove an owner other than the last one, admins manage only members below them, and members and viewers only read. A project token calling a team route gets 403.
 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 
@@ -139,5 +168,5 @@ The usual life of a comment: `list_comments` with `status: "open"` to find what 
 - MCP tools use only Access Tokens; they never read the Lanhu cookie or Figma token.
 - The Lantu server does not call a model, but tool results (design data, comments, delivery data) enter the context of the agent/model chosen by the user.
 - Do not upload sensitive designs to a public demo; use HTTPS for remote `/mcp` and keep the token safe.
-- Read tools do not modify data; write tools require the `write` scope and record existing audit/events.
+- Read tools do not modify data; write tools require the `write` scope (team changes require `team`) and record existing audit/events.
 - Tokens can be viewed and revoked in project or account settings.

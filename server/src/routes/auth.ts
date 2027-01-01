@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import { now, uid } from "../db";
+import { now } from "../db";
 import { clearSessionCookie, bearerToken, fail, setSessionCookie } from "../http";
-import { normalizeAccount, validAccount } from "../services/auth";
+import { validAccount } from "../services/auth";
 import type { Context } from "../context";
 
 export function authRoutes(app: FastifyInstance, ctx: Context) {
@@ -25,62 +25,15 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
     const body = (req.body || {}) as { account?: string; password?: string; name?: string; joinToken?: string };
     const joinToken = String(body.joinToken || "").trim();
     if (joinToken) {
-      const link = await ctx.teams.joinLink(joinToken);
-      const active = link && !link.revoked_at && (!link.expires_at || new Date(link.expires_at).getTime() > Date.now());
-      if (!active) return fail(reply, 404, "邀请链接已失效", "not_found");
-      const team = await ctx.teams.byId(link.team_id);
-      if (!team) return fail(reply, 404, "团队不存在", "not_found");
-      const account = normalizeAccount(body.account);
-      if (!validAccount(account)) return fail(reply, 400, "请输入有效的邮箱或手机号", "invalid_account");
-      if (await ctx.users.byAccount(account)) {
-        return fail(reply, 409, "账号已经注册，请直接登录后再接受邀请", "account_taken");
-      }
-      let invite = await ctx.teams.pendingInviteFor(account);
-      let tempInviteId = "";
-      if (!invite) {
-        tempInviteId = uid("inv");
-        const role = link.role === "viewer" ? "viewer" : "member";
-        await ctx.teams.invite({
-          id: tempInviteId,
-          teamId: team.id,
-          account,
-          role,
-          by: null,
-          at: now()
-        });
-        invite = await ctx.teams.pendingInviteFor(account);
-      }
-      const result = await auth.register(body.account, body.password, body.name);
-      if (auth.isFailure(result)) {
-        if (tempInviteId) await ctx.teams.removeInvite(team.id, tempInviteId);
-        const status = result.error === "account_taken" ? 409 : result.error === "registration_closed" ? 403 : 400;
-        return fail(reply, status, result.message, result.error);
-      }
-      if (team.join_approval === 1) {
-        await ctx.teams.removeMember(team.id, result.user.id);
-        const request = await ctx.teams.createRequest(uid("req"), team.id, result.user.id, now());
-        await ctx.events.record(result.user.id, "team.join.requested", { team: team.id, link: link.id }, now());
-        const members = await ctx.teams.members(team.id);
-        const targets = members
-          .filter((member) => member.role === "owner" || member.role === "admin")
-          .map((member) => member.userId);
-        if (targets.length) {
-          await ctx.notifier.notify(targets, {
-            kind: "team.join.requested",
-            payload: {
-              teamId: team.id,
-              teamName: team.name,
-              by: result.user.name || account,
-              userId: result.user.id,
-              requestId: request.id
-            }
-          });
-        }
-        setSessionCookie(reply, config, result.token);
-        return reply.code(201).send({ ...result, team: { id: team.id, name: team.name }, joinPending: true });
-      }
-      setSessionCookie(reply, config, result.token);
-      return reply.code(201).send({ ...result, team: { id: team.id, name: team.name }, joinPending: false });
+      const result = await ctx.teamService.registerWithJoinLink({
+        joinToken,
+        account: body.account,
+        password: body.password,
+        name: body.name
+      });
+      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+      setSessionCookie(reply, config, result.value.token);
+      return reply.code(201).send(result.value);
     }
     const result = await auth.register(body.account, body.password, body.name);
     if (auth.isFailure(result)) {
