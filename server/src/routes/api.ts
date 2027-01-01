@@ -6,8 +6,10 @@ import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
 import { mineComponentCandidates } from "../services/component-miner";
-import { hasScope, parseScopes, tokenHash } from "../services/access-tokens";
-import type { AccessTokenRow, ProjectRow } from "../types";
+import { hasScope, parseScopes, PROJECT_SCOPES, newToken, normalizeScopes, scopeString, tokenHash } from "../services/access-tokens";
+import { hashPassword } from "../services/auth";
+import { WebhookError } from "../services/webhooks";
+import type { AccessTokenRow, ProjectRow, ShareRow } from "../types";
 import type { Context } from "../context";
 
 /* Project API for the CLI, CI, OAuth clients and MCP. Access tokens are hashed
@@ -23,7 +25,7 @@ const MIME: Record<string, string> = {
 };
 
 export function apiRoutes(app: FastifyInstance, ctx: Context) {
-  const { auth, projects, designs, comments, files, tokens, storage, slices, events, components } = ctx;
+  const { auth, projects, designs, comments, files, shares, tokens, storage, slices, events, components } = ctx;
   const lastAudit = new Map<string, number>();
   const AUDIT_WINDOW = 60000;
 
@@ -954,6 +956,261 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       via: "api"
     }, now(), found.project.id, requestMeta(req));
     return reply.code(201).header("cache-control", "no-store").send({ comment: publicComment(row) });
+  });
+
+  function publicShare(share: ShareRow) {
+    return {
+      token: share.token,
+      path: "/api/share/" + share.token,
+      webPath: "/#/share/" + share.token,
+      createdAt: share.created_at,
+      expiresAt: share.expires_at,
+      allowDownload: share.allow_download === 1,
+      allowVersions: share.allow_versions === 1,
+      watermark: share.watermark === 1,
+      hasPassword: Boolean(share.password_hash),
+      visits: share.visits,
+      lastVisitAt: share.last_visit_at
+    };
+  }
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/share", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const share = await shares.byProject(found.project.id);
+    return reply.header("cache-control", "no-store").send({ share: share ? publicShare(share) : null });
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/share", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const expiresAt = body.expiresInDays == null
+      ? undefined
+      : Number(body.expiresInDays) > 0
+        ? new Date(Date.now() + Number(body.expiresInDays) * 86400000).toISOString()
+        : null;
+    const allowDownload = body.allowDownload == null ? undefined : body.allowDownload ? 1 : 0;
+    const allowVersions = body.allowVersions == null ? undefined : body.allowVersions ? 1 : 0;
+    const watermark = body.watermark == null ? undefined : body.watermark ? 1 : 0;
+    const password = body.password === undefined ? undefined : String(body.password || "");
+    let share = await shares.byProject(found.project.id);
+    if (!share) {
+      const token = uid("s").replace("s_", "");
+      const created = password ? hashPassword(password) : null;
+      share = await shares.create({
+        token,
+        project_id: found.project.id,
+        user_id: found.token.user_id,
+        created_at: now(),
+        expires_at: expiresAt === undefined ? null : expiresAt,
+        password_hash: created ? created.hash : null,
+        password_salt: created ? created.salt : null,
+        allow_download: allowDownload == null ? 1 : allowDownload,
+        allow_versions: allowVersions == null ? 0 : allowVersions,
+        watermark: watermark == null ? 0 : watermark,
+        visits: 0,
+        last_visit_at: null
+      });
+      await events.record(found.token.user_id, "share.created", { project: found.project.id }, now(), found.project.id, requestMeta(req));
+    } else {
+      const patch: Parameters<typeof shares.update>[1] = {};
+      if (expiresAt !== undefined) patch.expires_at = expiresAt;
+      if (allowDownload !== undefined) patch.allow_download = allowDownload;
+      if (allowVersions !== undefined) patch.allow_versions = allowVersions;
+      if (watermark !== undefined) patch.watermark = watermark;
+      if (password !== undefined) {
+        if (password) {
+          const created = hashPassword(password);
+          patch.password_hash = created.hash;
+          patch.password_salt = created.salt;
+        } else {
+          patch.password_hash = null;
+          patch.password_salt = null;
+        }
+      }
+      if (Object.keys(patch).length) {
+        await shares.update(share.token, patch);
+        await events.record(found.token.user_id, "share.updated", { project: found.project.id }, now(), found.project.id, requestMeta(req));
+        share = (await shares.byToken(share.token)) as ShareRow;
+      }
+    }
+    return reply.header("cache-control", "no-store").send({ share: publicShare(share) });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/share", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const share = await shares.byProject(found.project.id);
+    if (!share) return reply.send({ ok: true, removed: false });
+    const removed = await shares.remove(share.token);
+    if (removed) await events.record(found.token.user_id, "share.removed", { project: found.project.id }, now(), found.project.id, requestMeta(req));
+    return reply.send({ ok: true, removed });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/tokens", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const rows = await tokens.listForProject(found.project.id);
+    return reply.header("cache-control", "no-store").send({ tokens: rows.map(publicAccessToken) });
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/tokens", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const scopes = normalizeScopes(body.scopes === undefined ? ["read"] : body.scopes, PROJECT_SCOPES);
+    const days = Number(body.expiresInDays);
+    const raw = newToken();
+    const row = await tokens.create({
+      id: uid("tok"),
+      user_id: found.token.user_id,
+      project_id: found.project.id,
+      kind: "pat",
+      client_id: null,
+      name: String(body.name || "API Token").trim().slice(0, 60) || "API Token",
+      token_hash: tokenHash(raw),
+      scopes: scopeString(scopes),
+      expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
+      created_at: now(),
+      last_used_at: null,
+      revoked_at: null
+    });
+    await events.record(found.token.user_id, "api.token.created", {
+      project: found.project.id,
+      tokenId: row.id,
+      name: row.name,
+      scopes,
+      expiresAt: row.expires_at
+    }, now(), found.project.id, requestMeta(req));
+    return reply.code(201).header("cache-control", "no-store").send({ token: raw, record: publicAccessToken(row) });
+  });
+
+  app.delete<{ Params: { id: string; tokenId: string } }>("/api/v1/projects/:id/tokens/:tokenId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const row = await tokens.byId(req.params.tokenId);
+    if (!row || row.project_id !== found.project.id) return fail(reply, 404, "Token 不存在", "not_found");
+    await tokens.revoke(row.id, now());
+    await events.record(found.token.user_id, "api.token.revoked", {
+      project: found.project.id,
+      tokenId: row.id,
+      name: row.name
+    }, now(), found.project.id, requestMeta(req));
+    return reply.send({ ok: true });
+  });
+
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/webhook", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    return reply.header("cache-control", "no-store").send({ webhook: await ctx.webhook.get(found.project.id) });
+  });
+
+  app.put<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/webhook", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    try {
+      const config = await ctx.webhook.save(found.project.id, {
+        url: String(body.url || ""),
+        secret: body.secret === undefined ? undefined : String(body.secret || ""),
+        events: Array.isArray(body.events) ? body.events.map((item) => String(item)) : undefined,
+        format: body.format === undefined ? undefined : String(body.format),
+        enabled: body.enabled === undefined ? undefined : Boolean(body.enabled),
+        notifyFailures: body.notifyFailures === undefined ? undefined : Boolean(body.notifyFailures)
+      });
+      let host = "";
+      try { host = new URL(String(config && config.url)).hostname; } catch (error) { host = ""; }
+      await events.record(found.token.user_id, "webhook.updated", {
+        project: found.project.id,
+        host,
+        events: config ? config.events : [],
+        format: config ? config.format : "",
+        enabled: config ? config.enabled : false,
+        notifyFailures: config ? config.notifyFailures : false
+      }, now(), found.project.id, requestMeta(req));
+      return reply.send({ webhook: config });
+    } catch (error) {
+      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
+      throw error;
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/webhook", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const removed = await ctx.webhook.remove(found.project.id);
+    if (removed) await events.record(found.token.user_id, "webhook.removed", { project: found.project.id }, now(), found.project.id, requestMeta(req));
+    return reply.send({ ok: true, removed });
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { limit?: string; event?: string; ok?: string } }>("/api/v1/projects/:id/webhook/deliveries", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const limit = Number(req.query.limit) || 20;
+    const event = String(req.query.event || "").slice(0, 60);
+    const okRaw = String(req.query.ok === undefined ? "" : req.query.ok);
+    const ok = okRaw === "1" ? 1 : okRaw === "0" ? 0 : undefined;
+    return reply.header("cache-control", "no-store").send({
+      deliveries: await ctx.webhook.deliveries(found.project.id, limit, { event: event || undefined, ok })
+    });
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/projects/:id/webhook/test", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    try {
+      const result = await ctx.webhook.test({ id: found.project.id, name: found.project.name, teamId: found.project.team_id });
+      await events.record(found.token.user_id, "webhook.tested", { project: found.project.id, ok: result.ok, status: result.status }, now(), found.project.id, requestMeta(req));
+      return reply.send({ result });
+    } catch (error) {
+      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
+      throw error;
+    }
+  });
+
+  app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId/versions", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const designId = decodeURIComponent(req.params.designId);
+    return reply.header("cache-control", "no-store").send({ versions: await designs.listVersions(found.project.id, designId) });
+  });
+
+  app.get<{ Params: { id: string; designId: string; versionNo: string } }>("/api/v1/projects/:id/designs/:designId/versions/:versionNo", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const designId = decodeURIComponent(req.params.designId);
+    const versionNo = Number.parseInt(req.params.versionNo, 10);
+    if (!Number.isFinite(versionNo) || versionNo < 1) return fail(reply, 400, "版本号无效", "bad_version");
+    const version = await designs.loadVersion(found.project.id, designId, versionNo);
+    if (!version) return fail(reply, 404, "这个版本不存在", "not_found");
+    return reply.header("cache-control", "no-store").send({ version: version.meta, design: version.payload });
+  });
+
+  app.post<{ Params: { id: string; designId: string; versionNo: string } }>("/api/v1/projects/:id/designs/:designId/versions/:versionNo/restore", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, true);
+    if (!found) return;
+    const designId = decodeURIComponent(req.params.designId);
+    const versionNo = Number.parseInt(req.params.versionNo, 10);
+    if (!Number.isFinite(versionNo) || versionNo < 1) return fail(reply, 400, "版本号无效", "bad_version");
+    const version = await designs.loadVersion(found.project.id, designId, versionNo);
+    if (!version) return fail(reply, 404, "这个版本不存在", "not_found");
+    const meta = await designs.save(found.project.id, null, {
+      id: designId,
+      name: version.meta.name,
+      format: version.meta.format,
+      parserVersion: version.meta.parserVersion,
+      artboards: version.meta.artboards,
+      layers: version.meta.layers,
+      body: version.payload
+    }, now());
+    await events.record(found.token.user_id, "design.restored", { project: found.project.id, id: designId, version: versionNo }, now(), found.project.id, requestMeta(req));
+    void ctx.webhook.emit({ id: found.project.id, name: found.project.name, teamId: found.project.team_id }, "design.restored", {
+      designId,
+      version: versionNo,
+      name: version.meta.name
+    });
+    return reply.send({ design: meta, restoredFrom: versionNo });
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/files", async (req, reply) => {

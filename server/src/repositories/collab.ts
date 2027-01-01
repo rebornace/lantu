@@ -142,6 +142,10 @@ export function sharesRepo(db: Db) {
         .set({ visits: sql<number>`visits + 1`, last_visit_at: at })
         .where("token", "=", token)
         .execute();
+    },
+    async remove(token: string) {
+      const result = await db.deleteFrom("shares").where("token", "=", token).executeTakeFirst();
+      return Number(result?.numDeletedRows || 0) > 0;
     }
   };
 }

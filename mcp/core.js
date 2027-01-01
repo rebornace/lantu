@@ -132,6 +132,190 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "list_design_versions",
+    title: "List design versions",
+    description: "List archived versions of a design.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        designId: { type: "string" }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_design_version",
+    title: "Get design version",
+    description: "Read one archived version of a design.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        designId: { type: "string" },
+        versionNo: { type: "integer", minimum: 1 }
+      },
+      required: ["designId", "versionNo"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "restore_design_version",
+    title: "Restore design version",
+    description: "Restore an archived design version; the current version is archived first. Requires write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        designId: { type: "string" },
+        versionNo: { type: "integer", minimum: 1 }
+      },
+      required: ["designId", "versionNo"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
+  },
+  {
+    name: "get_share",
+    title: "Get project share",
+    description: "Read the project's share link settings. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "save_share",
+    title: "Create or update project share",
+    description: "Create or update the project's share link (expiry, password, download/version/watermark options). Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        expiresInDays: { type: ["number", "null"], description: "Positive days, or null to never expire." },
+        password: { type: "string", description: "Empty string removes the password." },
+        allowDownload: { type: "boolean" },
+        allowVersions: { type: "boolean" },
+        watermark: { type: "boolean" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "delete_share",
+    title: "Delete project share",
+    description: "Delete the project's share link. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_tokens",
+    title: "List project tokens",
+    description: "List project-scoped API tokens. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_token",
+    title: "Create project token",
+    description: "Create a project-scoped API token with selected scopes. Requires manage scope. The raw token is returned once.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        name: { type: "string" },
+        scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } },
+        expiresInDays: { type: "integer", minimum: 1 }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "revoke_token",
+    title: "Revoke project token",
+    description: "Revoke a project-scoped API token. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        tokenId: { type: "string" }
+      },
+      required: ["tokenId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "get_webhook",
+    title: "Get project webhook",
+    description: "Read the project's webhook configuration. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "save_webhook",
+    title: "Create or update project webhook",
+    description: "Create, update, enable, or disable the project webhook. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        url: { type: "string" },
+        secret: { type: "string" },
+        events: { type: "array", items: { type: "string" } },
+        format: { type: "string" },
+        enabled: { type: "boolean" },
+        notifyFailures: { type: "boolean" }
+      },
+      required: ["url"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "delete_webhook",
+    title: "Delete project webhook",
+    description: "Delete the project's webhook configuration. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_webhook_deliveries",
+    title: "List webhook deliveries",
+    description: "List recent webhook deliveries for the project. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        event: { type: "string" },
+        ok: { type: "boolean" }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "test_webhook",
+    title: "Test project webhook",
+    description: "Send a test webhook delivery. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
     name: "get_slice_job",
     title: "Get slice job",
     description: "Read the status and manifest of a slice job created by create_slice_job.",
@@ -343,6 +527,87 @@ async function callTool(api, name, args) {
   if (name === "list_files") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/files");
+  }
+  if (name === "list_design_versions") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/versions");
+  }
+  if (name === "get_design_version") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const versionNo = Number(input.versionNo);
+    if (!Number.isInteger(versionNo) || versionNo < 1) throw new Error("versionNo must be a positive integer");
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/versions/" + String(versionNo));
+  }
+  if (name === "restore_design_version") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const versionNo = Number(input.versionNo);
+    if (!Number.isInteger(versionNo) || versionNo < 1) throw new Error("versionNo must be a positive integer");
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/versions/" + String(versionNo) + "/restore", { method: "POST" });
+  }
+  if (name === "get_share") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/share");
+  }
+  if (name === "save_share") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    for (const key of ["expiresInDays", "password", "allowDownload", "allowVersions", "watermark"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(projectPrefix(projectId) + "/share", { method: "POST", body });
+  }
+  if (name === "delete_share") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/share", { method: "DELETE" });
+  }
+  if (name === "list_tokens") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/tokens");
+  }
+  if (name === "create_token") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    if (input.name !== undefined) body.name = input.name;
+    if (input.scopes !== undefined) body.scopes = input.scopes;
+    if (input.expiresInDays !== undefined) body.expiresInDays = input.expiresInDays;
+    return api.request(projectPrefix(projectId) + "/tokens", { method: "POST", body });
+  }
+  if (name === "revoke_token") {
+    const projectId = await resolveProjectId(api, input);
+    const tokenId = requiredText(input.tokenId, "tokenId");
+    return api.request(projectPrefix(projectId) + "/tokens/" + encode(tokenId), { method: "DELETE" });
+  }
+  if (name === "get_webhook") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/webhook");
+  }
+  if (name === "save_webhook") {
+    const projectId = await resolveProjectId(api, input);
+    const body = { url: requiredText(input.url, "url") };
+    for (const key of ["secret", "events", "format", "enabled", "notifyFailures"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(projectPrefix(projectId) + "/webhook", { method: "PUT", body });
+  }
+  if (name === "delete_webhook") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/webhook", { method: "DELETE" });
+  }
+  if (name === "list_webhook_deliveries") {
+    const projectId = await resolveProjectId(api, input);
+    const params = new URLSearchParams();
+    if (input.limit !== undefined) params.set("limit", String(input.limit));
+    if (input.event !== undefined) params.set("event", String(input.event));
+    if (input.ok !== undefined) params.set("ok", input.ok ? "1" : "0");
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/webhook/deliveries" + (query ? "?" + query : ""));
+  }
+  if (name === "test_webhook") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/webhook/test", { method: "POST" });
   }
   if (name === "get_slice_job") {
     const jobId = requiredText(input.jobId, "jobId");

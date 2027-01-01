@@ -81,6 +81,20 @@ Authorization: Bearer ytk_xxx
 | `get_components` | 读 | 已确认组件清单 |
 | `list_files` | 读 | 原始文件列表 |
 | `get_slice_job` | 读 | 查询切图任务状态和 manifest |
+| `list_design_versions` | 读 | 设计稿历史版本列表 |
+| `get_design_version` | 读 | 读取某个历史版本 |
+| `restore_design_version` | 写 | 恢复历史版本（当前版本自动归档） |
+| `get_share` | manage | 查看项目分享设置 |
+| `save_share` | manage | 创建或修改项目分享链接 |
+| `delete_share` | manage | 删除项目分享链接 |
+| `list_tokens` | manage | 查看项目 API Token |
+| `create_token` | manage | 创建项目 API Token |
+| `revoke_token` | manage | 撤销项目 API Token |
+| `get_webhook` | manage | 查看项目 Webhook |
+| `save_webhook` | manage | 创建或修改项目 Webhook |
+| `delete_webhook` | manage | 删除项目 Webhook |
+| `list_webhook_deliveries` | manage | 查看 Webhook 投递记录 |
+| `test_webhook` | manage | 发送 Webhook 测试 |
 | `import_design` | 写 | 导入或覆盖设计稿 JSON（旧版本自动归档） |
 | `create_slice_job` | 读/下载 | 创建切图任务；下载结果还需要 download 权限 |
 | `create_comment` | 写 | 创建项目或设计稿评论 |

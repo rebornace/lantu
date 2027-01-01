@@ -22,7 +22,8 @@ const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")]
     STORAGE_DIR: path.join(temp, "files"),
     STORAGE_DRIVER: "local",
     PUBLIC_DIR: path.join(appDir, "dist"),
-    ACCESS_LOG: "0"
+    ACCESS_LOG: "0",
+    WEBHOOK_ALLOW_PRIVATE: "1"
   }),
   stdio: ["ignore", "pipe", "pipe"]
 });
@@ -167,6 +168,8 @@ function parseTool(result) {
     const apiToken = tokenRes.json.token;
     const writeTokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP write", download: true, write: true });
     const writeToken = writeTokenRes.json.token;
+    const manageTokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP manage", download: true, write: true, manage: true });
+    const manageToken = manageTokenRes.json.token;
 
     local = startLocalMcp(apiToken);
     const init = await local.call("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } });
@@ -263,6 +266,57 @@ function parseTool(result) {
       jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_slice_job", arguments: { jobId: sliceStartData && sliceStartData.jobId } }
     });
     const sliceGetData = sliceGet.json && sliceGet.json.result && JSON.parse(sliceGet.json.result.content[0].text);
+    const versionImport = await request("POST", "/mcp", writeToken, {
+      jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "import_design", arguments: { design: Object.assign({}, design(), { name: "MCP 测试设计稿 v2" }) } }
+    });
+    const versions = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "list_design_versions", arguments: { designId: "mcp-design" } }
+    });
+    const versionsData = versions.json && versions.json.result && JSON.parse(versions.json.result.content[0].text);
+    const versionNo = versionsData && versionsData.versions && versionsData.versions[0] && versionsData.versions[0].versionNo;
+    const versionGet = await request("POST", "/mcp", apiToken, {
+      jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "get_design_version", arguments: { designId: "mcp-design", versionNo } }
+    });
+    const versionGetData = versionGet.json && versionGet.json.result && JSON.parse(versionGet.json.result.content[0].text);
+    const versionRestore = await request("POST", "/mcp", writeToken, {
+      jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "restore_design_version", arguments: { designId: "mcp-design", versionNo } }
+    });
+    const versionRestoreData = versionRestore.json && versionRestore.json.result && JSON.parse(versionRestore.json.result.content[0].text);
+    const shareSave = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 16, method: "tools/call", params: { name: "save_share", arguments: { allowDownload: true, allowVersions: true } }
+    });
+    const shareSaveData = shareSave.json && shareSave.json.result && JSON.parse(shareSave.json.result.content[0].text);
+    const shareGet = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 17, method: "tools/call", params: { name: "get_share", arguments: {} }
+    });
+    const shareGetData = shareGet.json && shareGet.json.result && JSON.parse(shareGet.json.result.content[0].text);
+    const shareDelete = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 18, method: "tools/call", params: { name: "delete_share", arguments: {} }
+    });
+    const shareDeleteData = shareDelete.json && shareDelete.json.result && JSON.parse(shareDelete.json.result.content[0].text);
+    const tokenCreate = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 19, method: "tools/call", params: { name: "create_token", arguments: { name: "MCP child", scopes: ["read"] } }
+    });
+    const tokenCreateData = tokenCreate.json && tokenCreate.json.result && JSON.parse(tokenCreate.json.result.content[0].text);
+    const tokenList = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 20, method: "tools/call", params: { name: "list_tokens", arguments: {} }
+    });
+    const tokenListData = tokenList.json && tokenList.json.result && JSON.parse(tokenList.json.result.content[0].text);
+    const tokenRevoke = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "revoke_token", arguments: { tokenId: tokenCreateData && tokenCreateData.record && tokenCreateData.record.id } }
+    });
+    const webhookSave = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "save_webhook", arguments: { url: "http://127.0.0.1:9/lantu-hook", secret: "mcp-test-secret", events: ["comment.created"], enabled: true } }
+    });
+    const webhookSaveData = webhookSave.json && webhookSave.json.result && JSON.parse(webhookSave.json.result.content[0].text);
+    const webhookGet = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 23, method: "tools/call", params: { name: "get_webhook", arguments: {} }
+    });
+    const webhookGetData = webhookGet.json && webhookGet.json.result && JSON.parse(webhookGet.json.result.content[0].text);
+    const webhookDelete = await request("POST", "/mcp", manageToken, {
+      jsonrpc: "2.0", id: 24, method: "tools/call", params: { name: "delete_webhook", arguments: {} }
+    });
+    const webhookDeleteData = webhookDelete.json && webhookDelete.json.result && JSON.parse(webhookDelete.json.result.content[0].text);
 
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
@@ -313,7 +367,19 @@ function parseTool(result) {
         remoteImportData && remoteImportData.design && remoteImportData.design.id === "mcp-design-2",
       designsAfterImport: designsAfterImportData && designsAfterImportData.designs.some((item) => item.id === "mcp-design-2"),
       sliceTools: Boolean(sliceStartData && sliceStartData.jobId) &&
-        Boolean(sliceGetData && sliceGetData.jobId === sliceStartData.jobId)
+        Boolean(sliceGetData && sliceGetData.jobId === sliceStartData.jobId),
+      versionTools: versionImport.json && versionImport.json.result && versionImport.json.result.isError === false &&
+        Boolean(versionNo) && versionGetData && versionGetData.version && versionGetData.design &&
+        versionRestoreData && versionRestoreData.restoredFrom === versionNo,
+      shareTools: shareSaveData && shareSaveData.share && shareSaveData.share.token &&
+        shareGetData && shareGetData.share && shareGetData.share.token === shareSaveData.share.token &&
+        shareDeleteData && shareDeleteData.removed === true,
+      tokenTools: tokenCreateData && tokenCreateData.token && tokenCreateData.record && tokenCreateData.record.id &&
+        tokenListData && tokenListData.tokens.some((item) => item.id === tokenCreateData.record.id) &&
+        tokenRevoke.json && tokenRevoke.json.result && tokenRevoke.json.result.isError === false,
+      webhookTools: webhookSaveData && webhookSaveData.webhook && webhookSaveData.webhook.enabled &&
+        webhookGetData && webhookGetData.webhook && webhookGetData.webhook.enabled &&
+        webhookDeleteData && webhookDeleteData.removed === true
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

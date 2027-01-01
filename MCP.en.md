@@ -81,6 +81,20 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `get_components` | read | Confirmed component list |
 | `list_files` | read | Original file list |
 | `get_slice_job` | read | Slice job status and manifest |
+| `list_design_versions` | read | Archived design versions |
+| `get_design_version` | read | Read one archived version |
+| `restore_design_version` | write | Restore an archived version (current version is archived first) |
+| `get_share` | manage | View project share settings |
+| `save_share` | manage | Create or update the project share link |
+| `delete_share` | manage | Delete the project share link |
+| `list_tokens` | manage | List project API tokens |
+| `create_token` | manage | Create a project API token |
+| `revoke_token` | manage | Revoke a project API token |
+| `get_webhook` | manage | View the project webhook |
+| `save_webhook` | manage | Create or update the project webhook |
+| `delete_webhook` | manage | Delete the project webhook |
+| `list_webhook_deliveries` | manage | List webhook deliveries |
+| `test_webhook` | manage | Send a webhook test |
 | `import_design` | write | Import or replace a design JSON (previous versions are archived) |
 | `create_slice_job` | read/download | Create a slice job; downloading results also needs download permission |
 | `create_comment` | write | Create a project or design comment |
