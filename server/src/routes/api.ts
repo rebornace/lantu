@@ -7,8 +7,7 @@ import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
 import { mineComponentCandidates } from "../services/component-miner";
-import { hasScope, OAUTH_SCOPES, parseScopes, PROJECT_SCOPES, tokenHash } from "../services/access-tokens";
-import { WebhookError } from "../services/webhooks";
+import { hasScope, OAUTH_SCOPES, parseScopes, tokenHash } from "../services/access-tokens";
 import { COVER_PRESETS, parseProjectCanvas } from "../services/projects";
 import { grantedScopes, publicToken } from "../services/tokens";
 import { TEAM_RANK } from "../services/folders";
@@ -354,38 +353,6 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return { zip: buildZip(entries), fileName: safeName(payload.delivery.design.name || "design") + "-delivery.zip" };
   }
 
-  function designIdOf(body: unknown): string {
-    const raw = body && typeof body === "object" ? String((body as any).id || (body as any).designId || "") : "";
-    const id = raw.trim().slice(0, 120);
-    if (!/^[A-Za-z0-9._:-]{1,120}$/.test(id)) {
-      throw new SliceError(400, "设计稿 id 只能包含字母、数字、点、下划线、冒号和连字符", "bad_design");
-    }
-    return id;
-  }
-
-  function designImport(body: unknown) {
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      throw new SliceError(400, "设计稿内容必须是 JSON 对象", "bad_design");
-    }
-    const record = body as Record<string, unknown>;
-    const artboards = Array.isArray(record.artboards) ? record.artboards : [];
-    if (!artboards.length) throw new SliceError(400, "设计稿至少需要一张画板", "bad_design");
-    if (artboards.length > 2000) throw new SliceError(400, "画板数量超过 2000", "bad_design");
-    let layers = 0;
-    for (const board of artboards) {
-      if (!board || typeof board !== "object" || Array.isArray(board)) {
-        throw new SliceError(400, "画板必须是 JSON 对象", "bad_design");
-      }
-      const width = Number((board as { width?: unknown }).width);
-      const height = Number((board as { height?: unknown }).height);
-      if (!(width > 0) || !(height > 0)) throw new SliceError(400, "画板尺寸无效", "bad_design");
-      const list = (board as { layers?: unknown }).layers;
-      layers += Array.isArray(list) ? list.length : 0;
-    }
-    if (layers > 200000) throw new SliceError(400, "图层数量超过 200000", "bad_design");
-    return { record, artboards, layers };
-  }
-
   async function projectFor(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], id: string, download = false, write = false, manage = false) {
     const token = await resolveToken(req);
     if (!token) {
@@ -482,56 +449,6 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     };
   }
 
-  async function importDesignFor(
-    project: ProjectRow,
-    token: AccessTokenRow,
-    body: unknown,
-    req: Parameters<typeof requestMeta>[0],
-    reply: Parameters<typeof fail>[0],
-    by: string,
-    source: "api" | "figma" | "xd"
-  ) {
-    const designId = designIdOf(body);
-    const { record, artboards, layers } = designImport(body);
-    const meta = await designs.save(project.id, null, {
-      id: designId,
-      name: String(record.name || designId).slice(0, 200),
-      format: String(record.format || "unknown").slice(0, 24),
-      parserVersion: Number(record.parserVersion || 0) || 0,
-      artboards: artboards.length,
-      layers,
-      body: { ...record, id: designId, projectId: project.id }
-    }, now());
-    await events.record(token.user_id, "api.design.imported", {
-      project: project.id,
-      id: designId,
-      name: meta.name,
-      artboards: meta.artboards,
-      layers: meta.layers,
-      source
-    }, now(), project.id, requestMeta(req));
-    try {
-      const members = await ctx.teams.members(project.team_id);
-      await ctx.notifier.notify(members.map((member) => member.userId), {
-        kind: "design.saved",
-        projectId: project.id,
-        designId,
-        payload: { projectName: project.name, name: meta.name, layers: meta.layers, by },
-        exceptUserId: token.user_id
-      });
-    } catch (error) {
-      /* The import is already saved; a notification failure must not undo it. */
-    }
-    void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "design.saved", {
-      designId,
-      name: meta.name,
-      layers: meta.layers,
-      by,
-      source
-    });
-    return reply.code(201).send({ design: meta });
-  }
-
   /* Internal to the headless renderer: a one-time random token exchanges for
      the design JSON the render page draws. It is never exposed by the CLI. */
   app.get<{ Querystring: { token?: string } }>("/api/render/design", async (req, reply) => {
@@ -573,14 +490,18 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       if (!found.access.write) {
         return fail(reply, 403, "Token 所属账号已经没有写入权限", "forbidden");
       }
-      try {
-        const source = String((req.body && (req.body as Record<string, unknown>).source) || "figma-plugin");
-        const xd = source === "xd-plugin";
-        return await importDesignFor(found.project, found.token, req.body, req, reply, xd ? "XD 插件" : "Figma 插件", xd ? "xd" : "figma");
-      } catch (error) {
-        if (error instanceof SliceError) return fail(reply, error.status, error.message, error.code);
-        throw error;
-      }
+      const source = String((req.body && (req.body as Record<string, unknown>).source) || "figma-plugin");
+      const xd = source === "xd-plugin";
+      const result = await ctx.designService.importDesign({
+        actorId: found.token.user_id,
+        projectId: found.project.id,
+        body: req.body,
+        by: xd ? "XD 插件" : "Figma 插件",
+        source: xd ? "xd" : "figma",
+        meta: requestMeta(req)
+      });
+      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+      return reply.code(201).send(result.value);
     }
   );
 
@@ -642,7 +563,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         },
         "/api/v1/projects/{id}/members/{userId}": {
           patch: { summary: "修改项目成员角色（需 manage 权限）；创建者必须保留 manager", parameters: [idParam, userIdParam], requestBody: json({ type: "object", required: ["role"], properties: { role: { type: "string", enum: ["manager", "editor", "viewer"] } } }), responses: { "200": { description: "{ ok, role }" }, "400": { description: "角色无效" }, "403": { description: "没有管理权限或不能降低创建者角色" }, "404": { description: "不是项目成员" } } },
-          delete: { summary: "移出项目成员；移出他人需 manage 权限，自己离开需 write 权限；创建者不可移除", parameters: [idParam, userIdParam], responses: { "200": { description: "{ ok }" }, "403": { description: "权限不足或不能移除创建者" }, "404": { description: "不是项目成员" } } }
+          delete: { summary: "移出项目成员；移出他人需 manage 权限，自己离开需 write 或 manage 权限；创建者不可移除", parameters: [idParam, userIdParam], responses: { "200": { description: "{ ok }" }, "403": { description: "权限不足或不能移除创建者" }, "404": { description: "不是项目成员" } } }
         },
         "/api/v1/folders": {
           get: { summary: "团队的文件夹，各带里面的项目数（账号级 Token）", parameters: [{ name: "teamId", in: "query", schema: { type: "string" }, description: "不填为自己的第一个团队" }], responses: { "200": { description: "团队与文件夹列表" }, "403": { description: "Token 属于某个项目" }, "404": { description: "团队不存在或没有权限" } } },
@@ -672,7 +593,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           delete: { summary: "删除设计稿（需 write 权限）；历史版本一并删除", parameters: [idParam, designIdParam], responses: { "200": { description: "{ ok, removed }" }, "403": { description: "没有写入权限" } } }
         },
         "/api/v1/projects/{id}/audit": {
-          get: { summary: "项目访问审计（项目管理员）：谁打开、下载、分享、修改过；可按 actor、kind、from、to 过滤", parameters: [idParam, query("actor"), query("kind"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员、总数与分页" }, "403": { description: "不是项目管理员" } } }
+          get: { summary: "项目访问审计（需 manage 权限且为项目管理员）：谁打开、下载、分享、修改过；可按 actor、kind、from、to 过滤", parameters: [idParam, query("actor"), query("kind"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员、总数与分页" }, "403": { description: "不是项目管理员或没有 manage 权限" } } }
         },
         "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [idParam, designIdParam], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
         "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [idParam, designIdParam, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
@@ -760,7 +681,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           }
         },
         "/api/v1/components": {
-          get: { summary: "组件库：从设计稿挖掘的候选（含 ignored / confirmed 状态）、团队合并的组件分组与统计（账号级 Token）；按团队隔离", parameters: [query("teamId", "不填为账号能打开的全部项目所在的团队范围")], responses: { "200": { description: "候选、分组、统计、项目与缓存状态" }, "403": { description: "Token 属于某个项目" } } }
+          get: { summary: "组件库：从设计稿挖掘的候选（含 ignored / confirmed 状态）、团队合并的组件分组与统计（账号级 Token）；按团队隔离，分页返回（默认 50，最大 200）", parameters: [query("teamId", "不填为账号能打开的全部项目所在的团队范围"), query("q", "按候选名称或 key 不区分大小写过滤"), query("limit", "每页候选数，默认 50，最大 200"), query("offset", "跳过的候选数，默认 0")], responses: { "200": { description: "候选、total/limit/offset/hasMore、分组、统计、项目与缓存状态" }, "403": { description: "Token 属于某个项目" } } }
         },
         "/api/v1/components/preview/{key}": {
           get: { summary: "组件候选的真实像素预览 PNG；as=base64 时返回 JSON（contentBase64）", parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }, query("teamId"), { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }], responses: { "200": { description: "PNG 或 base64 JSON" }, "400": { description: "候选 key 或结构哈希无效" }, "404": { description: "候选不存在、没有来源或预览不存在" }, "502": { description: "渲染失败" }, "504": { description: "渲染超时" } } }
@@ -827,7 +748,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           delete: { summary: "删除用户组（账号级 Token，需 team 权限）", parameters: [teamIdParam, groupIdParam], responses: { "200": { description: "已删除" }, "403": { description: "权限不足" }, "404": { description: "用户组不存在" } } }
         },
         "/api/v1/teams/{teamId}/invites": {
-          get: { summary: "待接受的成员邀请（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "邀请列表" }, "403": { description: "权限不足" } } }
+          get: { summary: "待接受的成员邀请（账号级 Token，需 team 权限，且为管理员）", parameters: [teamIdParam], responses: { "200": { description: "邀请列表" }, "403": { description: "权限不足或没有 team 权限" } } }
         },
         "/api/v1/teams/{teamId}/invites/{inviteId}": {
           delete: { summary: "撤销邀请（账号级 Token，需 team 权限）", parameters: [teamIdParam, inviteIdParam], responses: { "200": { description: "已撤销" }, "403": { description: "权限不足" } } }
@@ -836,7 +757,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           post: { summary: "加入团队（账号级 Token，需 team 权限）；开启加入审批时提交申请，否则直接加入", parameters: [teamIdParam], responses: { "200": { description: "已加入或已有待处理申请" }, "201": { description: "已提交加入申请" }, "403": { description: "权限不足" }, "404": { description: "团队不存在" } } }
         },
         "/api/v1/teams/{teamId}/join-links": {
-          get: { summary: "团队加入链接（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "链接列表，含 active" }, "403": { description: "权限不足" } } },
+          get: { summary: "团队加入链接（账号级 Token，需 team 权限，且为管理员）", parameters: [teamIdParam], responses: { "200": { description: "链接列表，含 active" }, "403": { description: "权限不足或没有 team 权限" } } },
           post: { summary: "创建加入链接（账号级 Token，需 team 权限）", parameters: [teamIdParam], requestBody: json({ type: "object", properties: { role: { type: "string", enum: ["viewer", "member"] }, expiresInDays: { type: "integer", minimum: 1, maximum: 30, description: "默认 7 天" } } }), responses: { "201": { description: "新链接，含 token" }, "403": { description: "权限不足" } } }
         },
         "/api/v1/teams/{teamId}/join-links/{linkId}": {
@@ -847,7 +768,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           post: { summary: "接受加入链接（账号级 Token，需 team 权限）；开启审批或席位已满时的结果见返回", parameters: [joinTokenParam], responses: { "200": { description: "已加入或已有待处理申请" }, "201": { description: "已提交加入申请" }, "401": { description: "Token 无效" }, "403": { description: "没有 team 权限或团队席位已满" }, "404": { description: "链接已失效或团队不存在" } } }
         },
         "/api/v1/teams/{teamId}/requests": {
-          get: { summary: "加入申请（账号级 Token，需管理员）；默认 status=pending", parameters: [teamIdParam, query("status", "pending、approved、rejected 等")], responses: { "200": { description: "申请列表" }, "403": { description: "权限不足" } } }
+          get: { summary: "加入申请（账号级 Token，需 team 权限，且为管理员）；默认 status=pending", parameters: [teamIdParam, query("status", "pending、approved、rejected 等")], responses: { "200": { description: "申请列表" }, "403": { description: "权限不足或没有 team 权限" } } }
         },
         "/api/v1/teams/{teamId}/requests/{requestId}/approve": {
           post: { summary: "通过加入申请（账号级 Token，需 team 权限；通过后成为 member）", parameters: [teamIdParam, requestIdParam], responses: { "200": { description: "已通过" }, "403": { description: "权限不足" }, "404": { description: "申请不存在" }, "409": { description: "申请已经处理过" } } }
@@ -856,10 +777,10 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           post: { summary: "拒绝加入申请（账号级 Token，需 team 权限）", parameters: [teamIdParam, requestIdParam], responses: { "200": { description: "已拒绝" }, "403": { description: "权限不足" }, "404": { description: "申请不存在" }, "409": { description: "申请已经处理过" } } }
         },
         "/api/v1/teams/{teamId}/access": {
-          get: { summary: "项目访问矩阵：团队成员与各项目的成员角色（账号级 Token，需管理员）", parameters: [teamIdParam], responses: { "200": { description: "成员与项目访问" }, "403": { description: "权限不足" } } }
+          get: { summary: "项目访问矩阵：团队成员与各项目的成员角色（账号级 Token，需 team 权限，且为管理员）", parameters: [teamIdParam], responses: { "200": { description: "成员与项目访问" }, "403": { description: "权限不足或没有 team 权限" } } }
         },
         "/api/v1/teams/{teamId}/audit": {
-          get: { summary: "团队跨项目审计（账号级 Token，需管理员）；可按 actor、kind、project、from、to 过滤", parameters: [teamIdParam, query("actor"), query("kind"), query("project"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员与项目、总数与分页" }, "403": { description: "权限不足" } } }
+          get: { summary: "团队跨项目审计（账号级 Token，需 team 权限，且为管理员）；可按 actor、kind、project、from、to 过滤", parameters: [teamIdParam, query("actor"), query("kind"), query("project"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员与项目、总数与分页" }, "403": { description: "权限不足或没有 team 权限" } } }
         }
       }
     });
@@ -897,18 +818,18 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
 <li><code>GET /api/v1/components</code>、<code>GET …/components/preview/:key</code>、<code>POST …/components/feedback|confirm|groups|groups/suggested</code>、<code>DELETE …/components/groups/:key</code>（账号级 Token；改动需 write 权限，团队角色受限）</li>
 <li><code>GET …/components/code-maps</code>、<code>GET …/code-maps/export</code>、<code>PUT|DELETE …/code-maps/:structureHash</code>、<code>POST …/code-maps/import</code>（账号级 Token；改动需 write 权限）</li>
-<li><code>GET|POST /api/v1/projects/:id/members</code>、<code>POST …/members/batch|remove</code>、<code>PATCH|DELETE …/members/:userId</code>（管理需 manage 权限；自己离开需 write 权限）</li>
+<li><code>GET|POST /api/v1/projects/:id/members</code>、<code>POST …/members/batch|remove</code>、<code>PATCH|DELETE …/members/:userId</code>（管理需 manage 权限；自己离开需 write 或 manage 权限）</li>
 <li><code>GET /api/v1/notifications</code>、<code>POST /api/v1/notifications/read</code>（账号级 Token；标记已读需 write 权限）</li>
 <li><code>GET|POST /api/v1/teams</code>（账号级 Token；新建需 team 权限）</li>
 <li><code>GET|PATCH /api/v1/teams/:teamId</code>（修改与移交所有者需 team 权限）</li>
 <li><code>GET|POST /api/v1/teams/:teamId/members</code>、<code>PATCH|DELETE …/members/:userId</code>、<code>PUT …/members/:userId/groups</code>（写需 team 权限）</li>
 <li><code>GET|POST /api/v1/teams/:teamId/groups</code>、<code>PATCH|DELETE …/groups/:groupId</code>（写需 team 权限）</li>
 <li><code>GET /api/v1/teams/:teamId/invites</code>、<code>DELETE …/invites/:inviteId</code>（需 team 权限）</li>
-<li><code>GET|POST /api/v1/teams/:teamId/join-links</code>、<code>DELETE …/join-links/:linkId</code>（写需 team 权限）</li>
+<li><code>GET|POST /api/v1/teams/:teamId/join-links</code>、<code>DELETE …/join-links/:linkId</code>（读/写需 team 权限）</li>
 <li><code>GET /api/v1/join/:token</code>（公开预览）、<code>POST /api/v1/join/:token</code>（接受，需 team 权限）</li>
 <li><code>POST /api/v1/teams/:teamId/join</code>（加入或申请，需 team 权限）</li>
-<li><code>GET /api/v1/teams/:teamId/requests</code>、<code>POST …/requests/:requestId/approve|reject</code>（处理需 team 权限）</li>
-<li><code>GET /api/v1/teams/:teamId/access</code>、<code>GET /api/v1/teams/:teamId/audit</code>（管理员）</li>
+<li><code>GET /api/v1/teams/:teamId/requests</code>、<code>POST …/requests/:requestId/approve|reject</code>（读/写需 team 权限）</li>
+<li><code>GET /api/v1/teams/:teamId/access</code>、<code>GET /api/v1/teams/:teamId/audit</code>（需 team 权限的管理员）</li>
 </ul>
 <p>切图默认优先裁底板；纯矢量画板加 <code>renderMode: "full"</code> 走 Headless 渲染。</p>
 <p>CLI 用法见项目里的 <code>CLI.md</code>。</p></html>`);
@@ -1107,12 +1028,20 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.send(result.value);
   });
 
-  /* Leaving on one's own takes write scope; removing someone else takes manage. */
+  /* Leaving on one's own takes write or manage scope; removing someone else takes manage. */
   app.delete<{ Params: { id: string; userId: string } }>("/api/v1/projects/:id/members/:userId", async (req, reply) => {
     const token = await resolveToken(req);
     const selfLeave = Boolean(token && token.user_id === req.params.userId);
-    const found = await projectFor(req, reply, req.params.id, false, selfLeave, !selfLeave);
+    const found = await projectFor(req, reply, req.params.id, false, false, !selfLeave);
     if (!found) return;
+    if (selfLeave) {
+      if (!hasScope(found.token, "write") && !hasScope(found.token, "manage")) {
+        return fail(reply, 403, "这个 Token 没有写入权限", "forbidden");
+      }
+      if (!found.access.write && !found.access.manage) {
+        return fail(reply, 403, "Token 所属账号已经没有写入权限", "forbidden");
+      }
+    }
     const result = await ctx.projectMemberService.remove(found.token.user_id, found.project.id, req.params.userId, requestMeta(req));
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     return reply.send(result.value);
@@ -1269,10 +1198,14 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   /* Component library: candidates mined from designs, previews, personal ignores, team curation, groups and
      component-to-code maps. Curation follows the caller's team role; reads take any account-level token and
      changes take write scope. */
-  app.get<{ Querystring: { teamId?: string } }>("/api/v1/components", async (req, reply) => {
+  app.get<{ Querystring: { teamId?: string; q?: string; limit?: string; offset?: string } }>("/api/v1/components", async (req, reply) => {
     const token = await personToken(req, reply);
     if (!token) return;
-    const result = await ctx.componentService.list(token.user_id, String(req.query.teamId || "").trim());
+    const result = await ctx.componentService.list(token.user_id, String(req.query.teamId || "").trim(), {
+      q: req.query.q,
+      limit: req.query.limit,
+      offset: req.query.offset
+    });
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     return reply.header("cache-control", "no-store").send(result.value);
   });
@@ -1514,7 +1447,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/invites", async (req, reply) => {
-    const token = await personToken(req, reply);
+    const token = await personToken(req, reply, "team");
     if (!token) return;
     const result = await ctx.teamService.listInvites(token.user_id, req.params.teamId);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
@@ -1530,7 +1463,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/join-links", async (req, reply) => {
-    const token = await personToken(req, reply);
+    const token = await personToken(req, reply, "team");
     if (!token) return;
     const result = await ctx.teamService.listJoinLinks(token.user_id, req.params.teamId);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
@@ -1580,7 +1513,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   app.get<{ Params: { teamId: string }; Querystring: { status?: string } }>("/api/v1/teams/:teamId/requests", async (req, reply) => {
-    const token = await personToken(req, reply);
+    const token = await personToken(req, reply, "team");
     if (!token) return;
     const result = await ctx.teamService.listRequests(token.user_id, req.params.teamId, req.query.status);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
@@ -1604,7 +1537,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   app.get<{ Params: { teamId: string } }>("/api/v1/teams/:teamId/access", async (req, reply) => {
-    const token = await personToken(req, reply);
+    const token = await personToken(req, reply, "team");
     if (!token) return;
     const result = await ctx.teamService.accessMatrix(token.user_id, req.params.teamId);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
@@ -1615,7 +1548,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     Params: { teamId: string };
     Querystring: { actor?: string; kind?: string; project?: string; from?: string; to?: string; limit?: string; offset?: string };
   }>("/api/v1/teams/:teamId/audit", async (req, reply) => {
-    const token = await personToken(req, reply);
+    const token = await personToken(req, reply, "team");
     if (!token) return;
     const result = await ctx.teamService.audit(token.user_id, req.params.teamId, req.query);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
@@ -1668,38 +1601,46 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     async (req, reply) => {
       const found = await projectFor(req, reply, req.params.id, false, true);
       if (!found) return;
-      try {
-        return await importDesignFor(found.project, found.token, req.body, req, reply, "API", "api");
-      } catch (error) {
-        if (error instanceof SliceError) return fail(reply, error.status, error.message, error.code);
-        throw error;
-      }
+      const result = await ctx.designService.importDesign({
+        actorId: found.token.user_id,
+        projectId: found.project.id,
+        body: req.body,
+        by: "API",
+        source: "api",
+        meta: requestMeta(req)
+      });
+      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+      return reply.code(201).send(result.value);
     }
   );
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/designs", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    return reply.header("cache-control", "no-store").send({ designs: await designs.listMeta(found.project.id) });
+    const result = await ctx.designService.list(found.token.user_id, found.project.id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    const design = await designs.load(found.project.id, decodeURIComponent(req.params.designId));
-    if (!design) return fail(reply, 404, "设计稿不存在", "not_found");
-    return reply.header("cache-control", "no-store").send({ design });
+    const result = await ctx.designService.load(found.token.user_id, found.project.id, req.params.designId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.delete<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, true);
     if (!found) return;
-    const designId = decodeURIComponent(req.params.designId);
-    const removed = await designs.remove(found.project.id, designId);
-    if (removed) {
-      await events.record(found.token.user_id, "design.deleted", { project: found.project.id }, now(), found.project.id, requestMeta(req));
-    }
-    return reply.send({ ok: true, removed });
+    const result = await ctx.designService.remove({
+      actorId: found.token.user_id,
+      projectId: found.project.id,
+      rawDesignId: req.params.designId,
+      meta: requestMeta(req)
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   /* Who opened/downloaded/shared/edited this project, for its managers. */
@@ -1710,6 +1651,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
     if (!found.access.manage) return fail(reply, 403, "只有项目管理员可以查看访问审计", "forbidden");
+    if (!hasScope(found.token, "manage")) return fail(reply, 403, "这个 Token 没有项目管理权限", "forbidden");
     const filters = {
       actor: req.query.actor ? String(req.query.actor) : "",
       kind: req.query.kind ? String(req.query.kind) : "",
@@ -2054,180 +1996,127 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/tokens", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const rows = await tokens.listForProject(found.project.id);
-    return reply.header("cache-control", "no-store").send({ tokens: rows.map(publicToken) });
+    const result = await ctx.projectTokenService.list(found.project.id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/tokens", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const body = (req.body || {}) as Record<string, unknown>;
-    /* a token cannot hand out what it has not got itself */
-    const granted = grantedScopes(found.token, body.scopes, PROJECT_SCOPES);
-    if (!granted.ok) {
-      return fail(reply, 403, "这个 Token 自己没有 " + granted.missing.join("、") + " 权限，不能授予", "forbidden");
-    }
-    const issued = await ctx.tokenService.issue({
-      user: found.token.user_id,
-      project: found.project.id,
-      name: String(body.name || "API Token").trim().slice(0, 60) || "API Token",
-      scopes: granted.scopes,
-      expiresInDays: Number(body.expiresInDays),
+    const result = await ctx.projectTokenService.createFromApi({
+      maker: found.token,
+      projectId: found.project.id,
+      body: (req.body || {}) as Record<string, unknown>,
       meta: requestMeta(req)
     });
-    return reply.code(201).header("cache-control", "no-store").send({ token: issued.token, record: publicToken(issued.record) });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).header("cache-control", "no-store").send(result.value);
   });
 
   app.delete<{ Params: { id: string; tokenId: string } }>("/api/v1/projects/:id/tokens/:tokenId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const row = await tokens.byId(req.params.tokenId);
-    if (!row || row.project_id !== found.project.id) return fail(reply, 404, "Token 不存在", "not_found");
-    await ctx.tokenService.revoke(row, found.token.user_id, requestMeta(req));
-    return reply.send({ ok: true });
+    const result = await ctx.projectTokenService.revoke({
+      actorId: found.token.user_id,
+      projectId: found.project.id,
+      tokenId: req.params.tokenId,
+      meta: requestMeta(req)
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/webhook", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    return reply.header("cache-control", "no-store").send({ webhook: await ctx.webhook.get(found.project.id) });
+    const result = await ctx.projectWebhookService.get(found.project.id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.put<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/webhook", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const body = (req.body || {}) as Record<string, unknown>;
-    try {
-      const config = await ctx.webhook.save(found.project.id, {
-        url: String(body.url || ""),
-        secret: body.secret === undefined ? undefined : String(body.secret || ""),
-        events: Array.isArray(body.events) ? body.events.map((item) => String(item)) : undefined,
-        format: body.format === undefined ? undefined : String(body.format),
-        enabled: body.enabled === undefined ? undefined : Boolean(body.enabled),
-        notifyFailures: body.notifyFailures === undefined ? undefined : Boolean(body.notifyFailures)
-      });
-      let host = "";
-      try { host = new URL(String(config && config.url)).hostname; } catch (error) { host = ""; }
-      await events.record(found.token.user_id, "webhook.updated", {
-        project: found.project.id,
-        host,
-        events: config ? config.events : [],
-        format: config ? config.format : "",
-        enabled: config ? config.enabled : false,
-        notifyFailures: config ? config.notifyFailures : false
-      }, now(), found.project.id, requestMeta(req));
-      return reply.send({ webhook: config });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const result = await ctx.projectWebhookService.save(
+      found.token.user_id,
+      found.project,
+      (req.body || {}) as Record<string, unknown>,
+      requestMeta(req)
+    );
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/webhook", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const removed = await ctx.webhook.remove(found.project.id);
-    if (removed) await events.record(found.token.user_id, "webhook.removed", { project: found.project.id }, now(), found.project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const result = await ctx.projectWebhookService.remove(found.token.user_id, found.project.id, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string }; Querystring: { limit?: string; event?: string; ok?: string } }>("/api/v1/projects/:id/webhook/deliveries", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const limit = Number(req.query.limit) || 20;
-    const event = String(req.query.event || "").slice(0, 60);
-    const okRaw = String(req.query.ok === undefined ? "" : req.query.ok);
-    const ok = okRaw === "1" ? 1 : okRaw === "0" ? 0 : undefined;
-    return reply.header("cache-control", "no-store").send({
-      deliveries: await ctx.webhook.deliveries(found.project.id, limit, { event: event || undefined, ok })
-    });
+    const result = await ctx.projectWebhookService.deliveries(found.project.id, req.query);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/webhook/deliveries", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    const removed = await ctx.webhook.clearDeliveries(found.project.id);
-    await events.record(found.token.user_id, "webhook.cleared", { project: found.project.id, removed }, now(), found.project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const result = await ctx.projectWebhookService.clear(found.token.user_id, found.project.id, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string; deliveryId: string } }>("/api/v1/projects/:id/webhook/deliveries/:deliveryId/resend", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    try {
-      const result = await ctx.webhook.resend(
-        { id: found.project.id, name: found.project.name, teamId: found.project.team_id },
-        decodeURIComponent(req.params.deliveryId)
-      );
-      await events.record(found.token.user_id, "webhook.resent", {
-        project: found.project.id,
-        deliveryId: result.deliveryId,
-        event: result.event || "",
-        ok: result.ok,
-        status: result.status
-      }, now(), found.project.id, requestMeta(req));
-      return reply.send({ result });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const result = await ctx.projectWebhookService.resend(found.token.user_id, found.project, req.params.deliveryId, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/v1/projects/:id/webhook/test", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
-    try {
-      const result = await ctx.webhook.test({ id: found.project.id, name: found.project.name, teamId: found.project.team_id });
-      await events.record(found.token.user_id, "webhook.tested", { project: found.project.id, ok: result.ok, status: result.status }, now(), found.project.id, requestMeta(req));
-      return reply.send({ result });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const result = await ctx.projectWebhookService.test(found.token.user_id, found.project, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId/versions", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    const designId = decodeURIComponent(req.params.designId);
-    return reply.header("cache-control", "no-store").send({ versions: await designs.listVersions(found.project.id, designId) });
+    const result = await ctx.designService.versions(found.token.user_id, found.project.id, req.params.designId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.get<{ Params: { id: string; designId: string; versionNo: string } }>("/api/v1/projects/:id/designs/:designId/versions/:versionNo", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    const designId = decodeURIComponent(req.params.designId);
-    const versionNo = Number.parseInt(req.params.versionNo, 10);
-    if (!Number.isFinite(versionNo) || versionNo < 1) return fail(reply, 400, "版本号无效", "bad_version");
-    const version = await designs.loadVersion(found.project.id, designId, versionNo);
-    if (!version) return fail(reply, 404, "这个版本不存在", "not_found");
-    return reply.header("cache-control", "no-store").send({ version: version.meta, design: version.payload });
+    const result = await ctx.designService.version(found.token.user_id, found.project.id, req.params.designId, req.params.versionNo);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.post<{ Params: { id: string; designId: string; versionNo: string } }>("/api/v1/projects/:id/designs/:designId/versions/:versionNo/restore", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, true);
     if (!found) return;
-    const designId = decodeURIComponent(req.params.designId);
-    const versionNo = Number.parseInt(req.params.versionNo, 10);
-    if (!Number.isFinite(versionNo) || versionNo < 1) return fail(reply, 400, "版本号无效", "bad_version");
-    const version = await designs.loadVersion(found.project.id, designId, versionNo);
-    if (!version) return fail(reply, 404, "这个版本不存在", "not_found");
-    const meta = await designs.save(found.project.id, null, {
-      id: designId,
-      name: version.meta.name,
-      format: version.meta.format,
-      parserVersion: version.meta.parserVersion,
-      artboards: version.meta.artboards,
-      layers: version.meta.layers,
-      body: version.payload
-    }, now());
-    await events.record(found.token.user_id, "design.restored", { project: found.project.id, id: designId, version: versionNo }, now(), found.project.id, requestMeta(req));
-    void ctx.webhook.emit({ id: found.project.id, name: found.project.name, teamId: found.project.team_id }, "design.restored", {
-      designId,
-      version: versionNo,
-      name: version.meta.name
+    const result = await ctx.designService.restore({
+      actorId: found.token.user_id,
+      projectId: found.project.id,
+      rawDesignId: req.params.designId,
+      rawVersionNo: req.params.versionNo,
+      by: "API",
+      meta: requestMeta(req)
     });
-    return reply.send({ design: meta, restoredFrom: versionNo });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/files", async (req, reply) => {

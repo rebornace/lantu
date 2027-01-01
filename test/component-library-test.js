@@ -422,6 +422,8 @@ function design() {
     const viewerAccountToken = viewerAgentAccount.json && viewerAgentAccount.json.token;
 
     const v1Library = await request("GET", "/api/v1/components", ownerAccountToken);
+    const v1LibraryPage = await request("GET", "/api/v1/components?limit=1&offset=1", ownerAccountToken);
+    const v1LibrarySearch = await request("GET", "/api/v1/components?q=" + encodeURIComponent("Button"), ownerAccountToken);
     const v1LibraryByProject = await request("GET", "/api/v1/components", deliveryToken);
     const v1Preview = previewAvailable && previewKey
       ? await request("GET", "/api/v1/components/preview/" + encodeURIComponent(previewKey) + "?as=base64", ownerAccountToken)
@@ -433,6 +435,7 @@ function design() {
     const secondKey = secondCandidate && secondCandidate.key;
 
     const mcpLibrary = await mcpTool(ownerAccountToken, "list_component_library", {});
+    const mcpLibraryPage = await mcpTool(ownerAccountToken, "list_component_library", { limit: 1, offset: 1 });
     const mcpLibraryByProject = await mcpTool(deliveryToken, "list_component_library", {});
     const mcpPreview = previewAvailable && previewKey
       ? await mcpTool(ownerAccountToken, "get_component_preview", { key: previewKey })
@@ -476,6 +479,12 @@ function design() {
       v1: {
         library: v1Library.status,
         libraryCandidates: v1Library.json && Array.isArray(v1Library.json.candidates) && v1Library.json.candidates.length,
+        libraryTotal: v1Library.json && v1Library.json.total,
+        libraryHasMore: v1Library.json && v1Library.json.hasMore,
+        pageCount: v1LibraryPage.json && v1LibraryPage.json.candidates && v1LibraryPage.json.candidates.length,
+        pageOffset: v1LibraryPage.json && v1LibraryPage.json.offset,
+        pageLimit: v1LibraryPage.json && v1LibraryPage.json.limit,
+        searchNames: v1LibrarySearch.json && (v1LibrarySearch.json.candidates || []).map((candidate) => candidate.name),
         byProject: v1LibraryByProject.status,
         byProjectCode: v1LibraryByProject.json && v1LibraryByProject.json.error && v1LibraryByProject.json.error.code,
         preview: v1Preview ? v1Preview.status : null,
@@ -487,6 +496,11 @@ function design() {
       mcp: {
         list: mcpLibrary.isError ? mcpLibrary.text : "",
         listCount: mcpLibrary.data && Array.isArray(mcpLibrary.data.candidates) ? mcpLibrary.data.candidates.length : 0,
+        libraryTotal: mcpLibrary.data && mcpLibrary.data.total,
+        libraryHasMore: mcpLibrary.data && mcpLibrary.data.hasMore,
+        pageCount: mcpLibraryPage.data && mcpLibraryPage.data.candidates && mcpLibraryPage.data.candidates.length,
+        pageTotal: mcpLibraryPage.data && mcpLibraryPage.data.total,
+        pageHasMore: mcpLibraryPage.data && mcpLibraryPage.data.hasMore,
         byProject: mcpLibraryByProject.isError ? mcpLibraryByProject.text : "",
         preview: mcpPreview ? (mcpPreview.isError ? mcpPreview.text : mcpPreview.data && mcpPreview.data.mime) : null,
         ignored: mcpIgnored.data && mcpIgnored.data.ignored,
@@ -598,11 +612,20 @@ function design() {
         "component.code_mapped", "component.code_map_updated", "component.code_map_removed"]
         .every((kind) => results.api.audit.some((row) => row.kind === kind && row.count >= 1)),
       componentsApi: results.componentsApi.v1.library === 200 && results.componentsApi.v1.libraryCandidates > 0 &&
+        results.componentsApi.v1.libraryTotal === results.componentsApi.v1.libraryCandidates &&
+        results.componentsApi.v1.libraryHasMore === false &&
+        results.componentsApi.v1.pageCount === 1 && results.componentsApi.v1.pageOffset === 1 && results.componentsApi.v1.pageLimit === 1 &&
+        Array.isArray(results.componentsApi.v1.searchNames) && results.componentsApi.v1.searchNames.length > 0 &&
+        results.componentsApi.v1.searchNames.every((name) => name.toLowerCase().indexOf("button") > -1) &&
         results.componentsApi.v1.byProject === 403 && results.componentsApi.v1.byProjectCode === "project_token" &&
         (!previewAvailable || (results.componentsApi.v1.preview === 200 && results.componentsApi.v1.previewBase64 === true)) &&
         results.componentsApi.v1.unconfirm === 200 && results.componentsApi.v1.confirm === 200 &&
         results.componentsApi.v1.readOnly === 403 &&
         !mcpLibrary.isError && results.componentsApi.mcp.listCount > 0 &&
+        results.componentsApi.mcp.libraryTotal === results.componentsApi.mcp.listCount &&
+        results.componentsApi.mcp.libraryHasMore === false &&
+        results.componentsApi.mcp.pageCount === 1 && results.componentsApi.mcp.pageHasMore === true &&
+        results.componentsApi.mcp.pageTotal === results.componentsApi.mcp.libraryTotal &&
         mcpLibraryByProject.isError && mcpLibraryByProject.text.includes("账号级") &&
         (!previewAvailable || results.componentsApi.mcp.preview === "image/png") &&
         results.componentsApi.mcp.ignored === true && results.componentsApi.mcp.ignoredInList === true &&

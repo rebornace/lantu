@@ -76,14 +76,14 @@ Authorization: Bearer ytk_xxx
 | `create_project` | manage | 新建项目；需要账号级 Token |
 | `update_project` | manage | 修改项目的名称、文件夹、类别、封面、评论验收和画布分组 |
 | `delete_project` | manage | 把项目移进回收站，30 天内可以恢复 |
-| `get_project_audit` | 读 | 项目访问审计：谁打开、下载、分享、修改过；仅项目管理员（团队管理员、项目经理或创建者）可读，可按 `actor`、`kind`、时间与分页过滤 |
+| `get_project_audit` | manage | 项目访问审计：谁打开、下载、分享、修改过；需要 `manage` scope 且调用者是项目管理员（团队管理员、项目经理或创建者），可按 `actor`、`kind`、时间与分页过滤 |
 | `copy_project` | 写 | 把项目复制为模板：设计稿和默认的原始文件；评论、版本、分享、Token、Webhook 不带走 |
 | `star_project` / `unstar_project` | 读 | 收藏 / 取消收藏项目（只影响 Token 所属账号） |
 | `list_project_members` | 读 | 项目成员、角色，以及当前账号的角色和是否可管理项目 |
 | `add_project_member` | manage | 按用户 id 或账号添加项目成员（manager / editor / viewer），对方须先是团队成员 |
 | `add_project_members` | manage | 批量添加项目成员；创建者与非团队成员会被跳过 |
 | `update_project_member_role` | manage | 修改项目成员角色；项目创建者必须保留 manager |
-| `remove_project_member` | manage / 写 | 移除项目成员；移出他人需要 manage，自己离开需要 write；创建者不可移除 |
+| `remove_project_member` | manage / write | 移除项目成员；移出他人需要 manage，自己离开需要 write 或 manage；创建者不可移除 |
 | `remove_project_members` | manage | 批量移出项目成员；创建者与非成员会被跳过 |
 | `list_folders` | 读 | 团队的文件夹，各带里面的项目数（需要账号级 Token） |
 | `create_folder` | 写 | 新建文件夹，可以建在另一个文件夹里（需要账号级 Token） |
@@ -94,7 +94,7 @@ Authorization: Bearer ytk_xxx
 | `purge_project` | manage | 彻底删除回收站里的项目和文件，不可恢复（需要账号级 Token） |
 | `search` | 读 | 搜索项目名，设计稿的名、画板、图层、文字和颜色；项目 Token 搜它所属的项目，账号级 Token 搜能打开的全部项目 |
 | `get_resources` | 读 | 团队资源：跨项目汇总的真实颜色、字体、圆角、阴影和来源（需要账号级 Token） |
-| `list_component_library` | 读 | 从可访问设计稿挖掘的组件候选（含忽略与确认状态）、团队组件分组、统计与项目（需要账号级 Token） |
+| `list_component_library` | 读 | 从可访问设计稿挖掘的组件候选（含忽略与确认状态）、团队组件分组、统计与项目；分页返回（默认 50，最多 200），支持 `q` 按名称或 key 过滤，返回 `total` 与 `hasMore`（需要账号级 Token） |
 | `get_component_preview` | 读 | 组件候选的真实像素预览（PNG 的 base64 与 mime） |
 | `ignore_component` / `unignore_component` | 写 | 在 Token 所属账号自己的组件库里隐藏 / 恢复一个候选；不影响团队组件库 |
 | `confirm_component` / `unconfirm_component` | 写 | 确认 / 取消确认候选进入团队组件库；访客与非团队成员不可编辑 |
@@ -121,19 +121,19 @@ Authorization: Bearer ytk_xxx
 | `create_team_group` | team | 新建用户组（需管理员及以上） |
 | `rename_team_group` | team | 重命名用户组（需管理员及以上） |
 | `delete_team_group` | team | 删除用户组（需管理员及以上） |
-| `list_team_invites` | 读 | 待接受的成员邀请（需管理员及以上） |
+| `list_team_invites` | team | 待接受的成员邀请（需 team 权限且为管理员及以上） |
 | `cancel_team_invite` | team | 撤销成员邀请（需管理员及以上） |
-| `list_team_join_links` | 读 | 团队加入链接及是否有效（需管理员及以上） |
+| `list_team_join_links` | team | 团队加入链接及是否有效（需 team 权限且为管理员及以上） |
 | `create_team_join_link` | team | 创建加入链接（角色为 viewer / member，默认 7 天有效；需管理员及以上） |
 | `revoke_team_join_link` | team | 撤销加入链接（需管理员及以上） |
 | `preview_join_link` | 读 | 预览加入链接对应的团队、角色、是否需要审批与过期时间（公开） |
 | `accept_join_link` | team | 通过加入链接加入团队或提交加入申请（需要账号级 Token） |
 | `join_team` | team | 直接加入团队，或提交加入申请（需要账号级 Token） |
-| `list_team_join_requests` | 读 | 加入申请列表，默认 pending（需管理员及以上） |
+| `list_team_join_requests` | team | 加入申请列表，默认 pending（需 team 权限且为管理员及以上） |
 | `approve_team_join_request` | team | 通过加入申请，申请人成为 member（需管理员及以上） |
 | `reject_team_join_request` | team | 拒绝加入申请（需管理员及以上） |
-| `get_team_access` | 读 | 项目访问矩阵：团队成员与各项目的成员角色（需管理员及以上） |
-| `get_team_audit` | 读 | 团队跨项目审计，可按 actor、kind、project、时间与分页过滤（需管理员及以上） |
+| `get_team_access` | team | 项目访问矩阵：团队成员与各项目的成员角色（需 team 权限且为管理员及以上） |
+| `get_team_audit` | team | 团队跨项目审计，可按 actor、kind、project、时间与分页过滤（需 team 权限且为管理员及以上） |
 | `list_designs` | 读 | 设计稿列表 |
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
@@ -183,20 +183,20 @@ Authorization: Bearer ytk_xxx
 
 一个项目通常这样开始：`create_project` 新建（可以放进 `create_folder` 建的文件夹），`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；找东西用 `search`。`delete_project` 只是移进回收站：`list_trash` 看到，`restore_project` 恢复，`purge_project` 才是彻底删除，30 天后也会自动清掉。
 
-项目成员的角色（manager / editor / viewer）只决定该成员在这个项目里能做什么；团队所有者和管理员始终可以管理项目，项目创建者始终是 manager。项目成员管理走与页面相同的服务：查看成员需要读权限，增删改成员需要 `manage` scope，自己退出项目需要 `write` scope。
+项目成员的角色（manager / editor / viewer）只决定该成员在这个项目里能做什么；团队所有者和管理员始终可以管理项目，项目创建者始终是 manager。项目成员管理走与页面相同的服务：查看成员需要读权限，增删改成员需要 `manage` scope，自己退出项目需要 `write` 或 `manage` scope。
 
 账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目、管理团队这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
 
-组件库工具要求账号级 Token：读取只需 `read`，改动（反馈、确认、分组、代码映射与导入解析）还需要 `write` scope；团队组件库的确认、分组和代码映射仍要求调用者在对应团队是成员及以上，访客可以读取并维护自己的忽略列表，但不能改动共享组件库。`get_component_preview` 返回 PNG 的 base64；Code Connect 导出的 ZIP 在页面或 `GET /api/v1/components/code-maps/export` 下载。
+组件库工具要求账号级 Token：读取只需 `read`，改动（反馈、确认、分组、代码映射与导入解析）还需要 `write` scope；`list_component_library` 默认每页 50 条（最多 200），用 `limit`、`offset` 翻页，用 `q` 按名称或 key 过滤，响应里的 `total` 和 `hasMore` 说明还有多少；团队组件库的确认、分组和代码映射仍要求调用者在对应团队是成员及以上，访客可以读取并维护自己的忽略列表，但不能改动共享组件库。`get_component_preview` 返回 PNG 的 base64；Code Connect 导出的 ZIP 在页面或 `GET /api/v1/components/code-maps/export` 下载。
 
-团队管理工具都要求账号级 Token；读操作只需 Token 自带的 `read`，任何改动（建团队、改设置、成员与用户组、邀请与加入链接、审批加入申请、移交所有者）还需要 `team` scope。即使 Token 有 `team` scope，实际能做什么仍受 Token 所属账号当前团队角色约束：只有所有者可以移交团队或移除最后一位所有者之外的所有者，管理员只能管理权限比自己低的成员，普通成员和访客只能查看。项目 Token 调用团队接口会返回 403。
+团队管理工具都要求账号级 Token；普通读取（团队列表、详情、成员与用户组）只需 `read`，管理类读取（邀请、加入链接、加入申请、访问矩阵、团队审计）以及任何改动（建团队、改设置、成员与用户组、邀请与加入链接、审批加入申请、移交所有者）还需要 `team` scope。即使 Token 有 `team` scope，实际能做什么仍受 Token 所属账号当前团队角色约束：只有所有者可以移交团队或移除最后一位所有者之外的所有者，管理员只能管理权限比自己低的成员，普通成员和访客只能查看。项目 Token 调用团队接口会返回 403。
 
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 
 ## 安全说明
 
-- MCP 工具只使用 Access Token，不读取蓝湖 Cookie 或 Figma Token。
+- MCP 工具只使用 Access Token，不读取蓝湖 Cookie 或 Figma Token；蓝湖与 Figma 的外部导入只在页面里进行（凭证不经过 MCP），导入完成后可用 `import_design` 或其它工具继续管理设计稿。
 - 蓝兔服务端不调用模型；但工具返回的设计稿、评论和交付数据会进入用户自己选择的 Agent/模型上下文。
 - 公测环境不要上传敏感设计文件；远程 `/mcp` 请使用 HTTPS，并妥善保管 Token。
-- 读工具不会修改数据；写工具需要 `write` scope（团队写操作需要 `team` scope），并写入现有审计/事件记录。
+- 读工具不会修改数据；写工具需要 `write` scope（团队写操作需要 `team` scope），管理类读取也受相应 scope 约束（项目审计需要 `manage`，团队管理类读取需要 `team`），并写入现有审计/事件记录。
 - Token 可在对应的项目设置或账号设置中查看和撤销。

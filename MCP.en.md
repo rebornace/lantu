@@ -76,14 +76,14 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `create_project` | manage | Create a project; needs an account-level token |
 | `update_project` | manage | Change a project's name, folder, category, cover, comment approval and canvas groups |
 | `delete_project` | manage | Move a project to the trash, where it can be restored for 30 days |
-| `get_project_audit` | read | Project audit: who opened, downloaded, shared or changed it; only project managers (team admin, project manager or creator) may read it, filterable by `actor`, `kind`, time and paging |
+| `get_project_audit` | manage | Project audit: who opened, downloaded, shared or changed it; needs `manage` scope and a project manager role (team admin, project manager or creator), filterable by `actor`, `kind`, time and paging |
 | `copy_project` | write | Copy a project as a template: its designs and, by default, the original files; comments, versions, shares, tokens and webhooks stay behind |
 | `star_project` / `unstar_project` | read | Add a project to, or remove it from, the token owner's favourites |
 | `list_project_members` | read | Project members and roles, plus the token owner's role and whether they can manage the project |
 | `add_project_member` | manage | Add a team member to a project by user id or account (manager / editor / viewer); they must be in the team already |
 | `add_project_members` | manage | Add several project members at once; the creator and non-team-members are skipped |
 | `update_project_member_role` | manage | Change a project member's role; the creator must stay manager |
-| `remove_project_member` | manage / write | Remove a project member; removing someone else takes manage and leaving yourself takes write; the creator cannot be removed |
+| `remove_project_member` | manage / write | Remove a project member; removing someone else takes manage and leaving yourself takes write or manage; the creator cannot be removed |
 | `remove_project_members` | manage | Remove several project members at once; the creator and non-members are skipped |
 | `list_folders` | read | The team's folders, each with how many projects sit in it (needs an account-level token) |
 | `create_folder` | write | Make a folder, at the top level or inside another (needs an account-level token) |
@@ -94,7 +94,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `purge_project` | manage | Remove a project from the trash for good, with its files; cannot be undone (needs an account-level token) |
 | `search` | read | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token every project it can reach |
 | `get_resources` | read | Team resources: real colours, fonts, corner radii and shadows across projects, with their sources (needs an account-level token) |
-| `list_component_library` | read | Component candidates mined from accessible designs (with ignored and confirmed flags), team groups, stats and projects (needs an account-level token) |
+| `list_component_library` | read | Component candidates mined from accessible designs (with ignored and confirmed flags), team groups, stats and projects; paged (default 50, maximum 200), filter with `q` on name or key, with `total` and `hasMore` (needs an account-level token) |
 | `get_component_preview` | read | A real pixel preview of a component candidate as PNG base64 with its mime type |
 | `ignore_component` / `unignore_component` | write | Hide or restore a candidate in the token owner's own library view; the team library is not changed |
 | `confirm_component` / `unconfirm_component` | write | Confirm or unconfirm a candidate into the team library; viewers and non-members cannot curate |
@@ -121,19 +121,19 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `create_team_group` | team | Create a user group (admin or higher) |
 | `rename_team_group` | team | Rename a user group (admin or higher) |
 | `delete_team_group` | team | Delete a user group (admin or higher) |
-| `list_team_invites` | read | Pending member invitations (admin or higher) |
+| `list_team_invites` | team | Pending member invitations (needs team scope and admin or higher) |
 | `cancel_team_invite` | team | Cancel a member invitation (admin or higher) |
-| `list_team_join_links` | read | Team join links and whether they are active (admin or higher) |
+| `list_team_join_links` | team | Team join links and whether they are active (needs team scope and admin or higher) |
 | `create_team_join_link` | team | Create a join link (viewer / member role, 7 days by default; admin or higher) |
 | `revoke_team_join_link` | team | Revoke a join link (admin or higher) |
 | `preview_join_link` | read | Preview the team, role, approval requirement and expiry of a join link (public) |
 | `accept_join_link` | team | Join a team through a join link or ask to join (needs an account-level token) |
 | `join_team` | team | Join a team directly or ask to join (needs an account-level token) |
-| `list_team_join_requests` | read | Join requests, pending by default (admin or higher) |
+| `list_team_join_requests` | team | Join requests, pending by default (needs team scope and admin or higher) |
 | `approve_team_join_request` | team | Approve a join request; the person becomes a member (admin or higher) |
 | `reject_team_join_request` | team | Reject a join request (admin or higher) |
-| `get_team_access` | read | Project access matrix: team members and their roles in each project (admin or higher) |
-| `get_team_audit` | read | Team-wide cross-project audit, filterable by actor, kind, project, time and paging (admin or higher) |
+| `get_team_access` | team | Project access matrix: team members and their roles in each project (needs team scope and admin or higher) |
+| `get_team_audit` | team | Team-wide cross-project audit, filterable by actor, kind, project, time and paging (needs team scope and admin or higher) |
 | `list_designs` | read | Design list |
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
@@ -183,20 +183,20 @@ Prefer `get_project_overview` or `get_design_summary` first, then call `get_desi
 
 A project usually starts like this: `create_project` makes it (in a folder from `create_folder`, if wanted), `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `search` finds things. `delete_project` only moves it to the trash: `list_trash` shows it, `restore_project` brings it back, and only `purge_project` removes it for good — as time does after 30 days.
 
-A project member's role (manager / editor / viewer) decides only what they may do inside that project; team owners and admins can always manage it, and its creator always stays manager. Project members run through the same service as the page: listing takes read access, adding, changing or removing members takes the `manage` scope, and leaving a project yourself takes `write`.
+A project member's role (manager / editor / viewer) decides only what they may do inside that project; team owners and admins can always manage it, and its creator always stays manager. Project members run through the same service as the page: listing takes read access, adding, changing or removing members takes the `manage` scope, and leaving a project yourself takes `write` or `manage`.
 
 Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one or managing a team, takes that token; with it `list_projects` shows every project the account can open.
 
-Component library tools need an account-level token: reads only need `read`, and changes (feedback, confirmation, groups, code maps and import parsing) also need the `write` scope. Confirming, grouping and code maps in a team's shared library still require the caller to be a member or higher of that team; viewers can read and keep their own ignore list but cannot change the shared library. `get_component_preview` returns PNG as base64; the Code Connect ZIP is downloaded in the page or from `GET /api/v1/components/code-maps/export`.
+Component library tools need an account-level token: reads only need `read`, and changes (feedback, confirmation, groups, code maps and import parsing) also need the `write` scope. `list_component_library` returns 50 candidates per page by default (maximum 200); use `limit` and `offset` to page, `q` to filter by name or key, and the response's `total` and `hasMore` to see what remains. Confirming, grouping and code maps in a team's shared library still require the caller to be a member or higher of that team; viewers can read and keep their own ignore list but cannot change the shared library. `get_component_preview` returns PNG as base64; the Code Connect ZIP is downloaded in the page or from `GET /api/v1/components/code-maps/export`.
 
-Team tools all need an account-level token. Reads only need the `read` scope every token carries; every change (making a team, settings, members and groups, invitations and join links, deciding join requests, transferring ownership) also needs the `team` scope. Even then, what the token may do is bounded by the account's current role in the team: only the owner can transfer ownership or remove an owner other than the last one, admins manage only members below them, and members and viewers only read. A project token calling a team route gets 403.
+Team tools all need an account-level token. Ordinary reads (team list, details, members and groups) only need the `read` scope every token carries; management reads (invitations, join links, join requests, access matrix, team audit) and every change (making a team, settings, members and groups, invitations and join links, deciding join requests, transferring ownership) also need the `team` scope. Even then, what the token may do is bounded by the account's current role in the team: only the owner can transfer ownership or remove an owner other than the last one, admins manage only members below them, and members and viewers only read. A project token calling a team route gets 403.
 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 
 ## Security notes
 
-- MCP tools use only Access Tokens; they never read the Lanhu cookie or Figma token.
+- MCP tools use only Access Tokens; they never read the Lanhu cookie or Figma token. External imports from Lanhu and Figma stay in the page (their credentials never pass through MCP); once imported, use `import_design` or the other tools to manage designs.
 - The Lantu server does not call a model, but tool results (design data, comments, delivery data) enter the context of the agent/model chosen by the user.
 - Do not upload sensitive designs to a public demo; use HTTPS for remote `/mcp` and keep the token safe.
-- Read tools do not modify data; write tools require the `write` scope (team changes require `team`) and record existing audit/events.
+- Read tools do not modify data; write tools require the `write` scope (team changes require `team`), management reads are bound by their scopes too (project audit needs `manage`; team management reads need `team`), and calls are recorded in existing audit/events.
 - Tokens can be viewed and revoked in project or account settings.

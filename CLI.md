@@ -133,7 +133,7 @@ Authorization: Bearer ytk_xxx
 | POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |
 | GET / POST | `/api/v1/projects/:id/members` | 项目成员、角色与自己的权限 / 添加项目成员（需 manage 权限） |
 | POST | `/api/v1/projects/:id/members/batch`、`…/members/remove` | 批量添加 / 批量移出项目成员（需 manage 权限） |
-| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | 修改角色（需 manage 权限）/ 移出成员（他人需 manage，自己离开需 write；创建者不可移除） |
+| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | 修改角色（需 manage 权限）/ 移出成员（他人需 manage，自己离开需 write 或 manage；创建者不可移除） |
 | PUT / DELETE | `/api/v1/projects/:id/star` | 收藏 / 取消收藏 |
 | GET / POST | `/api/v1/folders` | 团队的文件夹（各带项目数）/ 新建文件夹（账号级 Token，需 write 权限） |
 | PATCH / DELETE | `/api/v1/folders/:folderId` | 重命名、移动 / 删除文件夹（账号级 Token，需 write 权限） |
@@ -142,7 +142,7 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
-| GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token，可按 `teamId` 过滤） |
+| GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token；`teamId` 过滤团队，`q` 按名称或 key 过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore`） |
 | GET | `/api/v1/components/preview/:key` | 组件候选真实像素预览 PNG；`as=base64` 返回 JSON |
 | POST | `/api/v1/components/feedback` | 忽略 / 恢复组件候选（只影响本人；需 write 权限） |
 | POST | `/api/v1/components/confirm` | 确认 / 取消确认候选进入团队组件库（需 write 权限；团队角色受限） |
@@ -161,20 +161,20 @@ Authorization: Bearer ytk_xxx
 | PUT | `/api/v1/teams/:teamId/members/:userId/groups` | 设置成员所属用户组（需 team 权限） |
 | GET / POST | `/api/v1/teams/:teamId/groups` | 用户组及成员数 / 新建用户组（写需 team 权限） |
 | PATCH / DELETE | `/api/v1/teams/:teamId/groups/:groupId` | 重命名 / 删除用户组（需 team 权限） |
-| GET | `/api/v1/teams/:teamId/invites` | 待接受的成员邀请（管理员） |
+| GET | `/api/v1/teams/:teamId/invites` | 待接受的成员邀请（需 team 权限且为管理员） |
 | DELETE | `/api/v1/teams/:teamId/invites/:inviteId` | 撤销邀请（需 team 权限） |
-| GET / POST | `/api/v1/teams/:teamId/join-links` | 加入链接 / 创建加入链接（写需 team 权限） |
+| GET / POST | `/api/v1/teams/:teamId/join-links` | 加入链接（读需 team 权限且为管理员）/ 创建加入链接（写需 team 权限） |
 | DELETE | `/api/v1/teams/:teamId/join-links/:linkId` | 撤销加入链接（需 team 权限） |
 | GET / POST | `/api/v1/join/:token` | 预览加入链接（公开）/ 接受加入链接（账号级 Token，需 team 权限） |
 | POST | `/api/v1/teams/:teamId/join` | 直接加入团队或提交加入申请（账号级 Token，需 team 权限） |
-| GET | `/api/v1/teams/:teamId/requests` | 加入申请，默认 `status=pending`（管理员） |
+| GET | `/api/v1/teams/:teamId/requests` | 加入申请，默认 `status=pending`（需 team 权限且为管理员） |
 | POST | `/api/v1/teams/:teamId/requests/:requestId/approve`、`.../reject` | 通过 / 拒绝加入申请（需 team 权限） |
-| GET | `/api/v1/teams/:teamId/access` | 项目访问矩阵（管理员） |
-| GET | `/api/v1/teams/:teamId/audit` | 团队跨项目审计，可按 `actor`、`kind`、`project`、`from`、`to` 与分页过滤（管理员） |
+| GET | `/api/v1/teams/:teamId/access` | 项目访问矩阵（需 team 权限且为管理员） |
+| GET | `/api/v1/teams/:teamId/audit` | 团队跨项目审计，可按 `actor`、`kind`、`project`、`from`、`to` 与分页过滤（需 team 权限且为管理员） |
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
 | GET / DELETE | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON / 删除设计稿（需 write 权限，历史版本一并删除） |
-| GET | `/api/v1/projects/:id/audit` | 项目访问审计（项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
+| GET | `/api/v1/projects/:id/audit` | 项目访问审计（需 manage 权限且为项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |
 | POST | `/api/v1/projects/:id/designs/:designId/slices` | 创建切图任务（`mode=marked` 使用标记切图；`manual`/`auto`/`board` 也可） |

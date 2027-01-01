@@ -18,8 +18,11 @@
 - 原始文件进入 v1 API 和 MCP：列表、读取记录、上传（字节流、JSON 的 `contentBase64` 或让服务端从 URL 拉取，内网地址仍受 `WEBHOOK_ALLOW_PRIVATE` 控制）、下载（流式，或 `as=base64` 给 Agent 读取，最多 8 MB）和删除。文件存储、去重与删除统一走服务层，页面上传、API 和 MCP 共用同一段逻辑。
 - 设计稿删除、项目审计、切图下载与 Webhook 投递管理进入 v1 API 和 MCP：`DELETE /api/v1/projects/:id/designs/:designId`、`GET /api/v1/projects/:id/audit`、切图 ZIP 与单张切图的 `as=base64` 返回（上限 8 MB，带 `contentPath`）、清空与重发 Webhook 投递；对应新增 `delete_design`、`get_project_audit`、`get_slice_cache`、`download_slices`、`download_slice`、`clear_webhook_deliveries`、`resend_webhook_delivery` 工具。
 - 分享链接的读写与公开访问进入统一服务层（`services/shares.ts`）：创建与修改分享设置、访问密码的限流与锁定（按地址与按链接）、访问计数、公开项目页数据、设计稿、历史版本与文件下载都由页面、v1 API 和 MCP 共用同一段逻辑，响应与错误文案保持不变。
-- 项目成员管理进入统一服务层、v1 API 和 MCP：查看项目成员与自己的权限、按用户 id 或账号添加成员、批量添加与移出、修改角色、移除成员（自己离开需要 `write` scope，他人需要 `manage`）、保留项目创建者；页面路由改用 `services/project-members.ts`，新增 `/api/v1/projects/:id/members...` 接口与 6 个 MCP 工具。
+- 项目成员管理进入统一服务层、v1 API 和 MCP：查看项目成员与自己的权限、按用户 id 或账号添加成员、批量添加与移出、修改角色、移除成员（自己离开需要 `write` 或 `manage` scope，他人需要 `manage`）、保留项目创建者；页面路由改用 `services/project-members.ts`，新增 `/api/v1/projects/:id/members...` 接口与 6 个 MCP 工具。
 - 组件库与 Code Map 进入统一服务层、v1 API 和 MCP：组件候选列表与真实预览、个人忽略、团队确认、手动与建议分组、分组的拆分、组件到代码映射（自动生成或覆盖 React / Vue Code Connect 文件）、导入解析与 ZIP 导出；页面路由改用 `services/components.ts`，新增 13 个 MCP 工具和 `/api/v1/components...` 接口。读操作需要账号级 Token，改动需要 `write` scope 并继续受团队角色约束（访客只能读和维护个人忽略列表）。
 - 通知进入 v1 API 和 MCP：`GET /api/v1/notifications`、`POST /api/v1/notifications/read` 以及 `list_notifications` / `mark_notifications_read` 工具让 Agent 查看 Token 所属账号的通知并标记已读；读取需要账号级 Token，标记已读还需要 `write` scope。
-- 团队管理进入统一服务层、v1 API 和 MCP：团队的创建与设置、移交所有者、成员与角色、用户组、成员邀请、加入链接与公开预览/接受、加入申请与审批、项目访问矩阵、团队审计都可以经 `/api/v1/teams...` 和 27 个团队 MCP 工具完成。读操作使用账号级 Token 的 `read`，所有改动需要 `team` scope，并继续受调用者当前团队角色约束（管理员只能管理权限更低的成员，最后一位所有者不可移除）；页面原有路由和注册邀请流程保持原有响应与文案不变。
+- 团队管理进入统一服务层、v1 API 和 MCP：团队的创建与设置、移交所有者、成员与角色、用户组、成员邀请、加入链接与公开预览/接受、加入申请与审批、项目访问矩阵、团队审计都可以经 `/api/v1/teams...` 和 27 个团队 MCP 工具完成。普通读取使用账号级 Token 的 `read`，管理类读取（邀请、加入链接、加入申请、访问矩阵、团队审计）与所有改动需要 `team` scope，并继续受调用者当前团队角色约束（管理员只能管理权限更低的成员，最后一位所有者不可移除）；页面原有路由和注册邀请流程保持原有响应与文案不变。
+- 设计稿、项目 API Token 与项目 Webhook 的页面路由收进服务层（`services/designs.ts`、`services/project-tokens.ts`、`services/project-webhooks.ts`），页面、v1 API、插件与 MCP 共用校验、通知、Webhook 与审计；项目审计要求 `manage` scope 且为项目管理员，团队管理类读取要求 `team` scope 且为管理员，自己退出项目接受 `write` 或 `manage` scope。
+- `list_component_library` 与 `GET /api/v1/components` 增加分页与过滤：默认每页 50 个候选（最多 200），`q` 按名称或 key 过滤，返回 `total`、`limit`、`offset`、`hasMore`。
+- 蓝湖与 Figma 的外部导入明确保留在页面侧，凭证不经过 MCP，文档已说明边界。
 - 备份默认未加密，请放在访问受控的位置。

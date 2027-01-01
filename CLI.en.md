@@ -133,7 +133,7 @@ Authorization: Bearer ytk_xxx
 | POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |
 | GET / POST | `/api/v1/projects/:id/members` | Project members, roles and your own permissions / add a project member (manage scope) |
 | POST | `/api/v1/projects/:id/members/batch`, `…/members/remove` | Add / remove several project members (manage scope) |
-| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | Change a role (manage scope) / remove a member (manage for others, write to leave; the creator cannot be removed) |
+| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | Change a role (manage scope) / remove a member (manage for others, write or manage to leave; the creator cannot be removed) |
 | PUT / DELETE | `/api/v1/projects/:id/star` | Star / unstar |
 | GET / POST | `/api/v1/folders` | The team's folders with project counts / create a folder (account-level token with write scope) |
 | PATCH / DELETE | `/api/v1/folders/:folderId` | Rename, move / delete a folder (account-level token with write scope) |
@@ -142,7 +142,7 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
-| GET | `/api/v1/components` | Component library: candidates (with ignored / confirmed), team groups, stats and projects (account-level token; optional `teamId`) |
+| GET | `/api/v1/components` | Component library: candidates (with ignored / confirmed), team groups, stats and projects (account-level token; `teamId` filters the team, `q` filters by name or key, `limit`/`offset` page, default 50, maximum 200, with `total` and `hasMore`) |
 | GET | `/api/v1/components/preview/:key` | Real pixel preview of a candidate as PNG; `as=base64` returns JSON |
 | POST | `/api/v1/components/feedback` | Ignore / restore a candidate in your own view (write scope) |
 | POST | `/api/v1/components/confirm` | Confirm / unconfirm a candidate into the team library (write scope; team role applies) |
@@ -161,20 +161,20 @@ Authorization: Bearer ytk_xxx
 | PUT | `/api/v1/teams/:teamId/members/:userId/groups` | Set a member's user groups (team scope) |
 | GET / POST | `/api/v1/teams/:teamId/groups` | Groups with member counts / create a group (write needs team scope) |
 | PATCH / DELETE | `/api/v1/teams/:teamId/groups/:groupId` | Rename / delete a group (team scope) |
-| GET | `/api/v1/teams/:teamId/invites` | Pending member invitations (admin) |
+| GET | `/api/v1/teams/:teamId/invites` | Pending member invitations (needs team scope and admin) |
 | DELETE | `/api/v1/teams/:teamId/invites/:inviteId` | Cancel an invitation (team scope) |
-| GET / POST | `/api/v1/teams/:teamId/join-links` | Join links / create a join link (write needs team scope) |
+| GET / POST | `/api/v1/teams/:teamId/join-links` | Join links (read needs team scope and admin) / create a join link (write needs team scope) |
 | DELETE | `/api/v1/teams/:teamId/join-links/:linkId` | Revoke a join link (team scope) |
 | GET / POST | `/api/v1/join/:token` | Preview a join link (public) / accept it (account-level token with team scope) |
 | POST | `/api/v1/teams/:teamId/join` | Join a team directly or ask to join (account-level token with team scope) |
-| GET | `/api/v1/teams/:teamId/requests` | Join requests, `status=pending` by default (admin) |
+| GET | `/api/v1/teams/:teamId/requests` | Join requests, `status=pending` by default (needs team scope and admin) |
 | POST | `/api/v1/teams/:teamId/requests/:requestId/approve`, `.../reject` | Approve / reject a join request (team scope) |
-| GET | `/api/v1/teams/:teamId/access` | Project access matrix (admin) |
-| GET | `/api/v1/teams/:teamId/audit` | Team-wide cross-project audit, filterable by `actor`, `kind`, `project`, `from`, `to` and paging (admin) |
+| GET | `/api/v1/teams/:teamId/access` | Project access matrix (needs team scope and admin) |
+| GET | `/api/v1/teams/:teamId/audit` | Team-wide cross-project audit, filterable by `actor`, `kind`, `project`, `from`, `to` and paging (needs team scope and admin) |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
 | GET / DELETE | `/api/v1/projects/:id/designs/:designId` | Full design JSON / delete a design (write scope, with its versions) |
-| GET | `/api/v1/projects/:id/audit` | Project audit (project managers), filterable by `actor`, `kind`, `from`, `to` and paging |
+| GET | `/api/v1/projects/:id/audit` | Project audit (needs manage scope and a project manager role), filterable by `actor`, `kind`, `from`, `to` and paging |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | Delivery annotation JSON, including `checklist` (gaps in colors/fonts/slices/annotations) |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | Delivery ZIP (including `checklist.json`), with optional `files=1` / `assets=1` |
 | POST | `/api/v1/projects/:id/designs/:designId/slices` | Create a slice job (`mode=marked` uses marked slices; `manual`/`auto`/`board` are also available) |

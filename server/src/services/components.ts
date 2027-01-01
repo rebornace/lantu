@@ -30,6 +30,12 @@ const CANDIDATE_KEY = /^cand:[0-9a-f]{16}$/;
 const GROUP_KEY = /^grp:[0-9a-z]{6,32}$/i;
 const STRUCTURE_HASH = /^[0-9a-f]{16}$/;
 
+export interface ComponentListOptions {
+  q?: string;
+  limit?: string | number;
+  offset?: string | number;
+}
+
 interface CodeMapRow {
   structure_hash: string;
   candidate_key: string | null;
@@ -181,7 +187,21 @@ export function createComponentService(deps: {
 
   /* The library, with each candidate marked with whether this person ignored it
      and whether the team confirmed it. Mined from saved parsed payloads only. */
-  async function list(userId: string, rawTeamId = ""): Promise<ComponentResult<Record<string, unknown>>> {
+  function presentList(value: Record<string, unknown>, options?: ComponentListOptions): Record<string, unknown> {
+    if (!options) return value;
+    const all = Array.isArray(value.candidates) ? value.candidates as Array<{ key?: string; name?: string }> : [];
+    const q = String(options.q || "").trim().toLowerCase();
+    const filtered = q
+      ? all.filter((candidate) => String(candidate.name || "").toLowerCase().includes(q) || String(candidate.key || "").toLowerCase().includes(q))
+      : all;
+    const total = filtered.length;
+    const limit = Math.max(1, Math.min(200, Number(options.limit) || 50));
+    const offset = Math.max(0, Number(options.offset) || 0);
+    const page = filtered.slice(offset, offset + limit);
+    return { ...value, candidates: page, total, limit, offset, hasMore: offset + page.length < total };
+  }
+
+  async function list(userId: string, rawTeamId = "", options?: ComponentListOptions): Promise<ComponentResult<Record<string, unknown>>> {
     if (!userId) return refused(401, "unauthorized", "需要先登录");
     const teamId = String(rawTeamId || "").trim();
     const { rows, projectList, scopeKey: key } = await componentScope(userId, teamId);
@@ -195,7 +215,7 @@ export function createComponentService(deps: {
     if (hit && hit.expiresAt > Date.now()) {
       return {
         ok: true,
-        value: {
+        value: presentList({
           candidates: withComponentState(hit.candidates, ignored, confirmed),
           groups,
           shared,
@@ -206,7 +226,7 @@ export function createComponentService(deps: {
           projects: hit.projects,
           generatedAt: hit.generatedAt,
           cached: true
-        }
+        }, options)
       };
     }
     try {
@@ -229,7 +249,7 @@ export function createComponentService(deps: {
         });
         return {
           ok: true,
-          value: {
+          value: presentList({
             candidates: withComponentState(snapshot.candidates, ignored, confirmed),
             groups,
             shared,
@@ -240,7 +260,7 @@ export function createComponentService(deps: {
             projects: snapshot.projects,
             generatedAt: snapshot.generatedAt,
             cached: true
-          }
+          }, options)
         };
       }
     } catch (error) {
@@ -284,7 +304,7 @@ export function createComponentService(deps: {
     }
     return {
       ok: true,
-      value: {
+      value: presentList({
         candidates: withComponentState(mined.candidates, ignored, confirmed),
         groups,
         shared,
@@ -295,7 +315,7 @@ export function createComponentService(deps: {
         projects: projectList,
         generatedAt,
         cached: false
-      }
+      }, options)
     };
   }
 

@@ -3,42 +3,12 @@ import { now, uid } from "../db";
 import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, requestMeta } from "../http";
 import type { Context } from "../context";
 import type { ProjectRow } from "../types";
-import { normalizeAccount } from "../services/auth";
-import { PROJECT_SCOPES, normalizeScopes } from "../services/access-tokens";
-import { WebhookError } from "../services/webhooks";
 import { parseProjectCanvas } from "../services/projects";
-import { publicToken } from "../services/tokens";
-import { SliceError } from "../services/slices";
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
-  const { auth, config, projects, designs, components, files, comments, shares, events, slices, renderer, teams } = ctx;
+  const { auth, config, projects, components, files, comments, shares, events, slices, renderer, teams } = ctx;
   async function currentUser(req: Parameters<typeof bearerToken>[0]) {
     return auth.userFromToken(bearerToken(req));
-  }
-
-  /* Team owners/admins keep access to every project; other team members only
-     see a project after it has a project membership row. Notifications follow
-     the same rule, so removing someone from a project also stops its messages. */
-  async function projectAudience(teamId: string, projectId: string) {
-    const members = await ctx.teams.members(teamId);
-    if (!projectId) return members;
-    const projectMembers = await ctx.projects.projectMembers(projectId);
-    const allowed = new Set(projectMembers.map((member) => member.userId));
-    return members.filter((member) => member.role === "owner" || member.role === "admin" || allowed.has(member.userId));
-  }
-
-  /* Tells the rest of the project what happened; the person who did it isn't told. */
-  async function notifyTeam(teamId: string, input: {
-    kind: string;
-    projectId: string;
-    designId?: string | null;
-    payload: Record<string, unknown>;
-    exceptUserId: string;
-  }, skipUserIds: string[] = []) {
-    const members = await projectAudience(teamId, input.projectId);
-    await ctx.notifier.notify(members
-      .map((member) => member.userId)
-      .filter((id) => skipUserIds.indexOf(id) === -1), input);
   }
 
   /* Who may change a project's members: team owners/admins, the project's
@@ -572,8 +542,11 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     }
   );
 
-  /* Project-scoped API tokens for the CLI / CI. The raw token is shown once;
-     only its SHA-256 hash is stored. */
+  /* Project API tokens: the page, the v1 API and MCP share the issuing, scope and revocation rules. */
+  function projectTokenFailure(reply: Parameters<typeof fail>[0], failure: { status: number; code: string; message: string }) {
+    return fail(reply, failure.status, failure.message, failure.code);
+  }
+
   app.get<{ Params: { id: string } }>("/api/projects/:id/tokens", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
@@ -583,8 +556,9 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!(await canManageProject(user.id, project))) {
       return fail(reply, 403, "只有项目管理员可以管理 API Token", "forbidden");
     }
-    const rows = await ctx.tokens.listForProject(project.id);
-    return reply.send({ tokens: rows.map(publicToken) });
+    const result = await ctx.projectTokenService.list(project.id);
+    if (!result.ok) return projectTokenFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/tokens", async (req, reply) => {
@@ -596,26 +570,14 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!(await canManageProject(user.id, project))) {
       return fail(reply, 403, "只有项目管理员可以创建 API Token", "forbidden");
     }
-    const body = (req.body || {}) as Record<string, unknown>;
-    const name = String(body.name || "CLI").trim().slice(0, 60) || "CLI";
-    const legacyPermissions = String(body.permissions || "");
-    const requested = Array.isArray(body.scopes)
-      ? body.scopes
-      : [
-          "read",
-          body.download || legacyPermissions.indexOf("download") > -1 ? "download" : "",
-          body.write || legacyPermissions.indexOf("write") > -1 ? "write" : "",
-          body.manage || legacyPermissions.indexOf("manage") > -1 ? "manage" : ""
-        ].filter(Boolean);
-    const issued = await ctx.tokenService.issue({
-      user: user.id,
-      project: project.id,
-      name,
-      scopes: normalizeScopes(requested, PROJECT_SCOPES),
-      expiresInDays: Number(body.expiresInDays),
+    const result = await ctx.projectTokenService.createFromPage({
+      actorId: user.id,
+      projectId: project.id,
+      body: (req.body || {}) as Record<string, unknown>,
       meta: requestMeta(req)
     });
-    return reply.code(201).send({ token: issued.token, record: publicToken(issued.record) });
+    if (!result.ok) return projectTokenFailure(reply, result.failure);
+    return reply.code(201).send(result.value);
   });
 
   app.delete<{ Params: { id: string; tokenId: string } }>("/api/projects/:id/tokens/:tokenId", async (req, reply) => {
@@ -627,156 +589,98 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!(await canManageProject(user.id, project))) {
       return fail(reply, 403, "只有项目管理员可以撤销 API Token", "forbidden");
     }
-    const row = await ctx.tokens.byId(req.params.tokenId);
-    if (!row || row.project_id !== project.id) return fail(reply, 404, "Token 不存在", "not_found");
-    await ctx.tokenService.revoke(row, user.id, requestMeta(req));
-    return reply.send({ ok: true });
+    const result = await ctx.projectTokenService.revoke({
+      actorId: user.id,
+      projectId: project.id,
+      tokenId: req.params.tokenId,
+      meta: requestMeta(req)
+    });
+    if (!result.ok) return projectTokenFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
-  app.get<{ Params: { id: string } }>("/api/projects/:id/webhook", async (req, reply) => {
+  /* Project webhooks: the page's manager rules stay here; the operations and their audit live in the service. */
+  function webhookFailure(reply: Parameters<typeof fail>[0], failure: { status: number; code: string; message: string }) {
+    return fail(reply, failure.status, failure.message, failure.code);
+  }
+
+  async function webhookProject(req: Parameters<typeof bearerToken>[0], reply: Parameters<typeof fail>[0], denied: string) {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以查看 Webhook", "forbidden");
+    if (!user) {
+      fail(reply, 401, "需要先登录", "unauthorized");
+      return null;
     }
-    return reply.send({ webhook: await ctx.webhook.get(project.id) });
+    const found = await projectFor(user.id, (req.params as { id: string }).id, "read");
+    if (found.status) {
+      projectFailure(reply, found.status);
+      return null;
+    }
+    if (!(await canManageProject(user.id, found.project))) {
+      fail(reply, 403, denied, "forbidden");
+      return null;
+    }
+    return { user, project: found.project };
+  }
+
+  app.get<{ Params: { id: string } }>("/api/projects/:id/webhook", async (req, reply) => {
+    const found = await webhookProject(req, reply, "只有项目管理员可以查看 Webhook");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.get(found.project.id);
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.put<{ Params: { id: string } }>("/api/projects/:id/webhook", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以修改 Webhook", "forbidden");
-    }
-    const body = (req.body || {}) as Record<string, unknown>;
-    const eventList = Array.isArray(body.events) ? body.events.map((item) => String(item)) : undefined;
-    try {
-      const config = await ctx.webhook.save(project.id, {
-        url: String(body.url || ""),
-        secret: body.secret === undefined ? undefined : String(body.secret || ""),
-        events: eventList,
-        format: body.format === undefined ? undefined : String(body.format),
-        enabled: body.enabled === undefined ? undefined : Boolean(body.enabled),
-        notifyFailures: body.notifyFailures === undefined ? undefined : Boolean(body.notifyFailures)
-      });
-      let host = "";
-      try { host = new URL(String(config && config.url)).hostname; } catch (error) { host = ""; }
-      await events.record(user.id, "webhook.updated", {
-        project: project.id,
-        host,
-        events: config ? config.events : [],
-        format: config ? config.format : "",
-        enabled: config ? config.enabled : false,
-        notifyFailures: config ? config.notifyFailures : false
-      }, now(), project.id, requestMeta(req));
-      return reply.send({ webhook: config });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const found = await webhookProject(req, reply, "只有项目管理员可以修改 Webhook");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.save(
+      found.user.id,
+      found.project,
+      (req.body || {}) as Record<string, unknown>,
+      requestMeta(req)
+    );
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.delete<{ Params: { id: string } }>("/api/projects/:id/webhook", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以删除 Webhook", "forbidden");
-    }
-    const removed = await ctx.webhook.remove(project.id);
-    if (removed) await events.record(user.id, "webhook.removed", { project: project.id }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const found = await webhookProject(req, reply, "只有项目管理员可以删除 Webhook");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.remove(found.user.id, found.project.id, requestMeta(req));
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string }; Querystring: { limit?: string; event?: string; ok?: string } }>("/api/projects/:id/webhook/deliveries", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以查看投递记录", "forbidden");
-    }
-    const limit = Number(req.query.limit) || 20;
-    const event = String(req.query.event || "").slice(0, 60);
-    const okRaw = String(req.query.ok === undefined ? "" : req.query.ok);
-    const ok = okRaw === "1" ? 1 : okRaw === "0" ? 0 : undefined;
-    return reply.send({
-      deliveries: await ctx.webhook.deliveries(project.id, limit, { event: event || undefined, ok })
-    });
+    const found = await webhookProject(req, reply, "只有项目管理员可以查看投递记录");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.deliveries(found.project.id, req.query);
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.delete<{ Params: { id: string } }>("/api/projects/:id/webhook/deliveries", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以清空投递记录", "forbidden");
-    }
-    const removed = await ctx.webhook.clearDeliveries(project.id);
-    await events.record(user.id, "webhook.cleared", { project: project.id, removed }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const found = await webhookProject(req, reply, "只有项目管理员可以清空投递记录");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.clear(found.user.id, found.project.id, requestMeta(req));
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string; deliveryId: string } }>("/api/projects/:id/webhook/deliveries/:deliveryId/resend", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以重发 Webhook", "forbidden");
-    }
-    try {
-      const result = await ctx.webhook.resend(
-        { id: project.id, name: project.name, teamId: project.team_id },
-        decodeURIComponent(req.params.deliveryId)
-      );
-      await events.record(user.id, "webhook.resent", {
-        project: project.id,
-        deliveryId: result.deliveryId,
-        event: result.event || "",
-        ok: result.ok,
-        status: result.status
-      }, now(), project.id, requestMeta(req));
-      return reply.send({ result });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const found = await webhookProject(req, reply, "只有项目管理员可以重发 Webhook");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.resend(found.user.id, found.project, req.params.deliveryId, requestMeta(req));
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/webhook/test", async (req, reply) => {
-    const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    if (!(await canManageProject(user.id, project))) {
-      return fail(reply, 403, "只有项目管理员可以测试 Webhook", "forbidden");
-    }
-    try {
-      const result = await ctx.webhook.test({ id: project.id, name: project.name, teamId: project.team_id });
-      await events.record(user.id, "webhook.tested", {
-        project: project.id,
-        ok: result.ok,
-        status: result.status
-      }, now(), project.id, requestMeta(req));
-      return reply.send({ result });
-    } catch (error) {
-      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
-      throw error;
-    }
+    const found = await webhookProject(req, reply, "只有项目管理员可以测试 Webhook");
+    if (!found) return;
+    const result = await ctx.projectWebhookService.test(found.user.id, found.project, requestMeta(req));
+    if (!result.ok) return webhookFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/visit", async (req, reply) => {
@@ -789,26 +693,23 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     return reply.send({ ok: true });
   });
 
-  /* Parsed designs: the artboards and layer tree the browser produced. Another
-     machine reads these instead of uploading and parsing the file again. */
+  /* Parsed designs: one service for the page, the v1 API, the plugins and MCP. */
+  function designFailure(reply: Parameters<typeof fail>[0], failure: { status: number; code: string; message: string }) {
+    return fail(reply, failure.status, failure.message, failure.code);
+  }
+
   app.get<{ Params: { id: string } }>("/api/projects/:id/designs", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    return reply.send({ designs: await ctx.designs.listMeta(project.id) });
+    const result = await ctx.designService.list(user ? user.id : "", req.params.id);
+    if (!result.ok) return designFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string; designId: string } }>("/api/projects/:id/designs/:designId", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const design = await ctx.designs.load(project.id, decodeURIComponent(req.params.designId));
-    if (!design) return fail(reply, 404, "设计稿不存在", "not_found");
-    return reply.send(design);
+    const result = await ctx.designService.load(user ? user.id : "", req.params.id, req.params.designId);
+    if (!result.ok) return designFailure(reply, result.failure);
+    return reply.send(result.value.design);
   });
 
   app.put<{ Params: { id: string; designId: string } }>(
@@ -816,92 +717,47 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     { bodyLimit: config.maxDesignBytes },
     async (req, reply) => {
       const user = await currentUser(req);
-      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-      const found = await projectFor(user.id, req.params.id, "write");
-      if (found.status) return projectFailure(reply, found.status);
-      const project = found.project;
-
-      const designId = decodeURIComponent(req.params.designId).slice(0, 120);
-      if (!designId) return fail(reply, 400, "缺少设计稿 id", "bad_design");
-
-      const body = req.body;
-      if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return fail(reply, 400, "设计稿内容必须是 JSON 对象", "bad_design");
-      }
-      const record = body as { name?: string; format?: string; parserVersion?: number; artboards?: unknown[] };
-      const artboards = Array.isArray(record.artboards) ? record.artboards : [];
-      const layers = artboards.reduce((sum: number, board) => {
-        const list = (board as { layers?: unknown[] }).layers;
-        return sum + (Array.isArray(list) ? list.length : 0);
-      }, 0);
-
-      const meta = await ctx.designs.save(
-        project.id,
-        null,
-        {
-          id: designId,
-          name: String(record.name || designId).slice(0, 200),
-          format: String(record.format || "unknown").slice(0, 24),
-          parserVersion: Number(record.parserVersion || 0) || 0,
-          artboards: artboards.length,
-          layers,
-          body: { ...record, id: designId }
-        },
-        now()
-      );
-      await events.record(user.id, "design.saved", { project: project.id, id: designId, layers }, now(), project.id, requestMeta(req));
-      await notifyTeam(project.team_id, {
-        kind: "design.saved",
-        projectId: project.id,
-        designId,
-        payload: { projectName: project.name, name: meta.name, layers: meta.layers, by: user.name },
-        exceptUserId: user.id
+      const result = await ctx.designService.saveWeb({
+        actorId: user ? user.id : "",
+        projectId: req.params.id,
+        rawDesignId: decodeURIComponent(req.params.designId),
+        body: req.body,
+        by: user ? user.name : "",
+        meta: requestMeta(req)
       });
-      void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "design.saved", {
-        designId,
-        name: meta.name,
-        layers: meta.layers,
-        by: user.name,
-        source: "web"
-      });
-      return reply.send({ design: meta });
+      if (!result.ok) return designFailure(reply, result.failure);
+      return reply.send(result.value);
     }
   );
 
   app.delete<{ Params: { id: string; designId: string } }>("/api/projects/:id/designs/:designId", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "write");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const removed = await ctx.designs.remove(project.id, decodeURIComponent(req.params.designId));
-    if (removed) await events.record(user.id, "design.deleted", { project: project.id }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, removed });
+    const result = await ctx.designService.remove({
+      actorId: user ? user.id : "",
+      projectId: req.params.id,
+      rawDesignId: req.params.designId,
+      meta: requestMeta(req)
+    });
+    if (!result.ok) return designFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   /* Version history: every replaced copy of a design is kept, and an earlier one
      can be put back (the copy it replaces is archived too, so nothing is lost). */
   app.get<{ Params: { id: string; designId: string } }>("/api/projects/:id/designs/:designId/versions", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    return reply.send({ versions: await ctx.designs.listVersions(project.id, decodeURIComponent(req.params.designId)) });
+    const result = await ctx.designService.versions(user ? user.id : "", req.params.id, req.params.designId);
+    if (!result.ok) return designFailure(reply, result.failure);
+    return reply.send(result.value);
   });
 
   app.get<{ Params: { id: string; designId: string; versionNo: string } }>(
     "/api/projects/:id/designs/:designId/versions/:versionNo",
     async (req, reply) => {
       const user = await currentUser(req);
-      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-      const access = await projectFor(user.id, req.params.id, "read");
-      if (access.status) return projectFailure(reply, access.status);
-      const project = access.project;
-      const versionNo = Number.parseInt(req.params.versionNo, 10);
-      const found = await ctx.designs.loadVersion(project.id, decodeURIComponent(req.params.designId), versionNo);
-      if (!found) return fail(reply, 404, "这个版本不存在", "not_found");
-      return reply.send(found.payload);
+      const result = await ctx.designService.version(user ? user.id : "", req.params.id, req.params.designId, req.params.versionNo);
+      if (!result.ok) return designFailure(reply, result.failure);
+      return reply.send(result.value.design);
     }
   );
 
@@ -909,43 +765,16 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     "/api/projects/:id/designs/:designId/versions/:versionNo/restore",
     async (req, reply) => {
       const user = await currentUser(req);
-      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-      const access = await projectFor(user.id, req.params.id, "write");
-      if (access.status) return projectFailure(reply, access.status);
-      const project = access.project;
-      const designId = decodeURIComponent(req.params.designId);
-      const versionNo = Number.parseInt(req.params.versionNo, 10);
-      const found = await ctx.designs.loadVersion(project.id, designId, versionNo);
-      if (!found) return fail(reply, 404, "这个版本不存在", "not_found");
-      const meta = await ctx.designs.save(
-        project.id,
-        null,
-        {
-          id: designId,
-          name: found.meta.name,
-          format: found.meta.format,
-          parserVersion: found.meta.parserVersion,
-          artboards: found.meta.artboards,
-          layers: found.meta.layers,
-          body: found.payload
-        },
-        now()
-      );
-      await events.record(user.id, "design.restored", { project: project.id, id: designId, version: versionNo }, now(), project.id, requestMeta(req));
-      await notifyTeam(project.team_id, {
-        kind: "version.restored",
-        projectId: project.id,
-        designId,
-        payload: { projectName: project.name, name: found.meta.name, version: versionNo, by: user.name },
-        exceptUserId: user.id
+      const result = await ctx.designService.restore({
+        actorId: user ? user.id : "",
+        projectId: req.params.id,
+        rawDesignId: req.params.designId,
+        rawVersionNo: req.params.versionNo,
+        by: user ? user.name : "",
+        meta: requestMeta(req)
       });
-      void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "design.restored", {
-        designId,
-        version: versionNo,
-        name: found.meta.name,
-        by: user.name
-      });
-      return reply.send({ design: meta, restoredFrom: versionNo });
+      if (!result.ok) return designFailure(reply, result.failure);
+      return reply.send(result.value);
     }
   );
 }

@@ -658,6 +658,7 @@ function remoteTool(token) {
     const teamAuditKinds = await teamAgent("get_team_audit", { teamId: newTeamId, kind: "team.created" });
     const transferred = await teamAgent("transfer_team_owner", { teamId: newTeamId, userId: secondId });
     const afterTransfer = await as(secondTeamToken)("get_team", { teamId: newTeamId });
+    const teamAuditNoScope = await as(personToken)("get_team_audit", { teamId: newTeamId });
     const v1Team = await request("GET", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), teamToken);
     const v1TeamPatch = await request("PATCH", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), teamToken, { name: "Agent 改名的团队" });
     const v1TeamForbidden = await request("PATCH", "/api/v1/teams/" + encodeURIComponent(newTeamId || ""), personToken, { name: "越权" });
@@ -740,6 +741,10 @@ function remoteTool(token) {
     const v1MemberBadRole = await request("PATCH", "/api/v1/projects/mcp-proj/members/" + secondId, manageToken, { role: "boss" });
     const v1MemberLeave = await request("DELETE", "/api/v1/projects/mcp-proj/members/" + secondId, secondWriteToken);
     const v1MemberRejoin = await request("POST", "/api/v1/projects/mcp-proj/members", manageToken, { account: "second@example.com", role: "editor" });
+    const secondManageMade = await request("POST", "/api/me/tokens", secondSession, { name: "第二位成员管理令牌", scopes: ["read", "manage"] });
+    const secondManageToken = secondManageMade.json && secondManageMade.json.token;
+    const v1MemberLeaveManage = await request("DELETE", "/api/v1/projects/mcp-proj/members/" + secondId, secondManageToken);
+    const v1MemberRejoinAgain = await request("POST", "/api/v1/projects/mcp-proj/members", manageToken, { account: "second@example.com", role: "editor" });
 
     results.projectMembers = {
       list: membersBefore.isError ? membersBefore.text : "",
@@ -758,14 +763,17 @@ function remoteTool(token) {
         denied: v1MemberDenied.status,
         badRole: v1MemberBadRole.status,
         leave: v1MemberLeave.status,
-        rejoin: v1MemberRejoin.status
+        rejoin: v1MemberRejoin.status,
+        leaveManage: v1MemberLeaveManage.status,
+        rejoinAgain: v1MemberRejoinAgain.status
       }
     };
 
     /* Designs, audit, slice downloads and webhook delivery controls through the tools: delete a design with a
        write token, read a project's audit (managers only), read slice cache and download slices as base64
        (download scope), test a webhook, list and resend a delivery, then clear the history. */
-    const projectAudit = await as(apiToken)("get_project_audit", { limit: 10, kind: "project.created" });
+    const projectAudit = await as(manageToken)("get_project_audit", { limit: 10, kind: "project.created" });
+    const projectAuditScopeDenied = await as(apiToken)("get_project_audit", { limit: 10 });
     const projectAuditDenied = await as(secondWriteToken)("get_project_audit", { projectId: "mcp-proj" });
     const designDeleted = await as(writeToken)("delete_design", { designId: "mcp-design-2" });
     const designDeleteDenied = await as(apiToken)("delete_design", { designId: "mcp-design-2" });
@@ -799,6 +807,7 @@ function remoteTool(token) {
 
     results.designAndSlices = {
       audit: projectAudit.isError ? projectAudit.text : "",
+      auditScopeDenied: projectAuditScopeDenied.text,
       auditDenied: projectAuditDenied.text,
       designDeleted: designDeleted.isError ? designDeleted.text : "",
       designDeleteDenied: designDeleteDenied.text,
@@ -1075,9 +1084,11 @@ function remoteTool(token) {
         v1Members.status === 200 && v1MemberDenied.status === 403 && v1MemberDenied.json.error.code === "forbidden" &&
         v1MemberBadRole.status === 400 && v1MemberBadRole.json.error.code === "bad_role" &&
         v1MemberLeave.status === 200 && v1MemberRejoin.status === 201 &&
-        v1MemberRejoin.json.member && v1MemberRejoin.json.member.role === "editor",
+        v1MemberRejoin.json.member && v1MemberRejoin.json.member.role === "editor" &&
+        v1MemberLeaveManage.status === 200 && v1MemberRejoinAgain.status === 201,
       designAndSliceTools: !projectAudit.isError && projectAudit.data.total >= 1 &&
         projectAudit.data.events.length >= 1 && projectAudit.data.events.every((item) => item.kind === "project.created") &&
+        projectAuditScopeDenied.isError && projectAuditScopeDenied.text.includes("项目管理权限") &&
         projectAuditDenied.isError && projectAuditDenied.text.includes("只有项目管理员") &&
         !designDeleted.isError && designDeleted.data.ok === true && designDeleted.data.removed === true &&
         designDeleteDenied.isError && designDeleteDenied.text.includes("写入权限") &&
@@ -1109,6 +1120,7 @@ function remoteTool(token) {
         v1Inbox.status === 200 && v1Inbox.json.unread === 0 && v1InboxMark.status === 200 &&
         v1InboxMark.json.ok === true,
       teamPermissions: teamNeedsScope.isError && teamNeedsScope.text.includes("团队管理权限") &&
+        teamAuditNoScope.isError && teamAuditNoScope.text.includes("团队管理权限") &&
         teamByProjectToken.isError && teamByProjectToken.text.includes("账号级") &&
         memberCannotUpdate.isError && memberCannotUpdate.text.includes("只有管理员可以修改团队设置") &&
         v1TeamsByProjectToken.status === 403 && v1TeamsByProjectToken.json.error.code === "project_token" &&

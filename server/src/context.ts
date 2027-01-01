@@ -26,6 +26,9 @@ import { createNotificationService, type NotificationService } from "./services/
 import { createComponentService, type ComponentService } from "./services/components";
 import { createProjectMemberService, type ProjectMemberService } from "./services/project-members";
 import { createShareService, type ShareService } from "./services/shares";
+import { createDesignService, type DesignService } from "./services/designs";
+import { createProjectTokenService, type ProjectTokenService } from "./services/project-tokens";
+import { createProjectWebhookService, type ProjectWebhookService } from "./services/project-webhooks";
 import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
@@ -63,6 +66,9 @@ export interface Context {
   componentService: ComponentService;
   projectMemberService: ProjectMemberService;
   shareService: ShareService;
+  designService: DesignService;
+  projectTokenService: ProjectTokenService;
+  projectWebhookService: ProjectWebhookService;
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
@@ -120,6 +126,8 @@ export async function createContext(): Promise<Context> {
       });
     }
   });
+  const designService = createDesignService({ projects, teams, designs, events, notifier, webhook });
+  const projectWebhookService = createProjectWebhookService({ webhook, events });
   const comments = commentsRepo(db);
   const commentService = createCommentService({ comments, users, events, teams, projects, notifier, webhook });
   const files = filesRepo(db);
@@ -136,6 +144,7 @@ export async function createContext(): Promise<Context> {
   const resourceService = createResourceService({ projects, designs });
   const tokens = tokensRepo(db);
   const tokenService = createTokenService({ tokens, events });
+  const projectTokenService = createProjectTokenService({ tokens, tokenService });
   const slices = createSliceService({ designs, dataDir: config.dataDir, renderer });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
@@ -172,6 +181,9 @@ export async function createContext(): Promise<Context> {
     componentService,
     projectMemberService,
     shareService,
+    designService,
+    projectTokenService,
+    projectWebhookService,
     trashService,
     searchService,
     resourceService,

@@ -79,7 +79,7 @@ const TOOLS = [
   {
     name: "get_project_audit",
     title: "Get project audit",
-    description: "Read who opened, downloaded, shared or changed a project. Requires the token owner to be a project manager (team owner/admin, project manager or creator).",
+    description: "Read who opened, downloaded, shared or changed a project. Requires manage scope and the token owner to be a project manager (team owner/admin, project manager or creator).",
     inputSchema: {
       type: "object",
       properties: {
@@ -193,7 +193,7 @@ const TOOLS = [
   {
     name: "remove_project_member",
     title: "Remove project member",
-    description: "Remove one member from a project. Removing someone else takes manage scope; leaving the project yourself takes write scope. The creator cannot be removed.",
+    description: "Remove one member from a project. Removing someone else takes manage scope; leaving the project yourself takes write or manage scope. The creator cannot be removed.",
     inputSchema: {
       type: "object",
       properties: {
@@ -650,11 +650,14 @@ const TOOLS = [
   {
     name: "list_component_library",
     title: "List component library",
-    description: "List component candidates mined from the designs the account can open, with ignored and confirmed flags, team groups, stats and projects. Needs an account-level token; teamId narrows the library to one team.",
+    description: "List component candidates mined from the designs the account can open, with ignored and confirmed flags, team groups, stats and projects. Paged: defaults to 50 candidates (maximum 200) and says total and hasMore; q filters by name or key. Needs an account-level token; teamId narrows the library to one team.",
     inputSchema: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." }
+        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." },
+        q: { type: "string", description: "Only candidates whose name or key contains this text (case-insensitive)." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Candidates per page; default 50, maximum 200." },
+        offset: { type: "integer", minimum: 0, description: "Candidates to skip; default 0." }
       }
     },
     annotations: { readOnlyHint: true }
@@ -1037,7 +1040,7 @@ const TOOLS = [
   {
     name: "list_team_invites",
     title: "List team invitations",
-    description: "List pending invitations to the team. Requires an account-level token and the admin role or higher.",
+    description: "List pending invitations to the team. Requires an account-level token with team scope and the admin role or higher.",
     inputSchema: {
       type: "object",
       properties: { teamId: { type: "string" } },
@@ -1062,7 +1065,7 @@ const TOOLS = [
   {
     name: "list_team_join_links",
     title: "List team join links",
-    description: "List a team's invitation links with their role, expiry and whether they are active. Requires an account-level token and the admin role or higher.",
+    description: "List a team's invitation links with their role, expiry and whether they are active. Requires an account-level token with team scope and the admin role or higher.",
     inputSchema: {
       type: "object",
       properties: { teamId: { type: "string" } },
@@ -1135,7 +1138,7 @@ const TOOLS = [
   {
     name: "list_team_join_requests",
     title: "List team join requests",
-    description: "List requests to join the team, pending by default. Requires an account-level token and the admin role or higher.",
+    description: "List requests to join the team, pending by default. Requires an account-level token with team scope and the admin role or higher.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1177,7 +1180,7 @@ const TOOLS = [
   {
     name: "get_team_access",
     title: "Get team access matrix",
-    description: "See which team members have which role in each project. Requires an account-level token and the admin role or higher.",
+    description: "See which team members have which role in each project. Requires an account-level token with team scope and the admin role or higher.",
     inputSchema: {
       type: "object",
       properties: { teamId: { type: "string" } },
@@ -1188,7 +1191,7 @@ const TOOLS = [
   {
     name: "get_team_audit",
     title: "Get team audit",
-    description: "Read the team's cross-project audit events, including projects that were purged, with the team's members and projects for filtering. Requires an account-level token and the admin role or higher.",
+    description: "Read the team's cross-project audit events, including projects that were purged, with the team's members and projects for filtering. Requires an account-level token with team scope and the admin role or higher.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1867,7 +1870,9 @@ async function callTool(api, name, args) {
   }
   if (name === "list_component_library") {
     const query = new URLSearchParams();
-    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    for (const key of ["teamId", "q", "limit", "offset"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") query.set(key, String(input[key]));
+    }
     const text = query.toString();
     return api.request("/api/v1/components" + (text ? "?" + text : ""));
   }
