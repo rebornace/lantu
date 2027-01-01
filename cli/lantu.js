@@ -119,6 +119,15 @@ async function projectId(cfg, input) {
   return project.id;
 }
 
+async function teamId(cfg, input) {
+  const explicit = String(input.team || "").trim();
+  if (explicit) return explicit;
+  const payload = await request(cfg, "/api/v1/teams");
+  const team = payload.teams && payload.teams[0];
+  if (!team) throw new Error("这个账号还没有加入团队");
+  return team.id;
+}
+
 function ensureOut(input) {
   const dir = path.resolve(input.out || "lantu-export");
   fs.mkdirSync(dir, { recursive: true });
@@ -153,6 +162,10 @@ async function main() {
       "  node cli/lantu.js whoami",
       "  node cli/lantu.js logout",
       "  node cli/lantu.js projects",
+      "  node cli/lantu.js teams",
+      "  node cli/lantu.js team-members [--team <tid>]",
+      "  node cli/lantu.js team-invites [--team <tid>]",
+      "  node cli/lantu.js notifications [--read] [--ids id1,id2]",
       "  node cli/lantu.js designs --project <pid>",
       "  node cli/lantu.js comments --project <pid>",
       "  node cli/lantu.js components --project <pid> [--out dir] [--json]",
@@ -163,7 +176,11 @@ async function main() {
       "  node cli/lantu.js import --project <pid> --dir <designs 目录>",
       "  node cli/lantu.js slices --project <pid> --design <designId> [--board 0] [--mode auto|board|manual|marked] [--marked]",
       "      [--render auto|plate|full] [--scales 1,2,3] [--box name:x,y,w,h ...] [--timeout 180] [--out dir]",
-      "  node cli/lantu.js pull --project <pid> [--out dir] [--files] [--delivery]"
+      "  node cli/lantu.js pull --project <pid> [--out dir] [--files] [--delivery]",
+      "  node cli/lantu.js project-members --project <pid>",
+      "  node cli/lantu.js project-tokens --project <pid>",
+      "  node cli/lantu.js webhook --project <pid>",
+      "  node cli/lantu.js webhook-deliveries --project <pid> [--limit 20] [--event design.saved] [--ok 1|0]"
     ].join("\n"));
     return;
   }
@@ -209,7 +226,96 @@ async function main() {
     return;
   }
 
+  if (input.command === "teams") {
+    const payload = await request(cfg, "/api/v1/teams");
+    (payload.teams || []).forEach((team) => console.log(team.id + "\t" + team.role + "\t" + team.name));
+    return;
+  }
+
+  if (input.command === "team-members") {
+    const team = await teamId(cfg, input);
+    const payload = await request(cfg, "/api/v1/teams/" + encodeURIComponent(team) + "/members");
+    (payload.members || []).forEach((member) => {
+      console.log(member.userId + "\t" + member.role + "\t" + member.name + "\t" + member.account +
+        (Array.isArray(member.groups) && member.groups.length ? "\t" + member.groups.join(",") : ""));
+    });
+    return;
+  }
+
+  if (input.command === "team-invites") {
+    const team = await teamId(cfg, input);
+    const payload = await request(cfg, "/api/v1/teams/" + encodeURIComponent(team) + "/invites");
+    const invites = payload.invites || [];
+    if (!invites.length) console.log("没有待接受的邀请");
+    invites.forEach((invite) => console.log(invite.id + "\t" + invite.role + "\t" + invite.account + "\t" + invite.createdAt));
+    return;
+  }
+
+  if (input.command === "notifications") {
+    if (input.read) {
+      const body = {};
+      if (input.ids) body.ids = String(input.ids).split(",").map((id) => id.trim()).filter(Boolean);
+      const result = await request(cfg, "/api/v1/notifications/read", { method: "POST", body });
+      console.log("已读 " + (result.changed || 0) + " 条，未读 " + (result.unread || 0) + " 条");
+      return;
+    }
+    const payload = await request(cfg, "/api/v1/notifications");
+    console.log("未读 " + (payload.unread || 0) + " 条");
+    (payload.notifications || []).forEach((note) => {
+      console.log(note.id + "\t" + (note.readAt ? "已读" : "未读") + "\t" + note.kind + "\t" + note.createdAt);
+    });
+    return;
+  }
+
   const pid = await projectId(cfg, input);
+
+  if (input.command === "project-members") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/members");
+    (payload.members || []).forEach((member) => {
+      console.log(member.userId + "\t" + member.role + "\t" + member.name + "\t" + member.account);
+    });
+    if (payload.me) console.log("我\t" + (payload.me.role || "-") + "\t" + (payload.me.canManage ? "可管理" : "仅查看"));
+    return;
+  }
+
+  if (input.command === "project-tokens") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/tokens");
+    (payload.tokens || []).forEach((token) => {
+      const scopes = Array.isArray(token.scopes) ? token.scopes.join(",") : "";
+      const expiry = token.expiresAt ? token.expiresAt.slice(0, 10) : "永久";
+      const revoked = token.revokedAt ? "\t已撤销" : "";
+      console.log(token.id + "\t" + token.name + "\t" + scopes + "\t" + expiry + revoked);
+    });
+    return;
+  }
+
+  if (input.command === "webhook") {
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook");
+    const hook = payload.webhook;
+    if (!hook) {
+      console.log("尚未配置 Webhook");
+      return;
+    }
+    console.log("地址\t" + hook.url);
+    console.log("状态\t" + (hook.enabled ? "已启用" : "已停用") + "\t格式 " + hook.format);
+    console.log("事件\t" + (Array.isArray(hook.events) ? hook.events.join(",") : ""));
+    return;
+  }
+
+  if (input.command === "webhook-deliveries") {
+    const params = new URLSearchParams();
+    for (const key of ["limit", "event", "ok"]) {
+      if (input[key] !== undefined && input[key] !== "true" && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook/deliveries" + (query ? "?" + query : ""));
+    const rows = payload.deliveries || [];
+    if (!rows.length) console.log("暂无投递记录");
+    rows.forEach((row) => {
+      console.log(row.id + "\t" + (row.ok ? "成功" : "失败") + "\t" + row.status + "\t" + row.event + "\t" + row.at);
+    });
+    return;
+  }
 
   if (input.command === "designs") {
     const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/designs");

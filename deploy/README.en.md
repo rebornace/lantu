@@ -115,7 +115,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
 
 This produces `backups/<time>/lantu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; the latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
 
-Backups are not encrypted and contain accounts, password hashes, comments, and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
+Backups are unencrypted by default and contain accounts, password hashes, comments and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. You can also set `BACKUP_ENCRYPTION_KEY` in `.env.production` to encrypt backups with AES-256-GCM; restoring requires the same passphrase. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
 
 ### Off-site backup (S3-compatible)
 
@@ -256,7 +256,7 @@ Database migrations run automatically at startup. Take a backup before upgrading
 - `CORS_ORIGIN` is fixed to `https://your-domain` and no longer reflects arbitrary origins.
 - Registration is closed by default; the first account creates the team and the rest join by invitation.
 - Same-origin real-time notifications use HttpOnly cookies and never put session tokens in SSE URLs.
-- Login sessions and API tokens are stored in the database only as SHA-256 hashes, so database or backups cannot be used to sign in directly; backup files themselves are not encrypted, see “Data and backups”.
+- Login sessions and API tokens are stored in the database only as SHA-256 hashes, so database or backups cannot be used to sign in directly; backups are unencrypted by default and encrypted when `BACKUP_ENCRYPTION_KEY` is set, see “Data and backups”.
 - Share password failures lock for 60 seconds after 5 consecutive failures; uploaded active content such as HTML/SVG is forced to download, and only PNG/JPG/WebP/GIF/AVIF may display inline.
 - Write endpoints are rate-limited by IP bucket: login/register 20/min, comments 60, uploads/shares/project creation 30, designs 120, other writes 180; exceeding returns 429 with `Retry-After`.
 - The container entrypoint fixes ownership of `/data` and `/backups`, then runs the main process as `node` (uid 1000) via `gosu`; backup/restore commands explicitly pass `--user node`.

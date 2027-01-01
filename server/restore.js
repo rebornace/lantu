@@ -10,12 +10,14 @@
 
 const fs = require("fs");
 const path = require("path");
+const { decryptFileTo, decryptTree } = require("./backup-crypto");
 
 const root = path.join(__dirname, "..");
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
 const dbPath = process.env.DB_PATH || path.join(dataDir, "lantu.sqlite");
 const storageDir = process.env.STORAGE_DIR || path.join(dataDir, "files");
 const storageDriver = (process.env.STORAGE_DRIVER || "local").toLowerCase();
+const encryptionKey = String(process.env.BACKUP_ENCRYPTION_KEY || "").trim();
 
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
@@ -26,7 +28,7 @@ function fail(message) {
   process.exit(1);
 }
 
-function main() {
+async function main() {
   const backupArg = process.argv[2];
   if (!backupArg || backupArg.startsWith("--")) {
     fail("用法: node server/restore.js <备份目录> --yes");
@@ -46,6 +48,8 @@ function main() {
   const dbName = manifest.database || "lantu.sqlite";
   const dbBackup = path.join(backupDir, dbName);
   if (!fs.existsSync(dbBackup)) fail("备份里没有数据库: " + dbBackup);
+  const encrypted = manifest.encrypted === true;
+  if (encrypted && !encryptionKey) fail("这个备份已加密，请设置 BACKUP_ENCRYPTION_KEY 后再恢复");
 
   fs.mkdirSync(dataDir, { recursive: true });
   const at = stamp();
@@ -54,12 +58,16 @@ function main() {
     fs.copyFileSync(dbPath, keep);
     console.log("当前数据库已另存: " + keep);
   }
-  fs.copyFileSync(dbBackup, dbPath);
+  if (encrypted) {
+    await decryptFileTo(dbBackup, dbPath, encryptionKey);
+  } else {
+    fs.copyFileSync(dbBackup, dbPath);
+  }
   for (const suffix of ["-wal", "-shm"]) {
     const side = dbPath + suffix;
     if (fs.existsSync(side)) fs.rmSync(side, { force: true });
   }
-  console.log("数据库已恢复: " + dbPath);
+  console.log("数据库已恢复: " + dbPath + (encrypted ? "（已解密）" : ""));
 
   const filesBackup = path.join(backupDir, "files");
   if (storageDriver === "local" && fs.existsSync(filesBackup)) {
@@ -68,8 +76,12 @@ function main() {
       fs.renameSync(storageDir, keep);
       console.log("当前文件目录已另存: " + keep);
     }
-    fs.cpSync(filesBackup, storageDir, { recursive: true });
-    console.log("文件目录已恢复: " + storageDir);
+    if (encrypted) {
+      await decryptTree(filesBackup, storageDir, encryptionKey);
+    } else {
+      fs.cpSync(filesBackup, storageDir, { recursive: true });
+    }
+    console.log("文件目录已恢复: " + storageDir + (encrypted ? "（已解密）" : ""));
   } else if (storageDriver !== "local") {
     console.log("对象存储为 " + storageDriver + "，本次只恢复数据库；桶里的文件请用版本控制/快照恢复。");
   } else {
@@ -80,4 +92,7 @@ function main() {
   console.log("现在可以重新启动服务端。");
 }
 
-main();
+main().catch((error) => {
+  console.error("恢复失败: " + ((error && error.message) || error));
+  process.exit(1);
+});

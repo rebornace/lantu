@@ -8,6 +8,10 @@
    consistent database snapshot. Local files are copied as-is; with S3/OSS,
    enable bucket versioning or a lifecycle copy instead (the manifest says so).
 
+   Optional encryption:
+     BACKUP_ENCRYPTION_KEY=...   encrypts every backup file with AES-256-GCM
+                                 (restore needs the same key)
+
    Optional offsite copy (S3-compatible):
      BACKUP_S3_BUCKET=lantu-backups
      BACKUP_S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com
@@ -25,12 +29,14 @@
 const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
+const { encryptFileInPlace, encryptTreeInPlace } = require("./backup-crypto");
 
 const root = path.join(__dirname, "..");
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
 const dbPath = process.env.DB_PATH || path.join(dataDir, "lantu.sqlite");
 const storageDir = process.env.STORAGE_DIR || path.join(dataDir, "files");
 const storageDriver = (process.env.STORAGE_DRIVER || "local").toLowerCase();
+const encryptionKey = String(process.env.BACKUP_ENCRYPTION_KEY || "").trim();
 const startedAt = new Date().toISOString();
 let outDirForStatus = "";
 
@@ -214,6 +220,17 @@ async function main() {
     storage = walkSize(path.join(outDir, "files"));
   }
 
+  const encrypted = Boolean(encryptionKey);
+  if (encrypted) {
+    await encryptFileInPlace(path.join(outDir, "lantu.sqlite"), encryptionKey);
+    if (storageDriver === "local" && fs.existsSync(path.join(outDir, "files"))) {
+      await encryptTreeInPlace(path.join(outDir, "files"), encryptionKey);
+    }
+  }
+  const storedStorage = encrypted && storageDriver === "local" && fs.existsSync(path.join(outDir, "files"))
+    ? walkSize(path.join(outDir, "files"))
+    : storage;
+
   let version = "1.0.0";
   try {
     version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version || version;
@@ -229,14 +246,16 @@ async function main() {
     database: "lantu.sqlite",
     storageDriver,
     storageIncluded: storageDriver === "local",
+    encrypted,
+    encryption: encrypted ? "aes-256-gcm" : null,
     files: storage.files,
     fileBytes: storage.bytes,
     remote: remoteConfig
       ? { bucket: remoteConfig.bucket, prefix: remoteConfig.prefix + snapshot + "/", keep: remoteConfig.keep }
       : null,
     note: storageDriver === "local"
-      ? "数据库快照 + files/ 原始对象文件"
-      : "只包含数据库快照；对象存储请开启版本控制或另行复制桶"
+      ? "数据库快照 + files/ 原始对象文件" + (encrypted ? "（已加密）" : "")
+      : "只包含数据库快照；对象存储请开启版本控制或另行复制桶" + (encrypted ? "（已加密）" : "")
   };
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
 
@@ -255,11 +274,12 @@ async function main() {
     removedLocal = pruneLocal(path.join(root, "backups"), Math.max(1, Number(process.env.BACKUP_KEEP) || 30));
   }
 
-  const totalBytes = fs.statSync(path.join(outDir, "lantu.sqlite")).size + storage.bytes;
+  const totalBytes = fs.statSync(path.join(outDir, "lantu.sqlite")).size + storedStorage.bytes;
   const status = writeStatus({
     ok: true,
     finishedAt: new Date().toISOString(),
     outDir,
+    encrypted,
     remote,
     removedLocal,
     files: storage.files,
@@ -268,6 +288,7 @@ async function main() {
   console.log(JSON.stringify({
     ok: true,
     outDir,
+    encrypted,
     databaseBytes: fs.statSync(path.join(outDir, "lantu.sqlite")).size,
     files: storage.files,
     totalBytes,

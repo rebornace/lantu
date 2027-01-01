@@ -115,6 +115,28 @@ lantu-export/
 
 `import` 只接受已经解析好的设计稿 JSON（和 `export` / `pull` 的输出相同），不会在服务端解析 Sketch/PSD/Figma 原文件。写入 Token 覆盖同名设计稿时会保留历史版本。
 
+### 管理查看命令
+
+CLI 以交付流水线和只读检查为主；完整的团队、成员、Token 等修改操作请用 v1 API 或 MCP。以下命令需要账号级 Token（`project-*` 与 `webhook*` 也可用对应项目 Token，权限按接口要求）：
+
+```bash
+# 账号所在团队、角色与成员（账号级 Token）
+node cli/lantu.js teams
+node cli/lantu.js team-members --team <teamId>
+node cli/lantu.js team-invites --team <teamId>
+
+# 通知：查看未读数、标记已读（加 --ids 只标记指定通知）
+node cli/lantu.js notifications
+node cli/lantu.js notifications --read
+node cli/lantu.js notifications --read --ids ntf_xxx,ntf_yyy
+
+# 项目成员、项目 Token、Webhook 与投递记录
+node cli/lantu.js project-members --project <pid>
+node cli/lantu.js project-tokens --project <pid>
+node cli/lantu.js webhook --project <pid>
+node cli/lantu.js webhook-deliveries --project <pid> --limit 20
+```
+
 ## 5. v1 API
 
 所有请求带：

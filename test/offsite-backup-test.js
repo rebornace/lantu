@@ -106,7 +106,8 @@ function run(args, env) {
       BACKUP_S3_SECRET_KEY: "test",
       BACKUP_S3_FORCE_PATH_STYLE: "1",
       BACKUP_S3_PREFIX: prefix,
-      BACKUP_REMOTE_KEEP: "2"
+      BACKUP_REMOTE_KEEP: "2",
+      BACKUP_ENCRYPTION_KEY: "offsite test passphrase"
     });
 
     const snapshots = ["2026-01-01T00-00-00", "2026-01-02T00-00-00", "2026-01-03T00-00-00"];

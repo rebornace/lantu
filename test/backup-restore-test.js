@@ -155,6 +155,37 @@ const b64 = (value) => Buffer.from(String(value), "utf8").toString("base64url");
     results.preRestoreCopies = fs.readdirSync(dataDir).filter((name) => name.indexOf("pre-restore") > -1);
     await stopServer();
 
+    /* Optional encryption: backup with a key, restore without the key is refused, with the key works. */
+    const encryptedDir = path.join(temp, "backup-encrypted");
+    const encryptedEnv = Object.assign({}, env, { BACKUP_ENCRYPTION_KEY: "backup test passphrase" });
+    const encryptedBackup = spawnSync(process.execPath, [path.join(appDir, "server", "backup.js"), encryptedDir], {
+      cwd: appDir, env: encryptedEnv, encoding: "utf8"
+    });
+    const encryptedManifest = fs.existsSync(path.join(encryptedDir, "manifest.json"))
+      ? JSON.parse(fs.readFileSync(path.join(encryptedDir, "manifest.json"), "utf8")) : null;
+    const encryptedHeader = fs.existsSync(path.join(encryptedDir, "lantu.sqlite"))
+      ? fs.readFileSync(path.join(encryptedDir, "lantu.sqlite")).subarray(0, 9).toString("utf8") : "";
+    const restoreNoKey = spawnSync(process.execPath, [path.join(appDir, "server", "restore.js"), encryptedDir, "--yes"], {
+      cwd: appDir, env, encoding: "utf8"
+    });
+    const restoreEncrypted = spawnSync(process.execPath, [path.join(appDir, "server", "restore.js"), encryptedDir, "--yes"], {
+      cwd: appDir, env: encryptedEnv, encoding: "utf8"
+    });
+    const fourth = startServer();
+    await waitForServer(fourth);
+    const encryptedList = (await request("GET", "/api/projects", token)).json.projects.map((p) => p.id).sort();
+    const encryptedFile = await request("GET", "/api/projects/before-backup/files/" + fileId + "/content", token);
+    await stopServer();
+    results.encrypted = {
+      backupStatus: encryptedBackup.status,
+      manifest: encryptedManifest,
+      header: encryptedHeader,
+      noKey: { status: restoreNoKey.status, stderr: (restoreNoKey.stderr || "").slice(0, 200) },
+      restoreStatus: restoreEncrypted.status,
+      projects: encryptedList,
+      sameBytes: encryptedFile.status === 200 && Buffer.compare(encryptedFile.buffer, png) === 0
+    };
+
     results.checks = {
       backupCreated: results.backup.status === 0 && results.backup.hasDb === true &&
         results.backup.manifest && results.backup.manifest.files === 1 &&
@@ -170,7 +201,16 @@ const b64 = (value) => Buffer.from(String(value), "utf8").toString("base64url");
         results.after.metricsText.indexOf("lantu_up 1") > -1 &&
         results.after.metricsText.indexOf("lantu_backup_ok 1") > -1,
       oldDataKeptAside: results.preRestoreCopies.some((name) => name.indexOf("lantu.pre-restore") === 0) &&
-        results.preRestoreCopies.some((name) => name.indexOf("files.pre-restore") === 0)
+        results.preRestoreCopies.some((name) => name.indexOf("files.pre-restore") === 0),
+      encryptedBackup: results.encrypted.backupStatus === 0 &&
+        results.encrypted.manifest && results.encrypted.manifest.encrypted === true &&
+        results.encrypted.manifest.encryption === "aes-256-gcm" &&
+        results.encrypted.header === "LANTUENC1" &&
+        results.encrypted.noKey.status !== 0 &&
+        results.encrypted.noKey.stderr.includes("BACKUP_ENCRYPTION_KEY") &&
+        results.encrypted.restoreStatus === 0 &&
+        results.encrypted.projects.join(",") === "before-backup" &&
+        results.encrypted.sameBytes === true
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
     if (!results.ok) process.exitCode = 1;

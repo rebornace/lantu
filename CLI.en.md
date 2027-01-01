@@ -115,6 +115,28 @@ lantu-export/
 
 `import` accepts only pre-parsed design JSON (the same format produced by `export` / `pull`); it does not parse Sketch/PSD/Figma files on the server. Overwriting a design with a write token keeps version history.
 
+### Management views
+
+The CLI focuses on the delivery pipeline and read-only inspection; for full management edits (teams, members, tokens and so on) use the v1 API or MCP. These commands need an account-level token (`project-*` and `webhook*` also accept the matching project token, subject to the API's permission rules):
+
+```bash
+# Teams, roles and members (account-level token)
+node cli/lantu.js teams
+node cli/lantu.js team-members --team <teamId>
+node cli/lantu.js team-invites --team <teamId>
+
+# Notifications: unread count and marking read (--ids marks only those)
+node cli/lantu.js notifications
+node cli/lantu.js notifications --read
+node cli/lantu.js notifications --read --ids ntf_xxx,ntf_yyy
+
+# Project members, project tokens, webhook and deliveries
+node cli/lantu.js project-members --project <pid>
+node cli/lantu.js project-tokens --project <pid>
+node cli/lantu.js webhook --project <pid>
+node cli/lantu.js webhook-deliveries --project <pid> --limit 20
+```
+
 ## 5. v1 API
 
 Every request includes:

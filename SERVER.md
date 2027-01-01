@@ -210,7 +210,7 @@ docker run -p 8787:8787 \
 
 `docker-compose.yml` 里已经写好同样的挂载与环境变量；把 `S3_*` 填上就改用对象存储。
 
-环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`，以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
+环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`BACKUP_ENCRYPTION_KEY`、`RENDER_ENABLED`、`CHROME_PATH`，以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
 
 Figma 高清图缓存在 `DATA_DIR/figma-cache/`，默认上限 2GB；超过后自动删最旧的文件。`GET /api/figma/cache` 查看文件数与占用，`DELETE /api/figma/cache` 清空。缓存命中不需要 Figma 令牌，首次生成才需要。
 
@@ -231,7 +231,7 @@ npm run restore -- backups/2026-01-01 --yes
 
 `backup.js` 用 better-sqlite3 在线备份数据库，并把本地 `files/` 一起复制；`restore.js` 会先把当前数据库和文件目录改名成 `.pre-restore-<时间>`，再覆盖恢复。对象存储只备份数据库，桶请用版本控制/复制。配置 `BACKUP_S3_*` 后备份会自动上传到 S3 兼容桶并按份数清理旧快照，`restore-remote.js` 可下载最新/指定快照后恢复；结果写入 `DATA_DIR/backup-status.json`，供 `/api/health` 和 `/metrics` 读取。Docker 下的完整命令见 `deploy/README.md`。
 
-备份本身没有加密，也不要指望它加密：里面有账号、密码哈希、项目、评论和原始设计文件，等同于一份数据库加文件目录（会话和 API 令牌只存哈希，拿到备份也登录不了）。请把备份放在加密的磁盘或开了加密、访问受控的桶上，读取权限只给备份和恢复用得着的账号；要存到别处时先自己加密（例如 `age` 或 `gpg`）。
+备份默认不加密：里面有账号、密码哈希、项目、评论和原始设计文件，等同于一份数据库加文件目录（会话和 API 令牌只存哈希，拿到备份也登录不了）。设置 `BACKUP_ENCRYPTION_KEY` 后，`backup.js` 会用 AES-256-GCM 加密备份里的数据库和本地文件（`manifest.json` 保留为明文元数据，标记 `encrypted: true`），`restore.js` / `restore-remote.js` 恢复时必须设置同一个口令；口令丢失则备份无法恢复。不设置时也可把备份放到加密磁盘或开启服务端加密、访问受控的桶上，读取权限只给备份和恢复用得着的账号。
 
 ## 测试
 

@@ -25,4 +25,7 @@ The first public release is still being prepared. Main capabilities:
 - Design saves, project API tokens and project webhooks now also run through services (`services/designs.ts`, `services/project-tokens.ts`, `services/project-webhooks.ts`) shared by the page, the v1 API, plugins and MCP for validation, notifications, webhooks and audit; project audit needs manage scope and a project manager role, team management reads need team scope and an admin role, and leaving a project yourself accepts write or manage scope.
 - `list_component_library` and `GET /api/v1/components` gained paging and filtering: 50 candidates per page by default (maximum 200), `q` filters by name or key, and responses include `total`, `limit`, `offset` and `hasMore`.
 - External imports from Lanhu and Figma stay in the page, with their credentials never passing through MCP; the boundary is documented.
+- CLI gained management views: `teams`, `team-members`, `team-invites`, `notifications [--read] [--ids ...]`, `project-members`, `project-tokens`, `webhook` and `webhook-deliveries`, covered by the new `test:cli`.
+- The account token dialog now explains each scope (download, write, manage, team) and suggests granting the minimum needed.
+- Optional backup encryption: with `BACKUP_ENCRYPTION_KEY` set, `backup.js` encrypts the database and local files with AES-256-GCM, and `restore.js` / `restore-remote.js` require the same passphrase; behaviour is unchanged when unset.
 - Backups are unencrypted by default and should be kept somewhere with controlled access.

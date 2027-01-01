@@ -102,6 +102,7 @@
     "scan:components": "node --no-warnings test/component-scan.js",
     "test:repo-hygiene": "node --no-warnings test/repo-hygiene-test.js",
     "test:mcp": "node --no-warnings test/mcp-test.js",
+    "test:cli": "node --no-warnings test/cli-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },
   "dependencies": {
