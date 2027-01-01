@@ -688,6 +688,33 @@ function remoteTool(token) {
       }
     };
 
+    /* The inbox through the tools: list with unread count, mark one read, mark the rest read with no ids;
+       a read-only account token may watch but not mark, a project token may not look at an account's inbox. */
+    const readOnlyAccountMade = await request("POST", "/api/me/tokens", session, { name: "只读账号令牌", scopes: ["read"] });
+    const readOnlyAccountToken = readOnlyAccountMade.json && readOnlyAccountMade.json.token;
+    const inbox = await person("list_notifications");
+    const inboxData = inbox.data || {};
+    const unreadBefore = Number(inboxData.unread || 0);
+    const noteId = Array.isArray(inboxData.notifications) && inboxData.notifications[0] && inboxData.notifications[0].id;
+    const markedOne = await person("mark_notifications_read", { ids: [noteId] });
+    const inboxAfterOne = await person("list_notifications");
+    const markedAll = await person("mark_notifications_read", {});
+    const inboxAfterAll = await person("list_notifications");
+    const readOnlyList = await as(readOnlyAccountToken)("list_notifications");
+    const readOnlyMark = await as(readOnlyAccountToken)("mark_notifications_read", {});
+    const projectTokenInbox = await as(manageToken)("list_notifications");
+    const v1Inbox = await request("GET", "/api/v1/notifications", accountToken);
+    const v1InboxMark = await request("POST", "/api/v1/notifications/read", accountToken, { ids: [] });
+
+    results.notifications = {
+      list: inbox.isError ? inbox.text : "",
+      markOne: markedOne.isError ? markedOne.text : "",
+      markAll: markedAll.isError ? markedAll.text : "",
+      readOnlyMark: readOnlyMark.text,
+      projectToken: projectTokenInbox.text,
+      v1: { list: v1Inbox.status, mark: v1InboxMark.status }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -705,6 +732,7 @@ function remoteTool(token) {
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
         "list_account_tokens", "create_account_token", "revoke_account_token",
         "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources",
+        "list_notifications", "mark_notifications_read",
         "list_teams", "create_team", "get_team", "update_team", "transfer_team_owner",
         "list_team_members", "invite_team_member", "update_team_member_role", "remove_team_member", "set_team_member_groups",
         "list_team_groups", "create_team_group", "rename_team_group", "delete_team_group",
@@ -912,6 +940,17 @@ function remoteTool(token) {
         !teamAuditKinds.isError && teamAuditKinds.data.events.length >= 1 && teamAuditKinds.data.events.every((item) => item.kind === "team.created") &&
         !transferred.isError && transferred.data.ownerId === secondId &&
         !afterTransfer.isError && afterTransfer.data.team.role === "owner" && afterTransfer.data.team.ownerId === secondId,
+      notificationsWork: !inbox.isError && Array.isArray(inboxData.notifications) && inboxData.notifications.length > 0 &&
+        unreadBefore > 0 && Boolean(noteId) &&
+        !markedOne.isError && markedOne.data.changed === 1 && markedOne.data.unread === unreadBefore - 1 &&
+        !inboxAfterOne.isError && inboxAfterOne.data.unread === unreadBefore - 1 &&
+        !markedAll.isError && markedAll.data.ok === true &&
+        !inboxAfterAll.isError && inboxAfterAll.data.unread === 0 &&
+        markedAll.data.changed >= 0 &&
+        readOnlyMark.isError && readOnlyMark.text.includes("写入权限") &&
+        projectTokenInbox.isError && projectTokenInbox.text.includes("账号级") &&
+        v1Inbox.status === 200 && v1Inbox.json.unread === 0 && v1InboxMark.status === 200 &&
+        v1InboxMark.json.ok === true,
       teamPermissions: teamNeedsScope.isError && teamNeedsScope.text.includes("团队管理权限") &&
         teamByProjectToken.isError && teamByProjectToken.text.includes("账号级") &&
         memberCannotUpdate.isError && memberCannotUpdate.text.includes("只有管理员可以修改团队设置") &&

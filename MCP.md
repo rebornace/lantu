@@ -87,6 +87,8 @@ Authorization: Bearer ytk_xxx
 | `purge_project` | manage | 彻底删除回收站里的项目和文件，不可恢复（需要账号级 Token） |
 | `search` | 读 | 搜索项目名，设计稿的名、画板、图层、文字和颜色；项目 Token 搜它所属的项目，账号级 Token 搜能打开的全部项目 |
 | `get_resources` | 读 | 团队资源：跨项目汇总的真实颜色、字体、圆角、阴影和来源（需要账号级 Token） |
+| `list_notifications` | 读 | 账号最近的通知与未读数，最新的在前（需要账号级 Token） |
+| `mark_notifications_read` | 写 | 把指定的通知标为已读；不给 `ids` 时全部标为已读（需要账号级 Token） |
 | `list_teams` | 读 | 账号所在的团队及自己在每个团队的角色（需要账号级 Token） |
 | `create_team` | team | 新建团队，创建者成为所有者（需要账号级 Token） |
 | `get_team` | 读 | 团队详情：名称、所有者、加入审批、席位上限和自己的角色 |

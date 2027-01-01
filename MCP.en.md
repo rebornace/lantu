@@ -87,6 +87,8 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `purge_project` | manage | Remove a project from the trash for good, with its files; cannot be undone (needs an account-level token) |
 | `search` | read | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token every project it can reach |
 | `get_resources` | read | Team resources: real colours, fonts, corner radii and shadows across projects, with their sources (needs an account-level token) |
+| `list_notifications` | read | The account's most recent notifications, newest first, with the unread count (needs an account-level token) |
+| `mark_notifications_read` | write | Mark the given notifications read, or all of them when no `ids` are given (needs an account-level token) |
 | `list_teams` | read | The teams the account belongs to, with its role in each (needs an account-level token) |
 | `create_team` | team | Create a team; the account becomes its owner (needs an account-level token) |
 | `get_team` | read | Team details: name, owner, join approval, seat limit and the caller's role |

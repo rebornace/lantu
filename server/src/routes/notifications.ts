@@ -1,5 +1,4 @@
 import type { FastifyInstance } from "fastify";
-import { now } from "../db";
 import { bearerToken, fail } from "../http";
 import type { Context } from "../context";
 
@@ -12,21 +11,17 @@ export function notificationRoutes(app: FastifyInstance, ctx: Context) {
 
   app.get("/api/notifications", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const rows = await notifications.list(user.id);
-    return reply.send({
-      notifications: rows.map((row) => notifications.toPublic(row)),
-      unread: await notifications.unreadCount(user.id)
-    });
+    const result = await ctx.notificationService.list(user ? user.id : "");
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   app.post("/api/notifications/read", async (req, reply) => {
     const user = await caller(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { ids?: string[] };
-    const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 200) : null;
-    const changed = await notifications.markRead(user.id, ids, now());
-    return reply.send({ ok: true, changed, unread: await notifications.unreadCount(user.id) });
+    const result = await ctx.notificationService.markRead(user ? user.id : "", body.ids);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   /* Live channel: one text/event-stream per signed-in person. The session comes

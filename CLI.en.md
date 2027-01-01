@@ -139,6 +139,8 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
+| GET | `/api/v1/notifications` | The account's notifications and unread count (account-level token) |
+| POST | `/api/v1/notifications/read` | Mark notifications read, optionally only `ids` (account-level token with write scope) |
 | GET / POST | `/api/v1/teams` | Teams the account belongs to with roles / create a team (account-level token with team scope) |
 | GET / PATCH | `/api/v1/teams/:teamId` | Team details / change name and join approval, or transfer ownership with `ownerId` (team scope) |
 | GET / POST | `/api/v1/teams/:teamId/members` | Team members / invite or add a member (write needs team scope) |

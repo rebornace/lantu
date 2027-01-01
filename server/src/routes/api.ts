@@ -733,6 +733,12 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
             responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" }, "413": { description: "as=base64 时文件超过 8 MB" } }
           }
         },
+        "/api/v1/notifications": {
+          get: { summary: "账号的通知：最近 50 条与未读数（账号级 Token）", responses: { "200": { description: "{ notifications, unread }" }, "403": { description: "Token 属于某个项目" } } }
+        },
+        "/api/v1/notifications/read": {
+          post: { summary: "把通知标为已读（账号级 Token，需 write 权限）；不给 ids 时全部标为已读", requestBody: json({ type: "object", properties: { ids: { type: "array", items: { type: "string" }, description: "要标记的通知 id；不填为全部" } } }), responses: { "200": { description: "{ ok, changed, unread }" }, "403": { description: "Token 属于某个项目或没有 write 权限" } } }
+        },
         "/api/v1/teams": {
           get: { summary: "账号所在的团队及自己的角色（账号级 Token）", responses: { "200": { description: "团队列表" }, "403": { description: "Token 属于某个项目" } } },
           post: { summary: "新建团队（账号级 Token，需 team 权限）；创建者成为所有者", requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" } } }), responses: { "201": { description: "新团队" }, "400": { description: "名称为空" }, "403": { description: "Token 属于某个项目或没有 team 权限" } } }
@@ -828,6 +834,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/files</code>（上传需 write 权限：字节流或 JSON 的 contentBase64 / url）</li>
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
+<li><code>GET /api/v1/notifications</code>、<code>POST /api/v1/notifications/read</code>（账号级 Token；标记已读需 write 权限）</li>
 <li><code>GET|POST /api/v1/teams</code>（账号级 Token；新建需 team 权限）</li>
 <li><code>GET|PATCH /api/v1/teams/:teamId</code>（修改与移交所有者需 team 权限）</li>
 <li><code>GET|POST /api/v1/teams/:teamId/members</code>、<code>PATCH|DELETE …/members/:userId</code>、<code>PUT …/members/:userId/groups</code>（写需 team 权限）</li>
@@ -1360,6 +1367,24 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const token = await personToken(req, reply);
     if (!token) return;
     const result = await ctx.teamService.audit(token.user_id, req.params.teamId, req.query);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  /* A person's inbox, for an agent that watches comments, reviews and join requests. */
+  app.get("/api/v1/notifications", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.notificationService.list(token.user_id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/notifications/read", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.notificationService.markRead(token.user_id, body.ids);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     return reply.header("cache-control", "no-store").send(result.value);
   });

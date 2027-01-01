@@ -139,6 +139,8 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
+| GET | `/api/v1/notifications` | 账号的通知与未读数（账号级 Token） |
+| POST | `/api/v1/notifications/read` | 把通知标为已读，可传 `ids`；不传全部（账号级 Token，需 write 权限） |
 | GET / POST | `/api/v1/teams` | 账号所在的团队及角色 / 新建团队（账号级 Token，需 team 权限） |
 | GET / PATCH | `/api/v1/teams/:teamId` | 团队详情 / 修改名称与加入审批，或传 `ownerId` 移交所有者（需 team 权限） |
 | GET / POST | `/api/v1/teams/:teamId/members` | 团队成员 / 邀请或添加成员（写需 team 权限） |

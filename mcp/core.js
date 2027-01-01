@@ -545,6 +545,25 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "list_notifications",
+    title: "List notifications",
+    description: "List the most recent notifications for the account, newest first, with the unread count. Needs an account-level token.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "mark_notifications_read",
+    title: "Mark notifications read",
+    description: "Mark the given notifications read, or all of them when no ids are given. Needs an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ids: { type: "array", items: { type: "string" }, description: "Notification ids from list_notifications; leave out to mark all read." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
     name: "list_teams",
     title: "List teams",
     description: "List the teams the account belongs to, with the role it holds in each. Needs an account-level token.",
@@ -1438,6 +1457,15 @@ async function callTool(api, name, args) {
     const tokenId = requiredText(input.tokenId, "tokenId");
     return api.request("/api/v1/tokens/" + encode(tokenId), { method: "DELETE" });
   }
+  if (name === "list_notifications") return api.request("/api/v1/notifications");
+  if (name === "mark_notifications_read") {
+    const body = {};
+    if (input.ids !== undefined) {
+      if (!Array.isArray(input.ids)) throw new Error("ids must be an array");
+      body.ids = input.ids;
+    }
+    return api.request("/api/v1/notifications/read", { method: "POST", body });
+  }
   if (name === "list_teams") return api.request("/api/v1/teams");
   if (name === "create_team") {
     return api.request("/api/v1/teams", { method: "POST", body: { name: requiredText(input.name, "name") } });
@@ -1675,7 +1703,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }
