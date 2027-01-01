@@ -13,7 +13,7 @@ docker compose up -d --build
 # open http://localhost:8787
 ```
 
-Local compose shares the same compose project name and data volume (logical name `data` (the compose key), actual Docker volume name `lantu_data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
+Local compose shares the same compose project name and data volume (the compose key is `data` and the actual Docker volume name is `lantu_data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
 
 ## 0.1 Headless slicing and image size
 

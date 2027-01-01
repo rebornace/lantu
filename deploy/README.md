@@ -13,7 +13,7 @@ docker compose up -d --build
 # 打开 http://localhost:8787
 ```
 
-本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（逻辑名 `data`（compose 里的键名），Docker 里的实际卷名是 `lantu_data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
+本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（compose 里的卷键为 `data`，Docker 里的实际卷名是 `lantu_data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
 
 ## 0.1 Headless 切图与镜像大小
 

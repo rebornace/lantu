@@ -35,7 +35,7 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/lantu.sql
 | `comments` | Canvas comments: project, design, artboard index, percentage coordinates, body, author |
 | `shares` | Share link tokens and their projects |
 | `events` | Operation logs for accounts, projects, uploads, comments, etc. |
-| `design_search` | One search-index row per design: design/artboard/layer names, text, and colors; updated incrementally on save, backfilled for old data at startup |
+| `design_search` | One search-index row per design: design/artboard/layer names, text, and colors; updated incrementally on save |
 | `webhook_deliveries` | Webhook delivery records: event, status code, attempts, duration, failure reason, raw request body; the latest 100 records are kept per project |
 | `access_tokens` | Unified access tokens: project PAT, account-level PAT or user OAuth token, scopes, expiration, hash, and revocation |
 

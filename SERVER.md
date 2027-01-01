@@ -38,7 +38,7 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/lantu.s
 | `comments` | 画布评论：项目、设计稿、画板序号、百分比坐标、正文、作者 |
 | `shares` | 分享链接令牌与所属项目 |
 | `events` | 账号、项目、上传、评论等操作日志 |
-| `design_search` | 每个设计稿一行搜索索引：设计稿/画板/图层名、文字和颜色；保存时增量更新，旧数据启动时回填 |
+| `design_search` | 每个设计稿一行搜索索引：设计稿/画板/图层名、文字和颜色；保存时增量更新 |
 | `webhook_deliveries` | Webhook 投递记录：事件、状态码、尝试次数、耗时、失败原因、原始请求体；项目保留最近 100 条 |
 | `access_tokens` | 统一访问令牌：项目 PAT、账号级 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
 
