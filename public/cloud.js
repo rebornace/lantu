@@ -641,6 +641,23 @@
     });
   }
 
+  /* Tokens of the whole account: for agents and CLIs that work across projects. */
+  async function listAccountTokens() {
+    if (!state.online) return [];
+    var payload = await request("/api/me/tokens");
+    return payload.tokens || [];
+  }
+
+  async function createAccountToken(options) {
+    if (!state.online) throw new Error("连接服务端后才能创建 API Token");
+    return request("/api/me/tokens", { method: "POST", body: options || {} });
+  }
+
+  async function revokeAccountToken(tokenId) {
+    if (!state.online) throw new Error("连接服务端后才能撤销 API Token");
+    return request("/api/me/tokens/" + encodeURIComponent(tokenId), { method: "DELETE" });
+  }
+
   async function getWebhook(pid) {
     if (!state.online) return null;
     var payload = await request("/api/projects/" + encodeURIComponent(pid) + "/webhook");
@@ -1142,6 +1159,9 @@
     listTokens: listTokens,
     createToken: createToken,
     revokeToken: revokeToken,
+    listAccountTokens: listAccountTokens,
+    createAccountToken: createAccountToken,
+    revokeAccountToken: revokeAccountToken,
     getWebhook: getWebhook,
     saveWebhook: saveWebhook,
     deleteWebhook: deleteWebhook,

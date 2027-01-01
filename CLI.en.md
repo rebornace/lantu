@@ -126,6 +126,8 @@ Authorization: Bearer ytk_xxx
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/token` | Current token metadata; a project token includes its project |
+| GET / POST | `/api/v1/tokens` | Account-level tokens: list; create (account-level token with manage scope, never with more scopes than the current one) |
+| DELETE | `/api/v1/tokens/:tokenId` | Revoke an account-level token (manage scope) |
 | GET / POST | `/api/v1/projects` | Project token: its project; account-level token: accessible project list; POST creates a project (account-level token with manage scope) |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | Project details; change name, folder, category, cover, comment approval or canvas (manage scope); move to the trash (manage scope, restorable for 30 days) |
 | POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |

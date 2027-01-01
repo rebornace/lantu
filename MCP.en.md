@@ -8,7 +8,7 @@ Lantu itself does not call a model or need a model API key; the model and subscr
 
 ## Local stdio
 
-1. Create a project API token in Lantu under **Project settings → Developer**.
+1. Create an API token in Lantu: for one project only, under **Project settings → Developer**; to work across projects (creating projects, folders, the trash, search), an account-level token under the avatar menu → **Account tokens**.
 2. Set environment variables, or run `node cli/lantu.js login --base ... --token ...` first:
 
 ```bash
@@ -92,6 +92,9 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `get_share` | manage | View project share settings |
 | `save_share` | manage | Create or update the project share link |
 | `delete_share` | manage | Delete the project share link |
+| `list_account_tokens` | read | The account's tokens: personal ones and those given to OAuth clients (needs an account-level token) |
+| `create_account_token` | manage | Make an account-level token; it can only be given the scopes this token has (needs an account-level token) |
+| `revoke_account_token` | manage | Revoke an account-level token (needs an account-level token) |
 | `list_tokens` | manage | List project API tokens |
 | `create_token` | manage | Create a project API token |
 | `revoke_token` | manage | Revoke a project API token |
@@ -114,7 +117,7 @@ Prefer `get_project_overview` or `get_design_summary` first, then call `get_desi
 
 A project usually starts like this: `create_project` makes it, `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `delete_project` only moves it to the trash, where the page can restore it for 30 days.
 
-Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues. What does not belong to a single project, such as making one, takes that token; with it `list_projects` shows every project the account can open.
+Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one, takes that token; with it `list_projects` shows every project the account can open.
 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 

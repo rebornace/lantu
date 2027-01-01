@@ -8,7 +8,7 @@
 
 ## 本地 stdio
 
-1. 在蓝兔的「项目设置 → 开发者」创建项目 API Token。
+1. 在蓝兔里创建 API Token：只操作一个项目，在「项目设置 → 开发者」创建项目 Token；要跨项目工作（新建项目、文件夹、回收站、搜索），在右上角头像菜单 →「账号 Token」创建账号级 Token。
 2. 配置环境变量，或者先运行 `node cli/lantu.js login --base ... --token ...`：
 
 ```bash
@@ -92,6 +92,9 @@ Authorization: Bearer ytk_xxx
 | `get_share` | manage | 查看项目分享设置 |
 | `save_share` | manage | 创建或修改项目分享链接 |
 | `delete_share` | manage | 删除项目分享链接 |
+| `list_account_tokens` | 读 | 账号级 Token：自己的个人 Token 和授权给 OAuth 客户端的 Token（需要账号级 Token） |
+| `create_account_token` | manage | 创建账号级 Token，权限不能超过当前 Token（需要账号级 Token） |
+| `revoke_account_token` | manage | 撤销账号级 Token（需要账号级 Token） |
 | `list_tokens` | manage | 查看项目 API Token |
 | `create_token` | manage | 创建项目 API Token |
 | `revoke_token` | manage | 撤销项目 API Token |
@@ -114,7 +117,7 @@ Authorization: Bearer ytk_xxx
 
 一个项目通常这样开始：`create_project` 新建，`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；`delete_project` 只是移进回收站，30 天内可以在页面的回收站里恢复。
 
-账号级 Token：不绑定某个项目、代表一个账号的 Token，OAuth 授权生成的就是。新建项目这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
+账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
 
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 

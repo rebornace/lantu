@@ -6,10 +6,11 @@ import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
 import { checkDelivery } from "../services/delivery-check";
 import { mineComponentCandidates } from "../services/component-miner";
-import { hasScope, parseScopes, PROJECT_SCOPES, newToken, normalizeScopes, scopeString, tokenHash } from "../services/access-tokens";
+import { hasScope, OAUTH_SCOPES, parseScopes, PROJECT_SCOPES, tokenHash } from "../services/access-tokens";
 import { hashPassword } from "../services/auth";
 import { WebhookError } from "../services/webhooks";
 import { COVER_PRESETS, parseProjectCanvas } from "../services/projects";
+import { grantedScopes, publicToken } from "../services/tokens";
 import { TRASH_RETENTION_DAYS } from "../services/project-purge";
 import type { AccessTokenRow, ProjectRow, ShareRow } from "../types";
 import type { Context } from "../context";
@@ -35,20 +36,6 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return Object.assign(publicFile(row), {
       contentPath: "/api/v1/projects/" + encodeURIComponent(projectId) + "/files/" + encodeURIComponent(row.id) + "/content"
     });
-  }
-
-  function publicAccessToken(row: AccessTokenRow) {
-    return {
-      id: row.id,
-      name: row.name,
-      kind: row.kind,
-      projectId: row.project_id,
-      clientId: row.client_id,
-      scopes: parseScopes(row.scopes),
-      expiresAt: row.expires_at,
-      createdAt: row.created_at,
-      lastUsedAt: row.last_used_at
-    };
   }
 
   async function auditTokenUse(req: Parameters<typeof requestMeta>[0], token: AccessTokenRow, project: ProjectRow) {
@@ -607,6 +594,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     /* path parameters of the routes below, named once */
     const idParam = { name: "id", in: "path", required: true, schema: { type: "string" } };
     const designIdParam = { name: "designId", in: "path", required: true, schema: { type: "string" } };
+    const tokenIdParam = { name: "tokenId", in: "path", required: true, schema: { type: "string" } };
     const json = (schema: Record<string, unknown>) => ({ required: true, content: { "application/json": { schema } } });
     return reply.header("cache-control", "public, max-age=300").send({
       openapi: "3.0.3",
@@ -624,6 +612,11 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       },
       paths: {
         "/api/v1/token": { get: { summary: "当前 Token 与项目", responses: { "200": { description: "Token 元数据与项目" }, "401": { description: "Token 无效" } } } },
+        "/api/v1/tokens": {
+          get: { summary: "账号级 Token：自己的个人 Token 和授权给 OAuth 客户端的 Token，不带令牌本身（账号级 Token）", responses: { "200": { description: "Token 列表" }, "403": { description: "Token 属于某个项目" } } },
+          post: { summary: "创建账号级 Token（账号级 Token，需 manage 权限）；能操作 Token 所属账号可打开的全部项目，权限不能超过创建它的 Token", requestBody: json({ type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage", "team"] } }, expiresInDays: { type: "integer" } } }), responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "Token 属于某个项目，或要授予自己没有的权限" } } }
+        },
+        "/api/v1/tokens/{tokenId}": { delete: { summary: "撤销账号级 Token（账号级 Token，需 manage 权限）；项目的 Token 在项目里撤销", parameters: [tokenIdParam], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
         "/api/v1/projects": {
           get: { summary: "项目列表：项目级 Token 只有它所属的那一个，账号级 Token 是能打开的全部", responses: { "200": { description: "项目列表" }, "401": { description: "Token 无效" } } },
           post: { summary: "新建项目（账号级 Token，需 manage 权限）；Token 所属账号成为项目管理员", requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string", description: "文件夹 id；all 或不填为未分类" }, category: { type: "string", enum: ["mobile", "web"] }, cover: { type: "string", description: "预设 phone / web / system / brand / flow / doc / folder，或 PNG、JPEG、WebP 的 data URL" }, canvas: { type: "object", description: "画布分组、设计稿归属、元素与交互原型" }, teamId: { type: "string", description: "建在那个团队；不填为自己的团队" } } }), responses: { "201": { description: "新项目" }, "400": { description: "名称为空、封面或画布无效" }, "403": { description: "Token 属于某个项目、没有管理权限，或不能在那个团队建项目" } } }
@@ -669,9 +662,9 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         },
         "/api/v1/projects/{id}/tokens": {
           get: { summary: "项目的 API Token（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "Token 列表，不带令牌本身" } } },
-          post: { summary: "创建项目 API Token（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } }, expiresInDays: { type: "integer" } } } } } }, responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "没有管理权限" } } }
+          post: { summary: "创建项目 API Token（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } }, expiresInDays: { type: "integer" } } } } } }, responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "没有管理权限，或要授予自己没有的权限" } } }
         },
-        "/api/v1/projects/{id}/tokens/{tokenId}": { delete: { summary: "撤销项目 API Token（需 manage 权限）", parameters: [idParam, { name: "tokenId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
+        "/api/v1/projects/{id}/tokens/{tokenId}": { delete: { summary: "撤销项目 API Token（需 manage 权限）", parameters: [idParam, tokenIdParam], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
         "/api/v1/projects/{id}/webhook": {
           get: { summary: "项目 Webhook（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "Webhook 设置，不带密钥" } } },
           put: { summary: "创建或修改项目 Webhook（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" }, secret: { type: "string" }, events: { type: "array", items: { type: "string" } }, format: { type: "string", enum: ["generic", "feishu", "wecom", "dingtalk"] }, enabled: { type: "boolean" }, notifyFailures: { type: "boolean" } } } } } }, responses: { "200": { description: "Webhook 设置" }, "400": { description: "地址或格式无效" }, "403": { description: "没有管理权限" } } },
@@ -730,7 +723,43 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       await auditTokenUse(req, token, row);
     }
     await tokens.touch(token.id, now());
-    return reply.header("cache-control", "no-store").send({ token: publicAccessToken(token), project });
+    return reply.header("cache-control", "no-store").send({ token: publicToken(token), project });
+  });
+
+  /* The tokens of the whole account, for agents that work across projects. A token may list its own, make
+     more — never with more than it has — and revoke them. */
+  app.get("/api/v1/tokens", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const rows = (await tokens.listForUser(token.user_id)).filter((row) => !row.project_id);
+    return reply.header("cache-control", "no-store").send({ tokens: rows.map(publicToken) });
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/tokens", async (req, reply) => {
+    const token = await personToken(req, reply, "manage");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const granted = grantedScopes(token, body.scopes, OAUTH_SCOPES);
+    if (!granted.ok) {
+      return fail(reply, 403, "这个 Token 自己没有 " + granted.missing.join("、") + " 权限，不能授予", "forbidden");
+    }
+    const issued = await ctx.tokenService.issue({
+      user: token.user_id,
+      name: String(body.name || "Agent").trim().slice(0, 60) || "Agent",
+      scopes: granted.scopes,
+      expiresInDays: Number(body.expiresInDays),
+      meta: requestMeta(req)
+    });
+    return reply.code(201).header("cache-control", "no-store").send({ token: issued.token, record: publicToken(issued.record) });
+  });
+
+  app.delete<{ Params: { tokenId: string } }>("/api/v1/tokens/:tokenId", async (req, reply) => {
+    const token = await personToken(req, reply, "manage");
+    if (!token) return;
+    const row = await tokens.byId(req.params.tokenId);
+    if (!row || row.user_id !== token.user_id || row.project_id) return fail(reply, 404, "Token 不存在", "not_found");
+    await ctx.tokenService.revoke(row, token.user_id, requestMeta(req));
+    return reply.send({ ok: true });
   });
 
   app.get("/api/v1/projects", async (req, reply) => {
@@ -1232,38 +1261,27 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
     const rows = await tokens.listForProject(found.project.id);
-    return reply.header("cache-control", "no-store").send({ tokens: rows.map(publicAccessToken) });
+    return reply.header("cache-control", "no-store").send({ tokens: rows.map(publicToken) });
   });
 
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/tokens", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, false, true);
     if (!found) return;
     const body = (req.body || {}) as Record<string, unknown>;
-    const scopes = normalizeScopes(body.scopes === undefined ? ["read"] : body.scopes, PROJECT_SCOPES);
-    const days = Number(body.expiresInDays);
-    const raw = newToken();
-    const row = await tokens.create({
-      id: uid("tok"),
-      user_id: found.token.user_id,
-      project_id: found.project.id,
-      kind: "pat",
-      client_id: null,
-      name: String(body.name || "API Token").trim().slice(0, 60) || "API Token",
-      token_hash: tokenHash(raw),
-      scopes: scopeString(scopes),
-      expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
-      created_at: now(),
-      last_used_at: null,
-      revoked_at: null
-    });
-    await events.record(found.token.user_id, "api.token.created", {
+    /* a token cannot hand out what it has not got itself */
+    const granted = grantedScopes(found.token, body.scopes, PROJECT_SCOPES);
+    if (!granted.ok) {
+      return fail(reply, 403, "这个 Token 自己没有 " + granted.missing.join("、") + " 权限，不能授予", "forbidden");
+    }
+    const issued = await ctx.tokenService.issue({
+      user: found.token.user_id,
       project: found.project.id,
-      tokenId: row.id,
-      name: row.name,
-      scopes,
-      expiresAt: row.expires_at
-    }, now(), found.project.id, requestMeta(req));
-    return reply.code(201).header("cache-control", "no-store").send({ token: raw, record: publicAccessToken(row) });
+      name: String(body.name || "API Token").trim().slice(0, 60) || "API Token",
+      scopes: granted.scopes,
+      expiresInDays: Number(body.expiresInDays),
+      meta: requestMeta(req)
+    });
+    return reply.code(201).header("cache-control", "no-store").send({ token: issued.token, record: publicToken(issued.record) });
   });
 
   app.delete<{ Params: { id: string; tokenId: string } }>("/api/v1/projects/:id/tokens/:tokenId", async (req, reply) => {
@@ -1271,12 +1289,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     if (!found) return;
     const row = await tokens.byId(req.params.tokenId);
     if (!row || row.project_id !== found.project.id) return fail(reply, 404, "Token 不存在", "not_found");
-    await tokens.revoke(row.id, now());
-    await events.record(found.token.user_id, "api.token.revoked", {
-      project: found.project.id,
-      tokenId: row.id,
-      name: row.name
-    }, now(), found.project.id, requestMeta(req));
+    await ctx.tokenService.revoke(row, found.token.user_id, requestMeta(req));
     return reply.send({ ok: true });
   });
 

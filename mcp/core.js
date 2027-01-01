@@ -341,6 +341,38 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "list_account_tokens",
+    title: "List account tokens",
+    description: "List the account's tokens — personal ones and those given to OAuth clients — without their values. Needs an account-level token.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_account_token",
+    title: "Create account token",
+    description: "Make a token for the whole account, for another agent or a CLI. It can only be given the scopes this token has. Requires an account-level token with manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage", "team"] }, description: "read is always included; leave out for read only." },
+        expiresInDays: { type: "number", description: "Positive days; leave out for a token that does not expire." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "revoke_account_token",
+    title: "Revoke account token",
+    description: "Revoke an account token by its id, so that it stops working at once. Requires an account-level token with manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { tokenId: { type: "string", description: "The id of the token, as list_account_tokens gives it." } },
+      required: ["tokenId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
     name: "get_webhook",
     title: "Get project webhook",
     description: "Read the project's webhook configuration. Requires manage scope.",
@@ -792,6 +824,18 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     const tokenId = requiredText(input.tokenId, "tokenId");
     return api.request(projectPrefix(projectId) + "/tokens/" + encode(tokenId), { method: "DELETE" });
+  }
+  if (name === "list_account_tokens") return api.request("/api/v1/tokens");
+  if (name === "create_account_token") {
+    const body = {};
+    for (const key of ["name", "scopes", "expiresInDays"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request("/api/v1/tokens", { method: "POST", body });
+  }
+  if (name === "revoke_account_token") {
+    const tokenId = requiredText(input.tokenId, "tokenId");
+    return api.request("/api/v1/tokens/" + encode(tokenId), { method: "DELETE" });
   }
   if (name === "get_webhook") {
     const projectId = await resolveProjectId(api, input);

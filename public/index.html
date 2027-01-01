@@ -488,6 +488,7 @@
           <button type="button" class="wb-cloud-row" id="wbCloudRow"><i></i><span class="wb-cloud-row-text">服务端 · 本地存储</span><em>管理</em></button>
           <button type="button" id="wbAdminRow">团队管理</button>
           <button type="button" id="wbPasswordRow">修改密码</button>
+          <button type="button" id="wbTokensRow">账号 Token</button>
           <button type="button" class="wb-signout" id="wbSignOut">退出登录</button>
         </div>
       </div>
@@ -1731,6 +1732,43 @@
         <div class="wb-modal-foot">
           <button type="button" class="wb-btn wb-btn-ghost" id="wbPasswordCancel">取消</button>
           <button type="button" class="wb-btn wb-btn-primary" id="wbPasswordSave">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbTokensModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbTokensTitle">
+      <div class="wb-modal-card">
+        <div class="wb-modal-head">
+          <h2 id="wbTokensTitle">账号 Token</h2>
+          <button type="button" class="wb-modal-close" id="wbTokensClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <p class="wb-modal-note">给 Agent、CLI 使用，能操作你能打开的所有项目：新建项目、导入设计稿、管理文件夹、查看回收站。项目自己的 Token 在「项目设置 → 开发者」里。</p>
+          <div class="ps-dev-form">
+            <input id="wbTokenName" type="text" maxlength="60" placeholder="Token 名称，例如 Claude Code">
+            <label class="ps-dev-check"><input type="checkbox" id="wbTokenDownload"> 允许下载原始文件</label>
+            <label class="ps-dev-check"><input type="checkbox" id="wbTokenWrite"> 允许写入（导入设计稿、发评论、复制项目）</label>
+            <label class="ps-dev-check"><input type="checkbox" id="wbTokenManage"> 允许管理（新建、修改、删除项目；分享、Webhook、Token）</label>
+            <label class="ps-dev-check"><input type="checkbox" id="wbTokenTeam"> 允许管理团队</label>
+            <select id="wbTokenExpiry" aria-label="有效期">
+              <option value="0">永久有效</option>
+              <option value="7">7 天</option>
+              <option value="30">30 天</option>
+              <option value="90">90 天</option>
+            </select>
+            <button class="ps-row-action blue" type="button" id="wbTokenCreate">创建 Token</button>
+          </div>
+          <div class="wb-field-error" id="wbTokenError" hidden></div>
+          <div class="ps-token-new" id="wbTokenNew" hidden>
+            <strong>新 Token（只显示这一次）</strong>
+            <code id="wbTokenValue"></code>
+            <button type="button" id="wbTokenCopy">复制</button>
+          </div>
+          <div class="ps-token-list" id="wbTokenList"></div>
+          <div class="ps-empty" id="wbTokenEmpty" hidden>还没有账号 Token。</div>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" id="wbTokensCancel">关闭</button>
         </div>
       </div>
     </div>

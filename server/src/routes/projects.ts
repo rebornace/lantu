@@ -6,11 +6,12 @@ import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
 import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, requestMeta } from "../http";
 import type { Context } from "../context";
-import type { AccessTokenRow, ProjectRow } from "../types";
+import type { ProjectRow } from "../types";
 import { normalizeAccount } from "../services/auth";
-import { PROJECT_SCOPES, normalizeScopes, newToken, parseScopes, scopeString, tokenHash } from "../services/access-tokens";
+import { PROJECT_SCOPES, normalizeScopes } from "../services/access-tokens";
 import { WebhookError } from "../services/webhooks";
 import { parseProjectCanvas } from "../services/projects";
+import { publicToken } from "../services/tokens";
 import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
@@ -183,20 +184,6 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     await ctx.notifier.notify(members
       .map((member) => member.userId)
       .filter((id) => skipUserIds.indexOf(id) === -1), input);
-  }
-
-  function publicToken(row: AccessTokenRow) {
-    return {
-      id: row.id,
-      name: row.name,
-      kind: row.kind,
-      projectId: row.project_id,
-      scopes: parseScopes(row.scopes),
-      expiresAt: row.expires_at,
-      createdAt: row.created_at,
-      lastUsedAt: row.last_used_at,
-      revokedAt: row.revoked_at
-    };
   }
 
   /* Who may change a project's members: team owners/admins, the project's
@@ -1310,31 +1297,15 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
           body.write || legacyPermissions.indexOf("write") > -1 ? "write" : "",
           body.manage || legacyPermissions.indexOf("manage") > -1 ? "manage" : ""
         ].filter(Boolean);
-    const scopes = normalizeScopes(requested, PROJECT_SCOPES);
-    const days = Number(body.expiresInDays);
-    const raw = newToken();
-    const row = await ctx.tokens.create({
-      id: uid("tok"),
-      user_id: user.id,
-      project_id: project.id,
-      kind: "pat",
-      client_id: null,
-      name,
-      token_hash: tokenHash(raw),
-      scopes: scopeString(scopes),
-      expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
-      created_at: now(),
-      last_used_at: null,
-      revoked_at: null
-    });
-    await events.record(user.id, "api.token.created", {
+    const issued = await ctx.tokenService.issue({
+      user: user.id,
       project: project.id,
-      tokenId: row.id,
-      name: row.name,
-      scopes,
-      expiresAt: row.expires_at
-    }, now(), project.id, requestMeta(req));
-    return reply.code(201).send({ token: raw, record: publicToken(row) });
+      name,
+      scopes: normalizeScopes(requested, PROJECT_SCOPES),
+      expiresInDays: Number(body.expiresInDays),
+      meta: requestMeta(req)
+    });
+    return reply.code(201).send({ token: issued.token, record: publicToken(issued.record) });
   });
 
   app.delete<{ Params: { id: string; tokenId: string } }>("/api/projects/:id/tokens/:tokenId", async (req, reply) => {
@@ -1348,12 +1319,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     }
     const row = await ctx.tokens.byId(req.params.tokenId);
     if (!row || row.project_id !== project.id) return fail(reply, 404, "Token 不存在", "not_found");
-    await ctx.tokens.revoke(row.id, now());
-    await events.record(user.id, "api.token.revoked", {
-      project: project.id,
-      tokenId: row.id,
-      name: row.name
-    }, now(), project.id, requestMeta(req));
+    await ctx.tokenService.revoke(row, user.id, requestMeta(req));
     return reply.send({ ok: true });
   });
 

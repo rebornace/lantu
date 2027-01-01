@@ -7,6 +7,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { fail } from "./http";
 import { authRoutes } from "./routes/auth";
+import { accountRoutes } from "./routes/account";
 import { projectRoutes } from "./routes/projects";
 import { trashRoutes } from "./routes/trash";
 import { teamRoutes } from "./routes/teams";
@@ -241,6 +242,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
 
   await authRoutes(app, ctx);
+  await accountRoutes(app, ctx);
   await oauthRoutes(app, ctx);
   await publicRoutes(app, ctx);
   await apiRoutes(app, ctx);

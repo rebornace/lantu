@@ -126,6 +126,8 @@ Authorization: Bearer ytk_xxx
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/token` | 当前 Token 元数据；项目 Token 返回所属项目 |
+| GET / POST | `/api/v1/tokens` | 账号级 Token：列表；创建（账号级 Token，需 manage 权限，权限不能超过当前 Token） |
+| DELETE | `/api/v1/tokens/:tokenId` | 撤销账号级 Token（需 manage 权限） |
 | GET / POST | `/api/v1/projects` | 项目 Token 返回所属项目，账号级 Token 返回可访问项目列表；POST 新建项目（账号级 Token，需 manage 权限） |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | 项目详情；修改名称、文件夹、类别、封面、评论验收、画布（需 manage 权限）；移进回收站（需 manage 权限，30 天内可恢复） |
 | POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |

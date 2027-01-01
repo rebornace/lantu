@@ -37,7 +37,7 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/yuntu.sql
 | `events` | Operation logs for accounts, projects, uploads, comments, etc. |
 | `design_search` | One search-index row per design: design/artboard/layer names, text, and colors; updated incrementally on save, backfilled for old data at startup |
 | `webhook_deliveries` | Webhook delivery records: event, status code, attempts, duration, failure reason, raw request body; the latest 100 records are kept per project |
-| `access_tokens` | Unified access tokens: project PAT or user OAuth token, scopes, expiration, hash, and revocation |
+| `access_tokens` | Unified access tokens: project PAT, account-level PAT or user OAuth token, scopes, expiration, hash, and revocation |
 
 Inspect data:
 
@@ -77,6 +77,8 @@ npm run serve
 | POST | `/api/auth/logout` | Sign out |
 | POST | `/api/auth/device` | **Legacy passwordless login, disabled by default** (410); only local demos may set `AUTH_ALLOW_DEVICE=1`. When enabled it only works for accounts without a password: accounts with a password return 403 `password_required` and must use password login |
 | GET | `/api/me` | Current account and team |
+| GET / POST | `/api/me/tokens` | Account-level API tokens: list one's personal tokens and those given to OAuth clients / create (`name`, `scopes` or `download` / `write` / `manage` / `team`, `expiresInDays`); they work on every project the account can open |
+| DELETE | `/api/me/tokens/:tokenId` | Revoke an account-level token; a project's tokens are revoked under `/api/projects/:id/tokens` |
 | GET / POST | `/api/projects` | List / create projects |
 | GET | `/api/search?q=login` | Cross-project search for project names, design names, artboard/layer names, text, and colors; results include matching lines; `starred=1` searches only favorite projects (only projects the current account can access; designs use `limit` default 20, max 50, with `offset` paging; projects use `projectLimit` default 8 and `projectOffset` paging) |
 | GET | `/api/resources` | Team resources: aggregate real colors, fonts, radii, shadows, usage counts, and source projects/designs across projects (only projects accessible to the current account; cached by project + design revision, returns `cached`) |

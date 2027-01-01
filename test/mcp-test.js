@@ -468,6 +468,29 @@ function remoteTool(token) {
       }
     };
 
+    /* An account token made in the page, used through the tools as an agent would: it makes a project, sees and
+       makes tokens of the account, and what it made works until it is revoked by a tool. */
+    const accountMade = await request("POST", "/api/me/tokens", session, { name: "Agent 的账号令牌", scopes: ["read", "write", "manage"] });
+    const accountToken = accountMade.json && accountMade.json.token;
+    const agent = as(accountToken);
+    const agentProject = await agent("create_project", { name: "Agent 用账号令牌建的项目" });
+    const agentProjectId = agentProject.data && agentProject.data.project && agentProject.data.project.id;
+    const accountTokens = await agent("list_account_tokens");
+    const agentChild = await agent("create_account_token", { name: "给 CI 的", scopes: ["read", "write"] });
+    const agentTooMuch = await agent("create_account_token", { name: "不该拿到下载", scopes: ["read", "download"] });
+    const agentChildId = agentChild.data && agentChild.data.record && agentChild.data.record.id;
+    const agentChildRevoked = await agent("revoke_account_token", { tokenId: agentChildId });
+    const projectTokenLists = await as(manageToken)("list_account_tokens");
+
+    results.accountTokens = {
+      project: agentProject.isError ? agentProject.text : "",
+      listed: accountTokens.isError ? accountTokens.text : "",
+      child: agentChild.isError ? agentChild.text : "",
+      tooMuch: agentTooMuch.isError ? agentTooMuch.text : "",
+      revoked: agentChildRevoked.isError ? agentChildRevoked.text : "",
+      projectTokenLists: projectTokenLists.text
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -482,7 +505,8 @@ function remoteTool(token) {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
       toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
-        "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer"]
+        "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
+        "list_account_tokens", "create_account_token", "revoke_account_token"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
       overview: overview && overview.project && overview.project.id === "mcp-proj" && overview.counts && overview.counts.designs === 1 && overview.counts.comments >= 1,
@@ -599,7 +623,14 @@ function remoteTool(token) {
         !pageList.json.projects.some((item) => item.id === copyId) &&
         Boolean(pageAudit.json) && pageAudit.json.events.some((item) => item.kind === "project.created" && item.projectId === madeId) &&
         pageAudit.json.events.some((item) => item.kind === "project.copied" && item.projectId === copyId && item.payload.source === "mcp-proj") &&
-        pageAudit.json.events.some((item) => item.kind === "project.deleted" && item.projectId === copyId)
+        pageAudit.json.events.some((item) => item.kind === "project.deleted" && item.projectId === copyId),
+      accountTokenMakes: !agentProject.isError && Boolean(agentProjectId) && agentProject.data.project.name === "Agent 用账号令牌建的项目",
+      accountTokenLists: !accountTokens.isError && accountTokens.data.tokens.some((item) => item.id === accountMade.json.record.id && item.scopes.join() === "read,write,manage") &&
+        accountTokens.data.tokens.some((item) => item.kind === "oauth"),
+      accountTokenGrants: !agentChild.isError && agentChild.data.token && agentChild.data.record.scopes.join() === "read,write" &&
+        !agentChildRevoked.isError && agentChildRevoked.data.ok === true,
+      accountTokenGrantsNoMore: agentTooMuch.isError && agentTooMuch.text.includes("download"),
+      accountToolsNeedAnAccount: projectTokenLists.isError && projectTokenLists.text.includes("账号级")
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

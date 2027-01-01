@@ -79,6 +79,7 @@
     "test:batch": "node --no-warnings test/batch-select-test.js",
     "test:tokens": "node --no-warnings test/design-tokens-test.js",
     "test:token-permission": "node --no-warnings test/token-permission-test.js",
+    "test:account-tokens": "node --no-warnings test/account-tokens-test.js",
     "test:template": "node --no-warnings test/design-template-test.js",
     "test:design-links": "node --no-warnings test/design-delete-links-test.js",
     "test:reupload-cross": "node --no-warnings test/reupload-cross-project-test.js",

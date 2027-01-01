@@ -6057,6 +6057,22 @@
     return date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate();
   }
 
+  /* One token as a row: its name, what kind it is, what it may do, until when, when it was last used. */
+  function tokenRowHtml(token, kind) {
+    var scopes = Array.isArray(token.scopes) ? token.scopes : [];
+    var labels = ["读取"];
+    if (scopes.indexOf("download") > -1) labels.push("下载");
+    if (scopes.indexOf("write") > -1) labels.push("写入");
+    if (scopes.indexOf("manage") > -1) labels.push("管理");
+    if (scopes.indexOf("team") > -1) labels.push("团队");
+    var expiry = token.expiresAt ? "到期 " + psTokenTime(token.expiresAt) : "永久";
+    var revoked = token.revokedAt ? " · 已撤销" : "";
+    var what = (kind ? kind + " · " : "") + labels.join(" + ") + " · " + expiry + " · 最近使用 " + psTokenTime(token.lastUsedAt) + revoked;
+    return '<div class="ps-token-row"><div class="ps-token-row-main"><b>' + psEsc(token.name) + "</b><span>" +
+      psEsc(what) + "</span></div>" +
+      (token.revokedAt ? "" : '<button type="button" data-token-revoke="' + psEsc(token.id) + '">撤销</button>') + "</div>";
+  }
+
   function psRenderTokens() {
     var list = $("psTokenList");
     var empty = $("psTokenEmpty");
@@ -6069,17 +6085,7 @@
     }
     if (empty) empty.hidden = true;
     list.innerHTML = rows.map(function (token) {
-      var scopes = Array.isArray(token.scopes) ? token.scopes : [];
-      var labels = ["读取"];
-      if (scopes.indexOf("download") > -1) labels.push("下载");
-      if (scopes.indexOf("write") > -1) labels.push("写入");
-      if (scopes.indexOf("manage") > -1) labels.push("管理");
-      var permText = labels.join(" + ");
-      var expiry = token.expiresAt ? "到期 " + psTokenTime(token.expiresAt) : "永久";
-      var revoked = token.revokedAt ? " · 已撤销" : "";
-      return '<div class="ps-token-row"><div class="ps-token-row-main"><b>' + psEsc(token.name) + "</b><span>" +
-        psEsc(permText + " · " + expiry + " · 最近使用 " + psTokenTime(token.lastUsedAt) + revoked) + "</span></div>" +
-        (token.revokedAt ? "" : '<button type="button" data-token-revoke="' + psEsc(token.id) + '">撤销</button>') + "</div>";
+      return tokenRowHtml(token, "");
     }).join("");
   }
 
@@ -8478,6 +8484,107 @@
       button.disabled = false;
       button.textContent = original;
     }
+  }
+
+  /* Account tokens: for agents and CLIs that work across projects. A project's own tokens are in its settings. */
+  var wbTokens = { rows: [], loaded: false, raw: "" };
+
+  function wbTokenMessage(message) {
+    var error = $("wbTokenError");
+    if (!error) return;
+    error.textContent = message || "";
+    error.hidden = !message;
+  }
+
+  function wbRenderTokens() {
+    var list = $("wbTokenList");
+    var empty = $("wbTokenEmpty");
+    if (!list) return;
+    var rows = wbTokens.rows;
+    if (!rows.length) {
+      list.innerHTML = "";
+      if (empty) empty.hidden = !wbTokens.loaded;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    list.innerHTML = rows.map(function (token) {
+      return tokenRowHtml(token, token.kind === "oauth" ? "OAuth 客户端" : "个人");
+    }).join("");
+  }
+
+  async function wbLoadTokens() {
+    if (!window.YTCloud || !window.YTCloud.listAccountTokens) return;
+    wbTokens.rows = await window.YTCloud.listAccountTokens();
+    wbTokens.loaded = true;
+    wbRenderTokens();
+  }
+
+  function openWbTokens() {
+    if (!$("wbTokensModal")) return;
+    closeWbMenus();
+    wbTokens = { rows: [], loaded: false, raw: "" };
+    wbTokenMessage("");
+    wbRenderTokens();
+    if ($("wbTokenNew")) $("wbTokenNew").hidden = true;
+    if ($("wbTokenValue")) $("wbTokenValue").textContent = "";
+    openWbModal("wbTokensModal");
+    wbLoadTokens().catch(function (error) {
+      wbTokenMessage((error && error.message) || "读取账号 Token 失败");
+    });
+  }
+
+  async function wbCreateToken() {
+    var button = $("wbTokenCreate");
+    if (button.disabled) return;
+    button.disabled = true;
+    wbTokenMessage("");
+    try {
+      var payload = await window.YTCloud.createAccountToken({
+        name: String(($("wbTokenName") || {}).value || "").trim() || "Agent",
+        download: Boolean($("wbTokenDownload") && $("wbTokenDownload").checked),
+        write: Boolean($("wbTokenWrite") && $("wbTokenWrite").checked),
+        manage: Boolean($("wbTokenManage") && $("wbTokenManage").checked),
+        team: Boolean($("wbTokenTeam") && $("wbTokenTeam").checked),
+        expiresInDays: Number(($("wbTokenExpiry") || {}).value || 0)
+      });
+      wbTokens.raw = payload.token || "";
+      if ($("wbTokenValue")) $("wbTokenValue").textContent = wbTokens.raw;
+      if ($("wbTokenNew")) $("wbTokenNew").hidden = !wbTokens.raw;
+      if ($("wbTokenName")) $("wbTokenName").value = "";
+      ["wbTokenDownload", "wbTokenWrite", "wbTokenManage", "wbTokenTeam"].forEach(function (id) {
+        if ($(id)) $(id).checked = false;
+      });
+      await wbLoadTokens();
+      showWbToast("Token 已创建，请现在复制保存");
+    } catch (error) {
+      wbTokenMessage((error && error.message) || "创建 Token 失败");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function wbCopyToken() {
+    var raw = wbTokens.raw || (($("wbTokenValue") || {}).textContent || "");
+    if (raw && navigator.clipboard) {
+      navigator.clipboard.writeText(raw).then(function () { showWbToast("Token 已复制"); }, function () { showWbToast("复制失败，请手动选择"); });
+    } else {
+      showWbToast("请手动选择 Token 复制");
+    }
+  }
+
+  function wbRevokeToken(tokenId) {
+    wbDialog({
+      title: "撤销账号 Token",
+      text: "撤销后使用这个 Token 的 Agent / CLI 会立即失效。",
+      confirm: "撤销",
+      danger: true,
+      onConfirm: function () {
+        return window.YTCloud.revokeAccountToken(tokenId).then(function () {
+          showWbToast("Token 已撤销");
+          return wbLoadTokens();
+        });
+      }
+    });
   }
 
   var wbNotifyState = { items: [], unread: 0, loading: false, loaded: false };
@@ -10972,6 +11079,23 @@
       });
     });
 
+    /* Account tokens */
+    if ($("wbTokensRow")) $("wbTokensRow").addEventListener("click", openWbTokens);
+    if ($("wbTokenCreate")) $("wbTokenCreate").addEventListener("click", wbCreateToken);
+    if ($("wbTokenCopy")) $("wbTokenCopy").addEventListener("click", wbCopyToken);
+    ["wbTokensClose", "wbTokensCancel"].forEach(function (id) {
+      if ($(id)) $(id).addEventListener("click", function () {
+        closeWbModal("wbTokensModal");
+      });
+    });
+    if ($("wbTokenList")) $("wbTokenList").addEventListener("click", function (event) {
+      var revoke = event.target.closest("[data-token-revoke]");
+      if (revoke) wbRevokeToken(revoke.getAttribute("data-token-revoke"));
+    });
+    if ($("wbTokenName")) $("wbTokenName").addEventListener("keydown", function (event) {
+      if (event.key === "Enter") wbCreateToken();
+    });
+
     if ($("wbNotifyBtn")) $("wbNotifyBtn").addEventListener("click", wbOpenNotifications);
     if ($("wbNotifyClose")) $("wbNotifyClose").addEventListener("click", function () {
       closeWbModal("wbNotifyModal");
@@ -11146,6 +11270,7 @@
       closeWbModal("wbCreateModal");
       closeWbModal("wbInviteModal");
       closeWbModal("wbCloudModal");
+      closeWbModal("wbTokensModal");
       closeWbDrawer();
     });
 

@@ -40,7 +40,7 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/yuntu.s
 | `events` | 账号、项目、上传、评论等操作日志 |
 | `design_search` | 每个设计稿一行搜索索引：设计稿/画板/图层名、文字和颜色；保存时增量更新，旧数据启动时回填 |
 | `webhook_deliveries` | Webhook 投递记录：事件、状态码、尝试次数、耗时、失败原因、原始请求体；项目保留最近 100 条 |
-| `access_tokens` | 统一访问令牌：项目 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
+| `access_tokens` | 统一访问令牌：项目 PAT、账号级 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
 
 查看数据：
 
@@ -80,6 +80,8 @@ npm run serve
 | POST | `/api/auth/logout` | 注销 |
 | POST | `/api/auth/device` | **旧的免密登录，默认关闭**（410）；仅本地演示可设 `AUTH_ALLOW_DEVICE=1`。开启后也只对没有密码的账号生效：设过密码的账号返回 403 `password_required`，只能用密码登录 |
 | GET | `/api/me` | 当前账号与团队 |
+| GET / POST | `/api/me/tokens` | 账号级 API Token：列出自己的个人 Token 和授权给 OAuth 客户端的 Token / 创建（`name`、`scopes` 或 `download` / `write` / `manage` / `team`、`expiresInDays`）；能操作当前账号可打开的全部项目 |
+| DELETE | `/api/me/tokens/:tokenId` | 撤销账号级 Token；项目的 Token 在 `/api/projects/:id/tokens` 里撤销 |
 | GET / POST | `/api/projects` | 列出 / 新建项目 |
 | GET | `/api/search?q=登录` | 跨项目搜索项目名、设计稿名、画板/图层名、文字和颜色；结果带命中行；`starred=1` 只搜收藏项目（只查当前账号有权限的项目，设计稿 `limit` 默认 20、最大 50，`offset` 分页；项目 `projectLimit` 默认 8、`projectOffset` 分页） |
 | GET | `/api/resources` | 团队资源：跨项目汇总真实颜色、字体、圆角、阴影、使用次数与来源项目/设计稿（只读当前账号可访问的项目；按项目+设计稿修订号缓存，返回 `cached`） |
