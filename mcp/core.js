@@ -545,6 +545,192 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "list_component_library",
+    title: "List component library",
+    description: "List component candidates mined from the designs the account can open, with ignored and confirmed flags, team groups, stats and projects. Needs an account-level token; teamId narrows the library to one team.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_component_preview",
+    title: "Get component preview",
+    description: "Read a real pixel preview (PNG) of one component candidate as base64 with its key and mime type. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Candidate key from list_component_library, cand:..." },
+        teamId: { type: "string" }
+      },
+      required: ["key"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "ignore_component",
+    title: "Ignore component candidate",
+    description: "Hide a component candidate from this account's own library view; the team's library is not changed. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Candidate key, cand:..." }
+      },
+      required: ["key"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "unignore_component",
+    title: "Unignore component candidate",
+    description: "Stop hiding a component candidate from this account's own library view. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Candidate key, cand:..." }
+      },
+      required: ["key"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "confirm_component",
+    title: "Confirm component",
+    description: "Confirm a component candidate into the team's shared component library. Requires an account-level token with write scope; viewers and non-members cannot curate a team.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Candidate key, cand:..." },
+        teamId: { type: "string", description: "The team library to curate; leave out for the account's shared scope." }
+      },
+      required: ["key"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "unconfirm_component",
+    title: "Unconfirm component",
+    description: "Remove a component candidate from the team's confirmed library. Requires an account-level token with write scope; viewers and non-members cannot curate a team.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        key: { type: "string", description: "Candidate key, cand:..." },
+        teamId: { type: "string" }
+      },
+      required: ["key"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "create_component_group",
+    title: "Create component group",
+    description: "Merge up to 50 component candidates into one team group; candidates already in other groups are merged with them. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        keys: { type: "array", items: { type: "string" }, description: "Candidate keys to group, cand:..." },
+        name: { type: "string", description: "Group name; up to 80 characters." },
+        teamId: { type: "string" }
+      },
+      required: ["keys"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "suggest_component_groups",
+    title: "Suggest component groups",
+    description: "Save the current same-name, same-size candidate suggestions as team groups, skipping candidates already grouped. Requires an account-level token with write scope and a library that has been scanned (list it first).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        confidence: { type: "string", enum: ["high", "medium", "all"], description: "Which confidence levels to include; defaults to high." },
+        teamId: { type: "string" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "delete_component_group",
+    title: "Delete component group",
+    description: "Split (delete) a team component group; the candidates themselves stay. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        groupKey: { type: "string", description: "Group key, grp:..." },
+        teamId: { type: "string" }
+      },
+      required: ["groupKey"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_component_code_maps",
+    title: "List component code maps",
+    description: "List component-to-code maps for the team, with targets, props and generated Code Connect files. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string" }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "save_component_code_map",
+    title: "Save component code map",
+    description: "Create or update a component's code map (structure hash, component name, React/Vue targets, props, optional Figma URL); Code Connect files are generated unless overrides are given. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        structureHash: { type: "string", description: "16 hex characters identifying the component structure." },
+        map: { type: "object", description: "The map without structureHash: componentName, figmaUrl, targets, props, candidateKey." },
+        codeConnect: { type: "object", description: "Optional overrides for generated files: { react, vue }." },
+        teamId: { type: "string" }
+      },
+      required: ["structureHash"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "delete_component_code_map",
+    title: "Delete component code map",
+    description: "Delete a component's code map. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        structureHash: { type: "string" },
+        teamId: { type: "string" }
+      },
+      required: ["structureHash"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "import_code_connect",
+    title: "Import Code Connect files",
+    description: "Parse Code Connect source files (up to 20, 64 KB each) into component map parts without saving them; use save_component_code_map to keep them. Requires an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "File name." },
+              text: { type: "string", description: "File source." }
+            }
+          }
+        }
+      },
+      required: ["files"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
     name: "list_notifications",
     title: "List notifications",
     description: "List the most recent notifications for the account, newest first, with the unread count. Needs an account-level token.",
@@ -1457,6 +1643,76 @@ async function callTool(api, name, args) {
     const tokenId = requiredText(input.tokenId, "tokenId");
     return api.request("/api/v1/tokens/" + encode(tokenId), { method: "DELETE" });
   }
+  if (name === "list_component_library") {
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/components" + (text ? "?" + text : ""));
+  }
+  if (name === "get_component_preview") {
+    const key = requiredText(input.key, "key");
+    const query = new URLSearchParams({ as: "base64" });
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    return api.request("/api/v1/components/preview/" + encode(key) + "?" + query.toString());
+  }
+  if (name === "ignore_component" || name === "unignore_component") {
+    const key = requiredText(input.key, "key");
+    return api.request("/api/v1/components/feedback", {
+      method: "POST",
+      body: { key, ignored: name === "ignore_component" }
+    });
+  }
+  if (name === "confirm_component" || name === "unconfirm_component") {
+    const body = { key: requiredText(input.key, "key"), confirmed: name === "confirm_component" };
+    if (input.teamId !== undefined) body.teamId = input.teamId;
+    return api.request("/api/v1/components/confirm", { method: "POST", body });
+  }
+  if (name === "create_component_group") {
+    if (!Array.isArray(input.keys)) throw new Error("Missing required array argument: keys");
+    const body = { keys: input.keys };
+    if (input.name !== undefined) body.name = input.name;
+    if (input.teamId !== undefined) body.teamId = input.teamId;
+    return api.request("/api/v1/components/groups", { method: "POST", body });
+  }
+  if (name === "suggest_component_groups") {
+    const body = {};
+    for (const key of ["confidence", "teamId"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request("/api/v1/components/groups/suggested", { method: "POST", body });
+  }
+  if (name === "delete_component_group") {
+    const groupKey = requiredText(input.groupKey, "groupKey");
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/components/groups/" + encode(groupKey) + (text ? "?" + text : ""), { method: "DELETE" });
+  }
+  if (name === "list_component_code_maps") {
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/components/code-maps" + (text ? "?" + text : ""));
+  }
+  if (name === "save_component_code_map") {
+    const structureHash = requiredText(input.structureHash, "structureHash");
+    const body = {};
+    for (const key of ["map", "codeConnect", "teamId"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request("/api/v1/components/code-maps/" + encode(structureHash), { method: "PUT", body });
+  }
+  if (name === "delete_component_code_map") {
+    const structureHash = requiredText(input.structureHash, "structureHash");
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/components/code-maps/" + encode(structureHash) + (text ? "?" + text : ""), { method: "DELETE" });
+  }
+  if (name === "import_code_connect") {
+    if (!Array.isArray(input.files)) throw new Error("Missing required array argument: files");
+    return api.request("/api/v1/components/code-maps/import", { method: "POST", body: { files: input.files } });
+  }
   if (name === "list_notifications") return api.request("/api/v1/notifications");
   if (name === "mark_notifications_read") {
     const body = {};
@@ -1703,7 +1959,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

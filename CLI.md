@@ -139,6 +139,16 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
+| GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token，可按 `teamId` 过滤） |
+| GET | `/api/v1/components/preview/:key` | 组件候选真实像素预览 PNG；`as=base64` 返回 JSON |
+| POST | `/api/v1/components/feedback` | 忽略 / 恢复组件候选（只影响本人；需 write 权限） |
+| POST | `/api/v1/components/confirm` | 确认 / 取消确认候选进入团队组件库（需 write 权限；团队角色受限） |
+| POST / DELETE | `/api/v1/components/groups`、`/api/v1/components/groups/:key` | 创建组件分组 / 拆分分组（需 write 权限） |
+| POST | `/api/v1/components/groups/suggested` | 把同名同尺寸建议保存为团队分组（需 write 权限） |
+| GET | `/api/v1/components/code-maps` | 组件代码映射列表（账号级 Token） |
+| GET | `/api/v1/components/code-maps/export` | 导出 Code Connect 文件与映射清单 ZIP |
+| PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | 创建或更新 / 删除组件代码映射（需 write 权限） |
+| POST | `/api/v1/components/code-maps/import` | 解析 Code Connect 文件，不保存（需 write 权限） |
 | GET | `/api/v1/notifications` | 账号的通知与未读数（账号级 Token） |
 | POST | `/api/v1/notifications/read` | 把通知标为已读，可传 `ids`；不传全部（账号级 Token，需 write 权限） |
 | GET / POST | `/api/v1/teams` | 账号所在的团队及角色 / 新建团队（账号级 Token，需 team 权限） |

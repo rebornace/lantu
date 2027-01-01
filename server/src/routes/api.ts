@@ -733,6 +733,40 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
             responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" }, "413": { description: "as=base64 时文件超过 8 MB" } }
           }
         },
+        "/api/v1/components": {
+          get: { summary: "组件库：从设计稿挖掘的候选（含 ignored / confirmed 状态）、团队合并的组件分组与统计（账号级 Token）；按团队隔离", parameters: [query("teamId", "不填为账号能打开的全部项目所在的团队范围")], responses: { "200": { description: "候选、分组、统计、项目与缓存状态" }, "403": { description: "Token 属于某个项目" } } }
+        },
+        "/api/v1/components/preview/{key}": {
+          get: { summary: "组件候选的真实像素预览 PNG；as=base64 时返回 JSON（contentBase64）", parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }, query("teamId"), { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }], responses: { "200": { description: "PNG 或 base64 JSON" }, "400": { description: "候选 key 或结构哈希无效" }, "404": { description: "候选不存在、没有来源或预览不存在" }, "502": { description: "渲染失败" }, "504": { description: "渲染超时" } } }
+        },
+        "/api/v1/components/feedback": {
+          post: { summary: "忽略或恢复一个组件候选（只影响 Token 所属账号；需 write 权限）", requestBody: json({ type: "object", required: ["key"], properties: { key: { type: "string" }, ignored: { type: "boolean", description: "默认 true" } } }), responses: { "200": { description: "{ ok, key, ignored }" }, "400": { description: "候选 key 无效" }, "403": { description: "Token 属于某个项目或没有 write 权限" } } }
+        },
+        "/api/v1/components/confirm": {
+          post: { summary: "确认或取消确认组件候选进入团队组件库（需 write 权限；访客不可编辑，团队角色受限）", requestBody: json({ type: "object", required: ["key"], properties: { key: { type: "string" }, confirmed: { type: "boolean", description: "默认 true" }, teamId: { type: "string" } } }), responses: { "200": { description: "{ ok, key, confirmed }" }, "400": { description: "候选 key 无效" }, "403": { description: "没有组件库编辑权限或没有 write 权限" } } }
+        },
+        "/api/v1/components/groups": {
+          post: { summary: "把多个组件候选合并为一个团队组件分组（需 write 权限；1–50 个候选）", requestBody: json({ type: "object", required: ["keys"], properties: { keys: { type: "array", items: { type: "string" } }, name: { type: "string" }, teamId: { type: "string" } } }), responses: { "200": { description: "{ ok, group }" }, "400": { description: "没有有效候选、超过 50 个，或没有编辑权限" }, "403": { description: "没有组件库编辑权限或没有 write 权限" } } }
+        },
+        "/api/v1/components/groups/suggested": {
+          post: { summary: "把同名同尺寸的候选建议保存为团队分组（需 write 权限）", requestBody: json({ type: "object", properties: { confidence: { type: "string", enum: ["high", "medium", "all"] }, teamId: { type: "string" } } }), responses: { "200": { description: "{ ok, applied, suggestions }" }, "403": { description: "没有组件库编辑权限或没有 write 权限" }, "409": { description: "组件库尚未扫描" } } }
+        },
+        "/api/v1/components/groups/{key}": {
+          delete: { summary: "拆分（删除）团队组件分组（需 write 权限）", parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }, query("teamId")], responses: { "200": { description: "{ ok, key }" }, "400": { description: "分组 key 无效" }, "403": { description: "没有组件库编辑权限或没有 write 权限" } } }
+        },
+        "/api/v1/components/code-maps": {
+          get: { summary: "组件到代码的映射（含生成的 Code Connect 文件；账号级 Token）", parameters: [query("teamId")], responses: { "200": { description: "{ maps, canEdit, shared }" }, "403": { description: "Token 属于某个项目" } } }
+        },
+        "/api/v1/components/code-maps/export": {
+          get: { summary: "导出全部 Code Connect 文件与映射清单 ZIP（账号级 Token）", parameters: [query("teamId")], responses: { "200": { description: "code-connect.zip" }, "403": { description: "Token 属于某个项目" } } }
+        },
+        "/api/v1/components/code-maps/{structureHash}": {
+          put: { summary: "创建或更新组件代码映射（需 write 权限）；自动生成 React / Vue 的 Code Connect 文件，可用 codeConnect 覆盖", parameters: [{ name: "structureHash", in: "path", required: true, schema: { type: "string" } }], requestBody: json({ type: "object", properties: { map: { type: "object" }, codeConnect: { type: "object", properties: { react: { type: "string" }, vue: { type: "string" } } }, teamId: { type: "string" } } }), responses: { "200": { description: "{ ok, map }" }, "400": { description: "结构哈希或映射无效，或 Code Connect 文件过大" }, "403": { description: "没有组件库编辑权限或没有 write 权限" } } },
+          delete: { summary: "删除组件代码映射（需 write 权限）", parameters: [{ name: "structureHash", in: "path", required: true, schema: { type: "string" } }, query("teamId")], responses: { "200": { description: "{ ok }" }, "400": { description: "结构哈希无效" }, "403": { description: "没有组件库编辑权限或没有 write 权限" }, "404": { description: "组件映射不存在" } } }
+        },
+        "/api/v1/components/code-maps/import": {
+          post: { summary: "解析 Code Connect 文件（最多 20 个，只解析不保存；需 write 权限）", requestBody: json({ type: "object", required: ["files"], properties: { files: { type: "array", items: { type: "object", properties: { name: { type: "string" }, text: { type: "string" } } } } } }), responses: { "200": { description: "{ parsed, unparsed, errors }" }, "400": { description: "没有文件" } } }
+        },
         "/api/v1/notifications": {
           get: { summary: "账号的通知：最近 50 条与未读数（账号级 Token）", responses: { "200": { description: "{ notifications, unread }" }, "403": { description: "Token 属于某个项目" } } }
         },
@@ -834,6 +868,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/files</code>（上传需 write 权限：字节流或 JSON 的 contentBase64 / url）</li>
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
+<li><code>GET /api/v1/components</code>、<code>GET …/components/preview/:key</code>、<code>POST …/components/feedback|confirm|groups|groups/suggested</code>、<code>DELETE …/components/groups/:key</code>（账号级 Token；改动需 write 权限，团队角色受限）</li>
+<li><code>GET …/components/code-maps</code>、<code>GET …/code-maps/export</code>、<code>PUT|DELETE …/code-maps/:structureHash</code>、<code>POST …/code-maps/import</code>（账号级 Token；改动需 write 权限）</li>
 <li><code>GET /api/v1/notifications</code>、<code>POST /api/v1/notifications/read</code>（账号级 Token；标记已读需 write 权限）</li>
 <li><code>GET|POST /api/v1/teams</code>（账号级 Token；新建需 team 权限）</li>
 <li><code>GET|PATCH /api/v1/teams/:teamId</code>（修改与移交所有者需 team 权限）</li>
@@ -1135,6 +1171,128 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const token = await personToken(req, reply);
     if (!token) return;
     return reply.send(await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim()));
+  });
+
+  /* Component library: candidates mined from designs, previews, personal ignores, team curation, groups and
+     component-to-code maps. Curation follows the caller's team role; reads take any account-level token and
+     changes take write scope. */
+  app.get<{ Querystring: { teamId?: string } }>("/api/v1/components", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.componentService.list(token.user_id, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { key: string }; Querystring: { teamId?: string; as?: string } }>("/api/v1/components/preview/:key", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.componentService.preview(token.user_id, req.params.key, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    if (req.query.as === "base64") {
+      return reply.header("cache-control", "no-store").send({
+        key: String(req.params.key || ""),
+        mime: "image/png",
+        contentBase64: result.value.bytes.toString("base64")
+      });
+    }
+    return reply
+      .header("content-type", "image/png")
+      .header("cache-control", "private, max-age=3600")
+      .send(result.value.bytes);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/components/feedback", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.feedback(token.user_id, body.key, body.ignored === undefined ? true : body.ignored);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/components/confirm", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.confirm(token.user_id, body.key, body.confirmed, body.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/components/groups", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.createGroup(token.user_id, body.keys, body.name, body.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/components/groups/suggested", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.suggestGroups(token.user_id, body.confidence, body.teamId);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.delete<{ Params: { key: string }; Querystring: { teamId?: string } }>("/api/v1/components/groups/:key", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const result = await ctx.componentService.deleteGroup(token.user_id, req.params.key, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.get<{ Querystring: { teamId?: string } }>("/api/v1/components/code-maps", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.componentService.listCodeMaps(token.user_id, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Querystring: { teamId?: string } }>("/api/v1/components/code-maps/export", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.componentService.exportCodeMaps(token.user_id, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply
+      .header("content-type", "application/zip")
+      .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(result.value.fileName))
+      .send(result.value.zip);
+  });
+
+  app.put<{ Params: { structureHash: string }; Body: Record<string, unknown> }>("/api/v1/components/code-maps/:structureHash", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.saveCodeMap(token.user_id, req.params.structureHash, {
+      map: body.map,
+      codeConnect: body.codeConnect,
+      teamId: body.teamId
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.delete<{ Params: { structureHash: string }; Querystring: { teamId?: string } }>("/api/v1/components/code-maps/:structureHash", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const result = await ctx.componentService.deleteCodeMap(token.user_id, req.params.structureHash, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/components/code-maps/import", async (req, reply) => {
+    const token = await personToken(req, reply, "write");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.componentService.importCodeConnect(token.user_id, body.files);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   /* Teams: the account's teams, their members, groups, invitations, join links, join requests, access matrix and

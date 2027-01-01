@@ -1,5 +1,3 @@
-import zlib from "node:zlib";
-import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
 import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, requestMeta } from "../http";
@@ -10,117 +8,12 @@ import { PROJECT_SCOPES, normalizeScopes } from "../services/access-tokens";
 import { WebhookError } from "../services/webhooks";
 import { parseProjectCanvas } from "../services/projects";
 import { publicToken } from "../services/tokens";
-import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
-import { codeConnectFiles, normalizeCodeMap, parseCodeConnect, type CodeFramework } from "../services/component-code-map";
-import { buildZip, type ZipEntry } from "../services/zip";
 
 const PROJECT_ROLES = ["manager", "editor", "viewer"];
 
-const gzip = promisify(zlib.gzip);
-const gunzip = promisify(zlib.gunzip);
-
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, designs, components, files, comments, shares, events, slices, renderer, teams } = ctx;
-  type ComponentMineResult = ReturnType<typeof mineComponentCandidates>;
-  const componentCache = new Map<string, {
-    candidates: ComponentMineResult["candidates"];
-    stats: ComponentMineResult["stats"];
-    warnings: string[];
-    projects: Array<{ id: string; name: string; teamId: string }>;
-    generatedAt: string;
-    expiresAt: number;
-  }>();
-  const COMPONENT_CACHE_TTL = 5 * 60 * 1000;
-  const COMPONENT_CACHE_MAX = 2;
-
-  function withComponentState<T extends { key: string; name: string }>(list: T[], ignored: Set<string>, confirmed: Set<string>): Array<T & { ignored: boolean; confirmed: boolean }> {
-    return list.map((candidate) => Object.assign({}, candidate, {
-      ignored: ignored.has(candidate.key),
-      confirmed: confirmed.has(candidate.key)
-    }));
-  }
-
-  /* The preview endpoint resolves a candidate from the same materialized scan
-     the library just read, so it never re-parses a file. */
-  async function componentScope(userId: string, teamId = "") {
-    const allRows = await projects.listLiteForUser(userId);
-    const rows = teamId ? allRows.filter((row) => row.team_id === teamId) : allRows;
-    const projectList = rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      teamId: row.team_id
-    }));
-    const revisions = await designs.revisionsForProjects(rows.map((row) => row.id));
-    const scopeKey = "v" + COMPONENT_MINER_VERSION + "|" +
-      projectList.map((row) => row.id + ":" + row.name).sort().join("|") + "#" +
-      revisions.map((row) => row.project_id + ":" + row.n + ":" + (row.updated || "") + ":" + row.bytes + ":" + row.revision).sort().join("|");
-    return { rows, projectList, revisions, scopeKey };
-  }
-
-  /* Shared curation follows the teams that own the projects this person can
-     open. When a team is selected, its library stays isolated from other teams. */
-  function shareScopeFromRows(rows: Array<{ team_id: string }>, userId: string) {
-    const teamIds = [...new Set(rows.map((row) => row.team_id).filter(Boolean))].sort();
-    if (teamIds.length) return teamIds.length === 1 ? teamIds[0] : "teams:" + teamIds.join(",");
-    return "user:" + userId;
-  }
-
-  async function componentShareScope(userId: string, teamId = "") {
-    if (teamId) {
-      const member = await teams.memberRole(teamId, userId);
-      return member ? teamId : "user:" + userId;
-    }
-    const rows = await projects.listLiteForUser(userId);
-    return shareScopeFromRows(rows, userId);
-  }
-
-  const COMPONENT_CURATOR_ROLES = new Set(["owner", "admin", "member"]);
-
-  /* Viewers can still read, export and keep a personal ignore list, but shared
-     component curation belongs to team members and above. */
-  async function canCurateComponents(shareScope: string, userId: string) {
-    if (shareScope.startsWith("user:")) return true;
-    const teamIds = shareScope.startsWith("teams:")
-      ? shareScope.slice("teams:".length).split(",").filter(Boolean)
-      : [shareScope];
-    for (const teamId of teamIds) {
-      const member = await teams.memberRole(teamId, userId);
-      if (!member || !COMPONENT_CURATOR_ROLES.has(member.role)) return false;
-    }
-    return true;
-  }
-
-  function componentAuditTeam(shareScope: string) {
-    return shareScope.startsWith("user:") || shareScope.startsWith("teams:") ? undefined : shareScope;
-  }
-
-  async function recordComponentEvent(userId: string, kind: string, payload: Record<string, unknown>, shareScope: string) {
-    const teamId = componentAuditTeam(shareScope);
-    await events.record(userId, kind, payload, now(), null, teamId ? { teamId } : undefined);
-  }
-
-  async function currentComponentCandidates(userId: string, teamId = "") {
-    try {
-      const { scopeKey } = await componentScope(userId, teamId);
-      const hit = componentCache.get(scopeKey);
-      if (hit && hit.expiresAt > Date.now()) return hit.candidates;
-      const persisted = await components.get(scopeKey);
-      if (!persisted || persisted.expires_at <= Date.now()) return null;
-      const snapshot = JSON.parse((await gunzip(persisted.payload)).toString("utf8")) as {
-        candidates: ComponentMineResult["candidates"];
-      };
-      return snapshot.candidates;
-    } catch (error) {
-      return null;
-    }
-  }
-
-  async function findComponentCandidate(userId: string, candidateKey: string, teamId = "") {
-    const list = await currentComponentCandidates(userId, teamId);
-    return list ? list.find((candidate) => candidate.key === candidateKey) || null : null;
-  }
-
   async function currentUser(req: Parameters<typeof bearerToken>[0]) {
     return auth.userFromToken(bearerToken(req));
   }
@@ -204,118 +97,17 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     return reply.send(await ctx.resourceService.forUser(user.id, String(req.query.teamId || "").trim()));
   });
 
-  /* Component candidates are mined from already-saved parsed payloads. This
-     never re-reads an uploaded file, so existing projects work without a
-     re-import. Results are candidates: original Symbol/INSTANCE identity was
-     flattened by the importers. */
+  /* Component library and code maps: the library, real previews, personal ignore, team curation, groups and the
+     component-to-code maps all run through the component service shared with the v1 API and MCP. */
+  function componentFailure(reply: Parameters<typeof fail>[0], result: { failure: { status: number; code: string; message: string } }) {
+    return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+  }
+
   app.get<{ Querystring: { teamId?: string } }>("/api/components", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const teamId = String(req.query.teamId || "").trim();
-    const { rows, projectList, scopeKey: key } = await componentScope(user.id, teamId);
-    const shareScope = shareScopeFromRows(rows, user.id);
-    const shared = !shareScope.startsWith("user:");
-    const canEdit = await canCurateComponents(shareScope, user.id);
-    const ignored = await components.ignoredKeys(user.id);
-    const confirmed = await components.sharedConfirmedKeys(shareScope);
-    const groups = await components.listSharedGroups(shareScope);
-    const hit = componentCache.get(key);
-    if (hit && hit.expiresAt > Date.now()) {
-      return reply.send({
-        candidates: withComponentState(hit.candidates, ignored, confirmed),
-        groups,
-        shared,
-        canEdit,
-        previewAvailable: renderer.available(),
-        stats: hit.stats,
-        warnings: hit.warnings,
-        projects: hit.projects,
-        generatedAt: hit.generatedAt,
-        cached: true
-      });
-    }
-    try {
-      const persisted = await components.get(key);
-      if (persisted && persisted.expires_at > Date.now()) {
-        const snapshot = JSON.parse((await gunzip(persisted.payload)).toString("utf8")) as {
-          candidates: ComponentMineResult["candidates"];
-          stats: ComponentMineResult["stats"];
-          warnings: string[];
-          projects: Array<{ id: string; name: string; teamId: string }>;
-          generatedAt: string;
-        };
-        componentCache.set(key, {
-          candidates: snapshot.candidates,
-          stats: snapshot.stats,
-          warnings: snapshot.warnings,
-          projects: snapshot.projects,
-          generatedAt: snapshot.generatedAt,
-          expiresAt: persisted.expires_at
-        });
-        return reply.send({
-          candidates: withComponentState(snapshot.candidates, ignored, confirmed),
-          groups,
-          shared,
-          canEdit,
-          previewAvailable: renderer.available(),
-          stats: snapshot.stats,
-          warnings: snapshot.warnings,
-          projects: snapshot.projects,
-          generatedAt: snapshot.generatedAt,
-          cached: true
-        });
-      }
-    } catch (error) {
-      /* A corrupt or old snapshot is treated as a cache miss. */
-    }
-    const projectNames = new Map(rows.map((row) => [row.id, row.name]));
-    const loaded = await designs.loadForProjects(rows.map((row) => row.id));
-    const mined = mineComponentCandidates(loaded.map((item) => ({
-      projectId: item.projectId,
-      projectName: projectNames.get(item.projectId) || "项目",
-      designId: item.id,
-      designName: item.name,
-      body: item.body
-    })));
-    const generatedAt = now();
-    const expiresAt = Date.now() + COMPONENT_CACHE_TTL;
-    componentCache.set(key, {
-      candidates: mined.candidates,
-      stats: mined.stats,
-      warnings: mined.warnings,
-      projects: projectList,
-      generatedAt,
-      expiresAt
-    });
-    try {
-      const snapshot = JSON.stringify({
-        candidates: mined.candidates,
-        stats: mined.stats,
-        warnings: mined.warnings,
-        projects: projectList,
-        generatedAt
-      });
-      await components.put(key, await gzip(Buffer.from(snapshot, "utf8")), generatedAt, expiresAt);
-      await components.pruneExpired(Date.now());
-    } catch (error) {
-      /* Persistence failure must not break the read-only view. */
-    }
-    if (componentCache.size > COMPONENT_CACHE_MAX) {
-      const oldest = componentCache.keys().next().value;
-      if (oldest) componentCache.delete(oldest);
-    }
-    return reply.send({
-      candidates: withComponentState(mined.candidates, ignored, confirmed),
-      groups,
-      shared,
-      canEdit,
-      previewAvailable: renderer.available(),
-      stats: mined.stats,
-      warnings: mined.warnings,
-      projects: projectList,
-      generatedAt,
-      cached: false
-    });
+    const result = await ctx.componentService.list(user ? user.id : "", String(req.query.teamId || "").trim());
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   /* Real pixel preview for one candidate: render the representative board and
@@ -323,196 +115,55 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
      fallback when this endpoint is unavailable or fails. */
   app.get<{ Params: { key: string }; Querystring: { teamId?: string; v?: string } }>("/api/components/preview/:key", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const candidateKey = String(req.params.key || "");
-    if (!/^cand:[0-9a-f]{16}$/.test(candidateKey)) return fail(reply, 400, "组件候选 key 无效", "bad_key");
-    const teamId = String(req.query.teamId || "").trim();
-    const candidate = await findComponentCandidate(user.id, candidateKey, teamId);
-    if (!candidate) return fail(reply, 404, "组件候选不存在或已过期", "not_found");
-    const source = candidate.representative || (candidate.sources || [])[0];
-    if (!source || !(Number(source.w) > 0) || !(Number(source.h) > 0)) {
-      return fail(reply, 404, "组件没有可用的来源区域", "no_source");
-    }
-    const maxSide = Math.max(Number(source.w) || 0, Number(source.h) || 0, 1);
-    const scale = Math.max(1, Math.min(3, Math.ceil(96 / maxSide)));
-    try {
-      const created = await slices.create({
-        projectId: source.projectId,
-        projectName: source.projectName || "",
-        designId: source.designId,
-        boardIndex: Number(source.boardIndex) || 0,
-        mode: "manual",
-        renderMode: renderer.available() ? "full" : "auto",
-        boxes: [{
-          id: "preview",
-          name: candidate.name || "preview",
-          x: Number(source.x) || 0,
-          y: Number(source.y) || 0,
-          w: Number(source.w),
-          h: Number(source.h),
-          scales: [scale]
-        }],
-        scales: [scale],
-        format: "png"
-      });
-      let job = created.job;
-      const deadline = Date.now() + 20000;
-      while (job.status === "pending" || job.status === "running") {
-        if (Date.now() > deadline) return fail(reply, 504, "组件预览渲染超时", "render_timeout");
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        job = slices.get(job.jobId) || job;
-      }
-      if (job.status !== "done") return fail(reply, 502, job.error || "组件预览渲染失败", "render_failed");
-      const slice = await slices.readSlice(job.jobId, "preview", scale);
-      if (!slice) return fail(reply, 404, "组件预览不存在", "not_found");
-      return reply
-        .header("content-type", "image/png")
-        .header("cache-control", "private, max-age=3600")
-        .send(slice.bytes);
-    } catch (error) {
-      const status = error instanceof SliceError ? error.status : 500;
-      const message = error instanceof Error ? error.message : "组件预览失败";
-      return fail(reply, status, message, "preview_failed");
-    }
+    const result = await ctx.componentService.preview(user ? user.id : "", String(req.params.key || ""), String(req.query.teamId || "").trim());
+    if (!result.ok) return componentFailure(reply, result);
+    return reply
+      .header("content-type", "image/png")
+      .header("cache-control", "private, max-age=3600")
+      .send(result.value.bytes);
   });
 
   app.post<{ Body: { key?: string; ignored?: boolean } }>("/api/components/feedback", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { key?: string; ignored?: boolean };
-    const key = String(body.key || "").trim();
-    if (!/^cand:[0-9a-f]{16}$/.test(key)) return fail(reply, 400, "组件候选 key 无效", "bad_key");
-    const ignored = body.ignored !== false;
-    await components.setIgnored(user.id, key, ignored, now());
-    return reply.send({ ok: true, key, ignored });
+    const result = await ctx.componentService.feedback(user ? user.id : "", body.key, body.ignored);
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.post<{ Body: { key?: string; confirmed?: boolean; teamId?: string } }>("/api/components/confirm", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { key?: string; confirmed?: boolean; teamId?: string };
-    const key = String(body.key || "").trim();
-    if (!/^cand:[0-9a-f]{16}$/.test(key)) return fail(reply, 400, "组件候选 key 无效", "bad_key");
-    const confirmed = body.confirmed !== false;
-    const teamId = String(body.teamId || "").trim();
-    const shareScope = await componentShareScope(user.id, teamId);
-    if (!(await canCurateComponents(shareScope, user.id))) {
-      return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-    }
-    const candidate = await findComponentCandidate(user.id, key, teamId);
-    await components.setSharedConfirmed(shareScope, key, confirmed, user.id, now());
-    if (confirmed) await components.setIgnored(user.id, key, false, now());
-    await recordComponentEvent(user.id, confirmed ? "component.confirmed" : "component.unconfirmed", {
-      key,
-      name: candidate ? candidate.name : key
-    }, shareScope);
-    return reply.send({ ok: true, key, confirmed });
+    const result = await ctx.componentService.confirm(user ? user.id : "", body.key, body.confirmed, body.teamId);
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   /* Manual grouping is a presentation decision only: the mined candidates keep
      their keys and structure, and the group stores which keys to show together. */
   app.post<{ Body: { keys?: unknown; name?: unknown; teamId?: string } }>("/api/components/groups", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { keys?: unknown; name?: unknown; teamId?: string };
-    const raw = Array.isArray(body.keys) ? body.keys : [];
-    const keys = [...new Set(raw.map((key) => String(key || "").trim()).filter((key) => /^cand:[0-9a-f]{16}$/.test(key)))];
-    if (!keys.length) return fail(reply, 400, "至少选择一个组件候选", "bad_keys");
-    if (keys.length > 50) return fail(reply, 400, "一次最多合并 50 个候选", "too_many_keys");
-    const name = String(body.name || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80);
-    const teamId = String(body.teamId || "").trim();
-    const shareScope = await componentShareScope(user.id, teamId);
-    if (!(await canCurateComponents(shareScope, user.id))) {
-      return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-    }
-    const group = await components.saveSharedGroup(shareScope, keys, name || "未命名组件", user.id, now());
-    await recordComponentEvent(user.id, "component.grouped", {
-      groupKey: group.key,
-      name: group.name,
-      members: group.members.length,
-      source: "manual"
-    }, shareScope);
-    return reply.send({ ok: true, group });
+    const result = await ctx.componentService.createGroup(user ? user.id : "", body.keys, body.name, body.teamId);
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   /* Persist the current same-name + same-size suggestions as team groups.
      Candidates already in a group are left alone, so manual decisions win. */
   app.post<{ Body: { confidence?: string; teamId?: string } }>("/api/components/groups/suggested", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { confidence?: string; teamId?: string };
-    const confidence = body.confidence === "medium" ? "medium" : body.confidence === "all" ? "all" : "high";
-    const teamId = String(body.teamId || "").trim();
-    const candidates = await currentComponentCandidates(user.id, teamId);
-    if (!candidates) return fail(reply, 409, "组件库尚未扫描，请先打开组件库", "not_scanned");
-    const shareScope = await componentShareScope(user.id, teamId);
-    if (!(await canCurateComponents(shareScope, user.id))) {
-      return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-    }
-    const existing = await components.listSharedGroups(shareScope);
-    const used = new Set(existing.flatMap((group) => group.members));
-    const suggestions = new Map<string, { name: string; keys: string[]; occurrences: number }>();
-    for (const candidate of candidates) {
-      if (confidence === "high" && candidate.confidence !== "high") continue;
-      if (confidence === "medium" && candidate.confidence === "low") continue;
-      if (used.has(candidate.key)) continue;
-      const name = candidate.name;
-      const key = name.toLowerCase() + "|" + candidate.size.w + "|" + candidate.size.h;
-      const entry = suggestions.get(key) || { name, keys: [], occurrences: 0 };
-      entry.keys.push(candidate.key);
-      entry.occurrences += Number(candidate.occurrences || 0);
-      suggestions.set(key, entry);
-    }
-    const chosen = [...suggestions.values()]
-      .filter((entry) => entry.keys.length > 1)
-      .sort((a, b) => b.occurrences - a.occurrences)
-      .slice(0, 50);
-    for (const entry of chosen) {
-      await components.saveSharedGroup(shareScope, entry.keys, entry.name, user.id, now(), "auto");
-    }
-    await recordComponentEvent(user.id, "component.groups_suggested", {
-      applied: chosen.length,
-      suggestions: chosen.slice(0, 20).map((entry) => ({ name: entry.name, members: entry.keys.length }))
-    }, shareScope);
-    return reply.send({
-      ok: true,
-      applied: chosen.length,
-      suggestions: chosen.map((entry) => ({ name: entry.name, members: entry.keys.length }))
-    });
+    const result = await ctx.componentService.suggestGroups(user ? user.id : "", body.confidence, body.teamId);
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
-
-  function publicCodeMap(row: {
-    structure_hash: string; candidate_key: string | null; component_name: string; figma_url: string | null;
-    targets: string; props: string; code_connect: string; updated_by: string; updated_at: string;
-  }) {
-    const read = <T>(value: string, fallback: T): T => {
-      try { return JSON.parse(value) as T; } catch (error) { return fallback; }
-    };
-    return {
-      structureHash: row.structure_hash,
-      candidateKey: row.candidate_key,
-      componentName: row.component_name,
-      figmaUrl: row.figma_url,
-      targets: read(row.targets, {}),
-      props: read(row.props, []),
-      codeConnect: read(row.code_connect, {}),
-      updatedBy: row.updated_by,
-      updatedAt: row.updated_at
-    };
-  }
 
   app.get<{ Querystring: { teamId?: string } }>("/api/components/code-maps", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const teamId = String(req.query.teamId || "").trim();
-    const shareScope = await componentShareScope(user.id, teamId);
-    const canEdit = await canCurateComponents(shareScope, user.id);
-    const rows = await components.listCodeMaps(shareScope);
-    return reply.send({
-      maps: rows.map(publicCodeMap),
-      canEdit,
-      shared: !shareScope.startsWith("user:")
-    });
+    const result = await ctx.componentService.listCodeMaps(user ? user.id : "", String(req.query.teamId || "").trim());
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   /* One ZIP with every mapped component's Code Connect files plus the raw map
@@ -520,74 +171,26 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
      so the browser only downloads the blob (requestBlob). */
   app.get<{ Querystring: { teamId?: string } }>("/api/components/code-maps/export", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const teamId = String(req.query.teamId || "").trim();
-    const shareScope = await componentShareScope(user.id, teamId);
-    const rows = await components.listCodeMaps(shareScope);
-    const maps = rows.map(publicCodeMap);
-    const entries: ZipEntry[] = [];
-    for (const map of maps) {
-      const files = (map.codeConnect || {}) as Partial<Record<CodeFramework, string>>;
-      for (const framework of ["react", "vue"] as CodeFramework[]) {
-        const source = files[framework];
-        if (!source) continue;
-        const safe = (map.componentName || "Component").replace(/[\\/:*?"<>|\s]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "Component";
-        entries.push({ name: safe + "-" + map.structureHash.slice(0, 8) + "." + framework + ".figma.ts", data: Buffer.from(source, "utf8") });
-      }
-    }
-    entries.push({ name: "component-map.json", data: Buffer.from(JSON.stringify({ maps }, null, 2), "utf8") });
+    const result = await ctx.componentService.exportCodeMaps(user ? user.id : "", String(req.query.teamId || "").trim());
+    if (!result.ok) return componentFailure(reply, result);
     return reply
       .header("content-type", "application/zip")
-      .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent("code-connect.zip"))
-      .send(buildZip(entries));
+      .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(result.value.fileName))
+      .send(result.value.zip);
   });
 
   app.put<{ Params: { structureHash: string }; Body: { map?: unknown; codeConnect?: unknown; teamId?: string } }>(
     "/api/components/code-maps/:structureHash",
     async (req, reply) => {
       const user = await currentUser(req);
-      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-      const hash = String(req.params.structureHash || "").trim();
-      if (!/^[0-9a-f]{16}$/.test(hash)) return fail(reply, 400, "结构哈希无效", "bad_key");
       const body = (req.body || {}) as { map?: unknown; codeConnect?: unknown; teamId?: string };
-      const raw = body.map && typeof body.map === "object" ? { structureHash: hash, ...(body.map as Record<string, unknown>) } : { structureHash: hash };
-      const normalized = normalizeCodeMap(raw);
-      if (!normalized.map) return fail(reply, 400, "组件映射无效：" + normalized.errors.join("；"), "bad_map");
-      const map = normalized.map;
-      const shareScope = await componentShareScope(user.id, String(body.teamId || "").trim());
-      if (!(await canCurateComponents(shareScope, user.id))) {
-        return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-      }
-      const generated = codeConnectFiles(map);
-      const overrides = body.codeConnect && typeof body.codeConnect === "object" ? body.codeConnect as Record<string, unknown> : {};
-      const files: Partial<Record<CodeFramework, string>> = {};
-      for (const framework of ["react", "vue"] as CodeFramework[]) {
-        const override = typeof overrides[framework] === "string" ? String(overrides[framework]) : "";
-        if (override) {
-          if (override.length > 65536) return fail(reply, 400, "Code Connect 文件过大", "too_large");
-          files[framework] = override;
-        } else if (generated[framework]) {
-          files[framework] = generated[framework];
-        }
-      }
-      const existing = await components.getCodeMap(shareScope, hash);
-      await components.putCodeMap(shareScope, {
-        structureHash: hash,
-        candidateKey: map.candidateKey || null,
-        componentName: map.componentName,
-        figmaUrl: map.figmaUrl || null,
-        targets: JSON.stringify(map.targets),
-        props: JSON.stringify(map.props),
-        codeConnect: JSON.stringify(files),
-        updatedBy: user.id,
-        at: now()
+      const result = await ctx.componentService.saveCodeMap(user ? user.id : "", String(req.params.structureHash || ""), {
+        map: body.map,
+        codeConnect: body.codeConnect,
+        teamId: body.teamId
       });
-      await recordComponentEvent(user.id, existing ? "component.code_map_updated" : "component.code_mapped", {
-        structureHash: hash,
-        name: map.componentName,
-        targets: Object.keys(map.targets)
-      }, shareScope);
-      return reply.send({ ok: true, map: Object.assign({}, map, { codeConnect: files }) });
+      if (!result.ok) return componentFailure(reply, result);
+      return reply.send(result.value);
     }
   );
 
@@ -595,56 +198,25 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     "/api/components/code-maps/:structureHash",
     async (req, reply) => {
       const user = await currentUser(req);
-      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-      const hash = String(req.params.structureHash || "").trim();
-      if (!/^[0-9a-f]{16}$/.test(hash)) return fail(reply, 400, "结构哈希无效", "bad_key");
-      const shareScope = await componentShareScope(user.id, String(req.query.teamId || "").trim());
-      if (!(await canCurateComponents(shareScope, user.id))) {
-        return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-      }
-      const existing = await components.getCodeMap(shareScope, hash);
-      if (!existing) return fail(reply, 404, "组件映射不存在", "not_found");
-      await components.deleteCodeMap(shareScope, hash);
-      await recordComponentEvent(user.id, "component.code_map_removed", { structureHash: hash, name: existing.component_name }, shareScope);
-      return reply.send({ ok: true });
+      const result = await ctx.componentService.deleteCodeMap(user ? user.id : "", String(req.params.structureHash || ""), String(req.query.teamId || "").trim());
+      if (!result.ok) return componentFailure(reply, result);
+      return reply.send(result.value);
     }
   );
 
   app.post<{ Body: { files?: unknown } }>("/api/components/code-maps/import", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const body = (req.body || {}) as { files?: unknown };
-    const files = Array.isArray(body.files) ? body.files.slice(0, 20) : [];
-    if (!files.length) return fail(reply, 400, "至少提供一个文件", "bad_files");
-    const parsed: Array<{ file: string; map: unknown }> = [];
-    const unparsed: Array<{ file: string; line: string }> = [];
-    const errors: string[] = [];
-    for (const raw of files) {
-      if (!raw || typeof raw !== "object") continue;
-      const item = raw as { name?: unknown; text?: unknown };
-      const name = String(item.name || "").slice(0, 200);
-      const source = String(item.text || "");
-      if (source.length > 65536) { errors.push(name + "：文件过大"); continue; }
-      const result = parseCodeConnect(source);
-      if (result.errors.length) errors.push(name + "：" + result.errors.join("；"));
-      parsed.push({ file: name, map: result.map });
-      for (const line of result.unparsed) unparsed.push({ file: name, line });
-    }
-    return reply.send({ parsed, unparsed, errors });
+    const result = await ctx.componentService.importCodeConnect(user ? user.id : "", body.files);
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
+
   app.delete<{ Params: { key: string }; Querystring: { teamId?: string } }>("/api/components/groups/:key", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const key = String(req.params.key || "");
-    if (!/^grp:[0-9a-z]{6,32}$/i.test(key)) return fail(reply, 400, "组件分组 key 无效", "bad_key");
-    const teamId = String(req.query.teamId || "").trim();
-    const shareScope = await componentShareScope(user.id, teamId);
-    if (!(await canCurateComponents(shareScope, user.id))) {
-      return fail(reply, 403, "当前账号没有组件库编辑权限", "forbidden");
-    }
-    await components.deleteSharedGroup(shareScope, key);
-    await recordComponentEvent(user.id, "component.group_split", { groupKey: key }, shareScope);
-    return reply.send({ ok: true, key });
+    const result = await ctx.componentService.deleteGroup(user ? user.id : "", String(req.params.key || ""), String(req.query.teamId || "").trim());
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.send(result.value);
   });
 
   /* Across every project this person can open: projects by name, designs by name, board, layer, text and colour. */

@@ -87,6 +87,17 @@ Authorization: Bearer ytk_xxx
 | `purge_project` | manage | 彻底删除回收站里的项目和文件，不可恢复（需要账号级 Token） |
 | `search` | 读 | 搜索项目名，设计稿的名、画板、图层、文字和颜色；项目 Token 搜它所属的项目，账号级 Token 搜能打开的全部项目 |
 | `get_resources` | 读 | 团队资源：跨项目汇总的真实颜色、字体、圆角、阴影和来源（需要账号级 Token） |
+| `list_component_library` | 读 | 从可访问设计稿挖掘的组件候选（含忽略与确认状态）、团队组件分组、统计与项目（需要账号级 Token） |
+| `get_component_preview` | 读 | 组件候选的真实像素预览（PNG 的 base64 与 mime） |
+| `ignore_component` / `unignore_component` | 写 | 在 Token 所属账号自己的组件库里隐藏 / 恢复一个候选；不影响团队组件库 |
+| `confirm_component` / `unconfirm_component` | 写 | 确认 / 取消确认候选进入团队组件库；访客与非团队成员不可编辑 |
+| `create_component_group` | 写 | 把最多 50 个候选合并为一个团队组件分组（已有分组的候选会连同原分组一起合并） |
+| `suggest_component_groups` | 写 | 把同名同尺寸的候选建议保存为团队分组；需先扫描过组件库 |
+| `delete_component_group` | 写 | 拆分（删除）团队组件分组，候选本身保留 |
+| `list_component_code_maps` | 读 | 组件到代码的映射，含目标、props 与生成的 Code Connect 文件（需要账号级 Token） |
+| `save_component_code_map` | 写 | 创建或更新组件代码映射，自动生成 React / Vue 的 Code Connect 文件，可用 `codeConnect` 覆盖 |
+| `delete_component_code_map` | 写 | 删除组件代码映射 |
+| `import_code_connect` | 写（仅解析） | 解析 Code Connect 文件（最多 20 个），不保存；再调用 `save_component_code_map` 保存 |
 | `list_notifications` | 读 | 账号最近的通知与未读数，最新的在前（需要账号级 Token） |
 | `mark_notifications_read` | 写 | 把指定的通知标为已读；不给 `ids` 时全部标为已读（需要账号级 Token） |
 | `list_teams` | 读 | 账号所在的团队及自己在每个团队的角色（需要账号级 Token） |
@@ -160,6 +171,8 @@ Authorization: Bearer ytk_xxx
 一个项目通常这样开始：`create_project` 新建（可以放进 `create_folder` 建的文件夹），`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；找东西用 `search`。`delete_project` 只是移进回收站：`list_trash` 看到，`restore_project` 恢复，`purge_project` 才是彻底删除，30 天后也会自动清掉。
 
 账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目、管理团队这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
+
+组件库工具要求账号级 Token：读取只需 `read`，改动（反馈、确认、分组、代码映射与导入解析）还需要 `write` scope；团队组件库的确认、分组和代码映射仍要求调用者在对应团队是成员及以上，访客可以读取并维护自己的忽略列表，但不能改动共享组件库。`get_component_preview` 返回 PNG 的 base64；Code Connect 导出的 ZIP 在页面或 `GET /api/v1/components/code-maps/export` 下载。
 
 团队管理工具都要求账号级 Token；读操作只需 Token 自带的 `read`，任何改动（建团队、改设置、成员与用户组、邀请与加入链接、审批加入申请、移交所有者）还需要 `team` scope。即使 Token 有 `team` scope，实际能做什么仍受 Token 所属账号当前团队角色约束：只有所有者可以移交团队或移除最后一位所有者之外的所有者，管理员只能管理权限比自己低的成员，普通成员和访客只能查看。项目 Token 调用团队接口会返回 403。
 

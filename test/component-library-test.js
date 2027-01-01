@@ -122,6 +122,15 @@ function requestGzipJson(method, pathname, token) {
   });
 }
 
+async function mcpTool(token, name, args) {
+  const reply = await request("POST", "/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args || {} } });
+  const result = reply.json && reply.json.result;
+  const text = result && result.content && result.content[0] && result.content[0].text;
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (error) { data = null; }
+  return { status: reply.status, isError: Boolean((result && result.isError) || (reply.json && reply.json.error)), text: String(text || (reply.json && reply.json.error && reply.json.error.message) || ""), data };
+}
+
 async function waitForServer() {
   for (let i = 0; i < 120; i += 1) {
     try {
@@ -402,6 +411,112 @@ function design() {
         badges: button.nested
       }
     };
+    /* The same library, curation and code maps through the v1 API and MCP: an account-level token with
+       write scope curates, a read-only one only reads, a project token is refused, and a viewer's account
+       token can read and keep a personal ignore list but cannot curate the team. */
+    const ownerAccount = await request("POST", "/api/me/tokens", token, { name: "组件 Agent", scopes: ["read", "write"] });
+    const ownerAccountToken = ownerAccount.json && ownerAccount.json.token;
+    const readOnlyAccount = await request("POST", "/api/me/tokens", token, { name: "只读 Agent", scopes: ["read"] });
+    const readOnlyAccountToken = readOnlyAccount.json && readOnlyAccount.json.token;
+    const viewerAgentAccount = await request("POST", "/api/me/tokens", viewerToken, { name: "访客 Agent", scopes: ["read", "write"] });
+    const viewerAccountToken = viewerAgentAccount.json && viewerAgentAccount.json.token;
+
+    const v1Library = await request("GET", "/api/v1/components", ownerAccountToken);
+    const v1LibraryByProject = await request("GET", "/api/v1/components", deliveryToken);
+    const v1Preview = previewAvailable && previewKey
+      ? await request("GET", "/api/v1/components/preview/" + encodeURIComponent(previewKey) + "?as=base64", ownerAccountToken)
+      : null;
+    const v1Unconfirm = await request("POST", "/api/v1/components/confirm", ownerAccountToken, { key: feedbackKey, confirmed: false });
+    const v1Confirm = await request("POST", "/api/v1/components/confirm", ownerAccountToken, { key: feedbackKey, confirmed: true });
+    const v1ConfirmReadOnly = await request("POST", "/api/v1/components/confirm", readOnlyAccountToken, { key: feedbackKey, confirmed: true });
+    const secondCandidate = (first.json.candidates || []).find((candidate) => candidate.key !== feedbackKey);
+    const secondKey = secondCandidate && secondCandidate.key;
+
+    const mcpLibrary = await mcpTool(ownerAccountToken, "list_component_library", {});
+    const mcpLibraryByProject = await mcpTool(deliveryToken, "list_component_library", {});
+    const mcpPreview = previewAvailable && previewKey
+      ? await mcpTool(ownerAccountToken, "get_component_preview", { key: previewKey })
+      : null;
+    const mcpIgnored = await mcpTool(ownerAccountToken, "ignore_component", { key: feedbackKey });
+    const mcpIgnoredLibrary = await mcpTool(ownerAccountToken, "list_component_library", {});
+    const mcpUnignored = await mcpTool(ownerAccountToken, "unignore_component", { key: feedbackKey });
+    const mcpConfirmReadOnly = await mcpTool(readOnlyAccountToken, "confirm_component", { key: feedbackKey });
+    const mcpViewerConfirm = await mcpTool(viewerAccountToken, "confirm_component", { key: feedbackKey });
+    const mcpViewerIgnore = await mcpTool(viewerAccountToken, "ignore_component", { key: feedbackKey });
+    const mcpViewerUnignore = await mcpTool(viewerAccountToken, "unignore_component", { key: feedbackKey });
+    const mcpGroup = await mcpTool(ownerAccountToken, "create_component_group", { keys: [feedbackKey, secondKey], name: "MCP 分组" });
+    const mcpGroupKey = mcpGroup.data && mcpGroup.data.group && mcpGroup.data.group.key;
+    const mcpGroupLibrary = await mcpTool(ownerAccountToken, "list_component_library", {});
+    const mcpGroupDeleted = await mcpTool(ownerAccountToken, "delete_component_group", { groupKey: mcpGroupKey });
+    const mcpSuggested = await mcpTool(ownerAccountToken, "suggest_component_groups", { confidence: "all" });
+    const mcpCodeMapHash = "fedcba9876543210";
+    const mcpCodeMapSaved = await mcpTool(ownerAccountToken, "save_component_code_map", {
+      structureHash: mcpCodeMapHash,
+      map: {
+        componentName: "卡片组件",
+        targets: { react: { component: "Card", importPath: "./Card", importKind: "named" } },
+        props: [{ source: "text", prop: "title", figmaName: "Title" }]
+      },
+      codeConnect: { vue: "<template><Card /></template>" }
+    });
+    const mcpCodeMaps = await mcpTool(ownerAccountToken, "list_component_code_maps", {});
+    const mcpCodeMapReadOnly = await mcpTool(readOnlyAccountToken, "save_component_code_map", {
+      structureHash: mcpCodeMapHash,
+      map: { componentName: "不该保存" }
+    });
+    const mcpCodeMapImport = await mcpTool(ownerAccountToken, "import_code_connect", {
+      files: [{ name: "Card.figma.ts", text: 'import Card from "./Card";\nfigma.connect(Card, "https://www.figma.com/design/x?node-id=1-2", { props: { title: figma.string("Title") } });' }]
+    });
+    const mcpCodeMapDeleted = await mcpTool(ownerAccountToken, "delete_component_code_map", { structureHash: mcpCodeMapHash });
+    const mcpCodeMapsAfter = await mcpTool(ownerAccountToken, "list_component_code_maps", {});
+    const mcpTools = await request("POST", "/mcp", ownerAccountToken, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const mcpToolNames = ((mcpTools.json && mcpTools.json.result && mcpTools.json.result.tools) || []).map((tool) => tool.name);
+
+    results.componentsApi = {
+      v1: {
+        library: v1Library.status,
+        libraryCandidates: v1Library.json && Array.isArray(v1Library.json.candidates) && v1Library.json.candidates.length,
+        byProject: v1LibraryByProject.status,
+        byProjectCode: v1LibraryByProject.json && v1LibraryByProject.json.error && v1LibraryByProject.json.error.code,
+        preview: v1Preview ? v1Preview.status : null,
+        previewBase64: Boolean(v1Preview && v1Preview.json && String(v1Preview.json.contentBase64 || "").slice(0, 8) === "iVBORw0K"),
+        unconfirm: v1Unconfirm.status,
+        confirm: v1Confirm.status,
+        readOnly: v1ConfirmReadOnly.status
+      },
+      mcp: {
+        list: mcpLibrary.isError ? mcpLibrary.text : "",
+        listCount: mcpLibrary.data && Array.isArray(mcpLibrary.data.candidates) ? mcpLibrary.data.candidates.length : 0,
+        byProject: mcpLibraryByProject.isError ? mcpLibraryByProject.text : "",
+        preview: mcpPreview ? (mcpPreview.isError ? mcpPreview.text : mcpPreview.data && mcpPreview.data.mime) : null,
+        ignored: mcpIgnored.data && mcpIgnored.data.ignored,
+        ignoredInList: Boolean(mcpIgnoredLibrary.data && (mcpIgnoredLibrary.data.candidates || []).find((candidate) => candidate.key === feedbackKey && candidate.ignored === true)),
+        unignored: mcpUnignored.data && mcpUnignored.data.ignored,
+        confirmReadOnly: mcpConfirmReadOnly.text,
+        viewerConfirm: mcpViewerConfirm.text,
+        viewerIgnore: mcpViewerIgnore.data && mcpViewerIgnore.data.ignored,
+        viewerUnignore: mcpViewerUnignore.data && mcpViewerUnignore.data.ignored,
+        group: mcpGroup.isError ? mcpGroup.text : "",
+        groupListed: Boolean(mcpGroupLibrary.data && (mcpGroupLibrary.data.groups || []).some((group) => group.key === mcpGroupKey)),
+        groupDeleted: mcpGroupDeleted.data && mcpGroupDeleted.data.ok,
+        suggested: mcpSuggested.data && mcpSuggested.data.ok,
+        codeMapSaved: mcpCodeMapSaved.data && mcpCodeMapSaved.data.ok,
+        codeMapOverride: mcpCodeMapSaved.data && mcpCodeMapSaved.data.map && mcpCodeMapSaved.data.map.codeConnect &&
+          mcpCodeMapSaved.data.map.codeConnect.vue === "<template><Card /></template>",
+        codeMapGenerated: mcpCodeMapSaved.data && mcpCodeMapSaved.data.map && mcpCodeMapSaved.data.map.codeConnect &&
+          String(mcpCodeMapSaved.data.map.codeConnect.react || "").indexOf("@figma/code-connect") > -1,
+        codeMapListed: Boolean(mcpCodeMaps.data && (mcpCodeMaps.data.maps || []).some((map) => map.structureHash === mcpCodeMapHash)),
+        codeMapReadOnly: mcpCodeMapReadOnly.text,
+        codeMapImport: mcpCodeMapImport.data && mcpCodeMapImport.data.parsed && mcpCodeMapImport.data.parsed[0] &&
+          mcpCodeMapImport.data.parsed[0].map && mcpCodeMapImport.data.parsed[0].map.targets.react.component,
+        codeMapDeleted: mcpCodeMapDeleted.data && mcpCodeMapDeleted.data.ok,
+        codeMapGone: mcpCodeMapsAfter.data && !(mcpCodeMapsAfter.data.maps || []).some((map) => map.structureHash === mcpCodeMapHash)
+      },
+      tools: ["list_component_library", "get_component_preview", "ignore_component", "unignore_component",
+        "confirm_component", "unconfirm_component", "create_component_group", "suggest_component_groups",
+        "delete_component_group", "list_component_code_maps", "save_component_code_map",
+        "delete_component_code_map", "import_code_connect"].every((name) => mcpToolNames.includes(name))
+    };
     results.checks = {
       auth: results.api.unauthorized === 401 && results.api.first === 200,
       projectListed: results.api.projects.indexOf("component-proj") > -1,
@@ -482,6 +597,27 @@ function design() {
         "component.group_split", "component.groups_suggested",
         "component.code_mapped", "component.code_map_updated", "component.code_map_removed"]
         .every((kind) => results.api.audit.some((row) => row.kind === kind && row.count >= 1)),
+      componentsApi: results.componentsApi.v1.library === 200 && results.componentsApi.v1.libraryCandidates > 0 &&
+        results.componentsApi.v1.byProject === 403 && results.componentsApi.v1.byProjectCode === "project_token" &&
+        (!previewAvailable || (results.componentsApi.v1.preview === 200 && results.componentsApi.v1.previewBase64 === true)) &&
+        results.componentsApi.v1.unconfirm === 200 && results.componentsApi.v1.confirm === 200 &&
+        results.componentsApi.v1.readOnly === 403 &&
+        !mcpLibrary.isError && results.componentsApi.mcp.listCount > 0 &&
+        mcpLibraryByProject.isError && mcpLibraryByProject.text.includes("账号级") &&
+        (!previewAvailable || results.componentsApi.mcp.preview === "image/png") &&
+        results.componentsApi.mcp.ignored === true && results.componentsApi.mcp.ignoredInList === true &&
+        results.componentsApi.mcp.unignored === false &&
+        mcpConfirmReadOnly.isError && mcpConfirmReadOnly.text.includes("写入权限") &&
+        mcpViewerConfirm.isError && mcpViewerConfirm.text.includes("组件库编辑权限") &&
+        results.componentsApi.mcp.viewerIgnore === true && results.componentsApi.mcp.viewerUnignore === false &&
+        Boolean(mcpGroupKey) && results.componentsApi.mcp.groupListed === true &&
+        results.componentsApi.mcp.groupDeleted === true && results.componentsApi.mcp.suggested === true &&
+        results.componentsApi.mcp.codeMapSaved === true && results.componentsApi.mcp.codeMapOverride === true &&
+        results.componentsApi.mcp.codeMapGenerated === true && results.componentsApi.mcp.codeMapListed === true &&
+        mcpCodeMapReadOnly.isError && mcpCodeMapReadOnly.text.includes("写入权限") &&
+        results.componentsApi.mcp.codeMapImport === "Card" &&
+        results.componentsApi.mcp.codeMapDeleted === true && results.componentsApi.mcp.codeMapGone === true &&
+        results.componentsApi.tools === true,
       shared: results.api.shared.inviteStatus === 201 &&
         results.api.shared.registerStatus === 201 &&
         results.api.shared.memberStatus === 201 &&

@@ -87,6 +87,17 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `purge_project` | manage | Remove a project from the trash for good, with its files; cannot be undone (needs an account-level token) |
 | `search` | read | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token every project it can reach |
 | `get_resources` | read | Team resources: real colours, fonts, corner radii and shadows across projects, with their sources (needs an account-level token) |
+| `list_component_library` | read | Component candidates mined from accessible designs (with ignored and confirmed flags), team groups, stats and projects (needs an account-level token) |
+| `get_component_preview` | read | A real pixel preview of a component candidate as PNG base64 with its mime type |
+| `ignore_component` / `unignore_component` | write | Hide or restore a candidate in the token owner's own library view; the team library is not changed |
+| `confirm_component` / `unconfirm_component` | write | Confirm or unconfirm a candidate into the team library; viewers and non-members cannot curate |
+| `create_component_group` | write | Merge up to 50 candidates into one team group (candidates already grouped absorb their existing groups) |
+| `suggest_component_groups` | write | Save same-name, same-size suggestions as team groups; scan the library first |
+| `delete_component_group` | write | Split (delete) a team group; the candidates stay |
+| `list_component_code_maps` | read | Component-to-code maps with targets, props and generated Code Connect files (needs an account-level token) |
+| `save_component_code_map` | write | Create or update a component code map; React / Vue Code Connect files are generated unless overridden with `codeConnect` |
+| `delete_component_code_map` | write | Delete a component code map |
+| `import_code_connect` | write (parse only) | Parse Code Connect files (up to 20) without saving; save with `save_component_code_map` |
 | `list_notifications` | read | The account's most recent notifications, newest first, with the unread count (needs an account-level token) |
 | `mark_notifications_read` | write | Mark the given notifications read, or all of them when no `ids` are given (needs an account-level token) |
 | `list_teams` | read | The teams the account belongs to, with its role in each (needs an account-level token) |
@@ -160,6 +171,8 @@ Prefer `get_project_overview` or `get_design_summary` first, then call `get_desi
 A project usually starts like this: `create_project` makes it (in a folder from `create_folder`, if wanted), `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `search` finds things. `delete_project` only moves it to the trash: `list_trash` shows it, `restore_project` brings it back, and only `purge_project` removes it for good — as time does after 30 days.
 
 Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one or managing a team, takes that token; with it `list_projects` shows every project the account can open.
+
+Component library tools need an account-level token: reads only need `read`, and changes (feedback, confirmation, groups, code maps and import parsing) also need the `write` scope. Confirming, grouping and code maps in a team's shared library still require the caller to be a member or higher of that team; viewers can read and keep their own ignore list but cannot change the shared library. `get_component_preview` returns PNG as base64; the Code Connect ZIP is downloaded in the page or from `GET /api/v1/components/code-maps/export`.
 
 Team tools all need an account-level token. Reads only need the `read` scope every token carries; every change (making a team, settings, members and groups, invitations and join links, deciding join requests, transferring ownership) also needs the `team` scope. Even then, what the token may do is bounded by the account's current role in the team: only the owner can transfer ownership or remove an owner other than the last one, admins manage only members below them, and members and viewers only read. A project token calling a team route gets 403.
 

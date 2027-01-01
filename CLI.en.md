@@ -139,6 +139,16 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
+| GET | `/api/v1/components` | Component library: candidates (with ignored / confirmed), team groups, stats and projects (account-level token; optional `teamId`) |
+| GET | `/api/v1/components/preview/:key` | Real pixel preview of a candidate as PNG; `as=base64` returns JSON |
+| POST | `/api/v1/components/feedback` | Ignore / restore a candidate in your own view (write scope) |
+| POST | `/api/v1/components/confirm` | Confirm / unconfirm a candidate into the team library (write scope; team role applies) |
+| POST / DELETE | `/api/v1/components/groups`, `/api/v1/components/groups/:key` | Create / split a component group (write scope) |
+| POST | `/api/v1/components/groups/suggested` | Save same-name, same-size suggestions as team groups (write scope) |
+| GET | `/api/v1/components/code-maps` | Component-to-code maps (account-level token) |
+| GET | `/api/v1/components/code-maps/export` | Export Code Connect files and the map list as a ZIP |
+| PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | Create or update / delete a component code map (write scope) |
+| POST | `/api/v1/components/code-maps/import` | Parse Code Connect files without saving (write scope) |
 | GET | `/api/v1/notifications` | The account's notifications and unread count (account-level token) |
 | POST | `/api/v1/notifications/read` | Mark notifications read, optionally only `ids` (account-level token with write scope) |
 | GET / POST | `/api/v1/teams` | Teams the account belongs to with roles / create a team (account-level token with team scope) |
