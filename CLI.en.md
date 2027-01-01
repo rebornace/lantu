@@ -132,6 +132,13 @@ Authorization: Bearer ytk_xxx
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | Project details; change name, folder, category, cover, comment approval or canvas (manage scope); move to the trash (manage scope, restorable for 30 days) |
 | POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |
 | PUT / DELETE | `/api/v1/projects/:id/star` | Star / unstar |
+| GET / POST | `/api/v1/folders` | The team's folders with project counts / create a folder (account-level token with write scope) |
+| PATCH / DELETE | `/api/v1/folders/:folderId` | Rename, move / delete a folder (account-level token with write scope) |
+| GET | `/api/v1/trash` | The trash (account-level token) |
+| POST | `/api/v1/trash/:id/restore` | Restore a project (account-level token with manage scope) |
+| DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
+| GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
+| GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
 | GET | `/api/v1/projects/:id/designs/:designId` | Full design JSON |

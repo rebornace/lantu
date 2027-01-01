@@ -132,6 +132,13 @@ Authorization: Bearer ytk_xxx
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | 项目详情；修改名称、文件夹、类别、封面、评论验收、画布（需 manage 权限）；移进回收站（需 manage 权限，30 天内可恢复） |
 | POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |
 | PUT / DELETE | `/api/v1/projects/:id/star` | 收藏 / 取消收藏 |
+| GET / POST | `/api/v1/folders` | 团队的文件夹（各带项目数）/ 新建文件夹（账号级 Token，需 write 权限） |
+| PATCH / DELETE | `/api/v1/folders/:folderId` | 重命名、移动 / 删除文件夹（账号级 Token，需 write 权限） |
+| GET | `/api/v1/trash` | 回收站（账号级 Token） |
+| POST | `/api/v1/trash/:id/restore` | 恢复项目（账号级 Token，需 manage 权限） |
+| DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
+| GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
+| GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
 | GET | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON |

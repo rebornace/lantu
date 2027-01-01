@@ -166,7 +166,7 @@ function remoteTool(token) {
     const text = result && result.content && result.content[0] && result.content[0].text;
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (error) { data = null; }
-    return { status: reply.status, isError: Boolean(result && result.isError), text: String(text || ""), data };
+    return { status: reply.status, isError: Boolean((result && result.isError) || (reply.json && reply.json.error)), text: String(text || (reply.json && reply.json.error && reply.json.error.message) || ""), data };
   };
 }
 
@@ -491,6 +491,65 @@ function remoteTool(token) {
       projectTokenLists: projectTokenLists.text
     };
 
+    /* Folders, the bin, search and resources through the tools: a folder made, one inside it, renamed; a folder
+       cannot go into its own child and needs a name; a folder removed leaves its project, which moves up. The
+       copy removed earlier comes back from the bin, then is cleared out for good. A search from the account, from
+       one project, and by a token made for one project; the resources of the designs. */
+    const foldersEmpty = await person("list_folders");
+    const folderA = await person("create_folder", { name: "Agent 的文件夹" });
+    const folderAId = folderA.data && folderA.data.folder && folderA.data.folder.id;
+    await person("update_project", { projectId: madeId, folder: folderAId });
+    const folderB = await person("create_folder", { name: "子文件夹", parentId: folderAId });
+    const folderBId = folderB.data && folderB.data.folder && folderB.data.folder.id;
+    const folderRenamed = await person("update_folder", { folderId: folderBId, name: "改名的子文件夹" });
+    const folderCycle = await person("update_folder", { folderId: folderAId, parentId: folderBId });
+    const folderNameless = await person("create_folder", { name: "   " });
+    const v1FolderNameless = await request("POST", "/api/v1/folders", accountToken, { name: "   " });
+    const foldersNow = await person("list_folders");
+    const folderDeleted = await person("delete_folder", { folderId: folderAId });
+    const foldersAfter = await person("list_folders");
+    const projectAfterFolder = await person("get_project", { projectId: madeId });
+
+    const trashListed = await person("list_trash");
+    const restored = await person("restore_project", { projectId: copyId });
+    const restoredRead = await person("list_designs", { projectId: copyId });
+    const trashWithout = await person("list_trash");
+    const removedAgain = await person("delete_project", { projectId: copyId });
+    const purged = await person("purge_project", { projectId: copyId });
+    const purgedAgain = await person("purge_project", { projectId: copyId });
+    const projectTokenBins = await as(manageToken)("list_trash");
+    const v1Trash = await request("GET", "/api/v1/trash", accountToken);
+    const v1FolderByProjectToken = await request("GET", "/api/v1/folders", manageToken);
+
+    const searchAll = await person("search", { query: "MCP" });
+    const searchInProject = await person("search", { query: "首页", projectId: "mcp-proj" });
+    const searchByProjectToken = await as(apiToken)("search", { query: "蓝兔" });
+    const searchOtherProject = await as(apiToken)("search", { query: "蓝兔", projectId: madeId });
+    const v1SearchPage = await request("GET", "/api/v1/search?q=MCP&limit=1", accountToken);
+    const resources = await person("get_resources");
+    const v1Resources = await request("GET", "/api/v1/resources", accountToken);
+
+    results.accountWork = {
+      foldersEmpty: foldersEmpty.isError ? foldersEmpty.text : "",
+      folderA: folderA.isError ? folderA.text : "",
+      folderB: folderB.isError ? folderB.text : "",
+      folderRenamed: folderRenamed.isError ? folderRenamed.text : "",
+      folderCycle: folderCycle.isError ? folderCycle.text : "",
+      folderNameless: folderNameless.isError ? folderNameless.text : "",
+      folderDeleted: folderDeleted.isError ? folderDeleted.text : "",
+      trashListed: trashListed.isError ? trashListed.text : "",
+      restored: restored.isError ? restored.text : "",
+      purged: purged.isError ? purged.text : "",
+      purgedAgain: purgedAgain.isError ? purgedAgain.text : "",
+      projectTokenBins: projectTokenBins.text,
+      searchAll: searchAll.isError ? searchAll.text : "",
+      searchInProject: searchInProject.isError ? searchInProject.text : "",
+      searchByProjectToken: searchByProjectToken.isError ? searchByProjectToken.text : "",
+      searchOtherProject: searchOtherProject.isError ? searchOtherProject.text : "",
+      resources: resources.isError ? resources.text : "",
+      v1: { trash: v1Trash.status, foldersByProjectToken: v1FolderByProjectToken.status, folderNameless: v1FolderNameless.status, searchPage: v1SearchPage.status, resources: v1Resources.status }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -506,7 +565,8 @@ function remoteTool(token) {
         init.result.protocolVersion === "2024-11-05",
       toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
-        "list_account_tokens", "create_account_token", "revoke_account_token"]
+        "list_account_tokens", "create_account_token", "revoke_account_token",
+        "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
       overview: overview && overview.project && overview.project.id === "mcp-proj" && overview.counts && overview.counts.designs === 1 && overview.counts.comments >= 1,
@@ -630,7 +690,35 @@ function remoteTool(token) {
       accountTokenGrants: !agentChild.isError && agentChild.data.token && agentChild.data.record.scopes.join() === "read,write" &&
         !agentChildRevoked.isError && agentChildRevoked.data.ok === true,
       accountTokenGrantsNoMore: agentTooMuch.isError && agentTooMuch.text.includes("download"),
-      accountToolsNeedAnAccount: projectTokenLists.isError && projectTokenLists.text.includes("账号级")
+      accountToolsNeedAnAccount: projectTokenLists.isError && projectTokenLists.text.includes("账号级"),
+      folderMade: !foldersEmpty.isError && foldersEmpty.data.folders.length === 0 && foldersEmpty.data.team.id === owner.json.team.id &&
+        !folderA.isError && Boolean(folderAId) && folderA.data.folder.parentId === "" &&
+        !folderB.isError && folderB.data.folder.parentId === folderAId,
+      folderRenamed: !folderRenamed.isError && folderRenamed.data.folder.name === "改名的子文件夹" &&
+        foldersNow.data.folders.length === 2 && foldersNow.data.folders.filter((item) => item.id === folderAId)[0].count === 1,
+      folderRulesKept: folderCycle.isError && folderCycle.text.includes("不能移动到自身或子文件夹") &&
+        folderNameless.isError && folderNameless.text.includes("name") &&
+        v1FolderNameless.status === 400 && v1FolderNameless.json.error.code === "bad_name",
+      folderDeletedKeepsProjects: !folderDeleted.isError && foldersAfter.data.folders.length === 1 &&
+        foldersAfter.data.folders[0].id === folderBId && foldersAfter.data.folders[0].parentId === "" &&
+        projectAfterFolder.data.project.folder === "all",
+      binLife: !trashListed.isError && trashListed.data.retentionDays === 30 &&
+        trashListed.data.projects.some((item) => item.id === copyId && item.daysLeft === 30 && item.deletedBy === "MCP 测试") &&
+        !restored.isError && restored.data.project.id === copyId && restoredRead.data.designs.length === 2 &&
+        !trashWithout.isError && !trashWithout.data.projects.some((item) => item.id === copyId) &&
+        !removedAgain.isError && !purged.isError && purged.data.ok === true &&
+        purgedAgain.isError && purgedAgain.text.includes("回收站里没有这个项目"),
+      binNeedsAnAccount: projectTokenBins.isError && projectTokenBins.text.includes("账号级") &&
+        v1Trash.status === 200 && v1FolderByProjectToken.status === 403,
+      searchFromTheAccount: !searchAll.isError && searchAll.data.projects.some((item) => item.id === "mcp-proj") &&
+        searchAll.data.designs.length >= 2 && Array.isArray(searchAll.data.designs[0].matches) &&
+        v1SearchPage.status === 200 && v1SearchPage.json.designs.length === 1 && v1SearchPage.json.designHasMore === true,
+      searchInOneProject: !searchInProject.isError && searchInProject.data.designs.length === 2 &&
+        searchInProject.data.designs.every((item) => item.matches.length >= 1) &&
+        !searchByProjectToken.isError && searchByProjectToken.data.designs.length >= 1 && searchByProjectToken.data.designs.every((item) => !item.projectId || item.projectId === "mcp-proj"),
+      searchStaysInTheProject: searchOtherProject.isError && searchOtherProject.text.includes("不属于该项目"),
+      resourcesCollected: !resources.isError && Boolean(resources.data.tokens) && Array.isArray(resources.data.tokens.colors) &&
+        resources.data.projects.some((item) => item.id === "mcp-proj") && v1Resources.status === 200
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

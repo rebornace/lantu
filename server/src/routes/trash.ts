@@ -1,59 +1,26 @@
 import type { FastifyInstance } from "fastify";
-import { now } from "../db";
 import { bearerToken, fail, requestMeta } from "../http";
 import type { Context } from "../context";
-import type { ProjectRow } from "../types";
-import { purgeExpiredProjects, purgeProject, TRASH_RETENTION_DAYS } from "../services/project-purge";
-
-/* Deleted projects stay here for 30 days, then are removed for good. The page
-   lists them with how long is left and who deleted them. */
-function daysLeft(deletedAt: string | null): number {
-  if (!deletedAt) return TRASH_RETENTION_DAYS;
-  const gone = Date.now() - new Date(deletedAt).getTime();
-  const left = TRASH_RETENTION_DAYS - Math.floor(gone / 86400000);
-  return Math.max(0, left);
-}
 
 export function trashRoutes(app: FastifyInstance, ctx: Context) {
-  const { auth, projects, events } = ctx;
-
   async function currentUser(req: Parameters<typeof bearerToken>[0]) {
-    return auth.userFromToken(bearerToken(req));
+    return ctx.auth.userFromToken(bearerToken(req));
   }
 
+  /* Deleted projects wait in the bin for 30 days and are then removed for good; the page lists them with how
+     long is left and who removed them. */
   app.get("/api/trash", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    /* Visiting the bin is also a safe chance to clear anything past 30 days;
-       the background job covers servers nobody opens the bin on. */
-    await purgeExpiredProjects(ctx);
-    const rows = await projects.listDeletedForUser(user.id);
-    const list = [];
-    for (const row of rows as Array<ProjectRow & { deleted_by_name: string | null }>) {
-      const stats = await projects.fileStats(row.id);
-      list.push({
-        id: row.id,
-        name: row.name,
-        type: row.type,
-        folder: row.folder,
-        files: stats.files,
-        boards: stats.boards,
-        deletedAt: row.deleted_at,
-        deletedBy: row.deleted_by_name || row.deleted_by || "",
-        daysLeft: daysLeft(row.deleted_at)
-      });
-    }
-    return reply.send({ projects: list, retentionDays: TRASH_RETENTION_DAYS });
+    return reply.send(await ctx.trashService.list(user.id));
   });
 
   app.post<{ Params: { id: string } }>("/api/trash/:id/restore", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const project = await projects.deletedProject(user.id, req.params.id);
-    if (!project) return fail(reply, 404, "回收站里没有这个项目", "not_found");
-    await projects.restore(project.id, now());
-    await events.record(user.id, "project.restored", { id: project.id, name: project.name }, now(), project.id, requestMeta(req));
-    const fresh = await projects.byId(project.id);
+    const restored = await ctx.trashService.restore({ actor: user.id, projectId: req.params.id, meta: requestMeta(req) });
+    if (!restored.ok) return fail(reply, restored.failure.status, restored.failure.message, restored.failure.code);
+    const fresh = restored.value;
     return reply.send({
       project: fresh && {
         id: fresh.id,
@@ -69,13 +36,8 @@ export function trashRoutes(app: FastifyInstance, ctx: Context) {
   app.delete<{ Params: { id: string } }>("/api/trash/:id", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const project = await projects.deletedProject(user.id, req.params.id);
-    if (!project) return fail(reply, 404, "回收站里没有这个项目", "not_found");
-
-    const removedBlobs = await purgeProject(ctx, project, user.id, "project.purged");
-    /* A bin visit or timer may have purged it between the lookup and here;
-       deleting twice is a successful no-op, not an error. */
-    if (removedBlobs === null) return reply.send({ ok: true, removedBlobs: 0, alreadyPurged: true });
-    return reply.send({ ok: true, removedBlobs });
+    const destroyed = await ctx.trashService.destroy({ actor: user.id, projectId: req.params.id });
+    if (!destroyed.ok) return fail(reply, destroyed.failure.status, destroyed.failure.message, destroyed.failure.code);
+    return reply.send({ ok: true, ...destroyed.value });
   });
 }

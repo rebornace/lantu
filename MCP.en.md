@@ -78,6 +78,15 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `delete_project` | manage | Move a project to the trash, where it can be restored for 30 days |
 | `copy_project` | write | Copy a project as a template: its designs and, by default, the original files; comments, versions, shares, tokens and webhooks stay behind |
 | `star_project` / `unstar_project` | read | Add a project to, or remove it from, the token owner's favourites |
+| `list_folders` | read | The team's folders, each with how many projects sit in it (needs an account-level token) |
+| `create_folder` | write | Make a folder, at the top level or inside another (needs an account-level token) |
+| `update_folder` | write | Rename or move a folder (needs an account-level token) |
+| `delete_folder` | write | Delete a folder; the projects and folders in it move up one level, no project is deleted (needs an account-level token) |
+| `list_trash` | read | Removed projects, who removed them and how many days are left (needs an account-level token) |
+| `restore_project` | manage | Bring a project back from the trash (needs an account-level token) |
+| `purge_project` | manage | Remove a project from the trash for good, with its files; cannot be undone (needs an account-level token) |
+| `search` | read | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token every project it can reach |
+| `get_resources` | read | Team resources: real colours, fonts, corner radii and shadows across projects, with their sources (needs an account-level token) |
 | `list_designs` | read | Design list |
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
@@ -115,7 +124,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 
 Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools require the `write` scope, and management operations require `manage`/`team`; effective permissions are also bounded by the token owner's project/team roles.
 
-A project usually starts like this: `create_project` makes it, `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `delete_project` only moves it to the trash, where the page can restore it for 30 days.
+A project usually starts like this: `create_project` makes it (in a folder from `create_folder`, if wanted), `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `search` finds things. `delete_project` only moves it to the trash: `list_trash` shows it, `restore_project` brings it back, and only `purge_project` removes it for good — as time does after 30 days.
 
 Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one, takes that token; with it `list_projects` shows every project the account can open.
 

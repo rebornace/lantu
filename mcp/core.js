@@ -341,6 +341,118 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "list_folders",
+    title: "List folders",
+    description: "List the team's project folders with how many projects sit in each. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Leave out for the account's first team." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "create_folder",
+    title: "Create folder",
+    description: "Make a project folder, at the top level or inside another. Needs an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Up to 40 characters." },
+        parentId: { type: "string", description: "The folder to create it in; leave out for the top level." },
+        teamId: { type: "string", description: "Leave out for the account's first team." }
+      },
+      required: ["name"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "update_folder",
+    title: "Update folder",
+    description: "Rename a folder, or move it under another folder. Needs an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        folderId: { type: "string" },
+        name: { type: "string" },
+        parentId: { type: "string", description: "The new parent; an empty string moves it to the top level." }
+      },
+      required: ["folderId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "delete_folder",
+    title: "Delete folder",
+    description: "Delete a folder. The projects and folders in it move up one level; no project is deleted. Needs an account-level token with write scope.",
+    inputSchema: {
+      type: "object",
+      properties: { folderId: { type: "string" } },
+      required: ["folderId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "list_trash",
+    title: "List trash",
+    description: "List removed projects with who removed them and how many days are left before they are gone for good. Needs an account-level token.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "restore_project",
+    title: "Restore project",
+    description: "Bring a project back from the trash. Needs an account-level token with manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } },
+      required: ["projectId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "purge_project",
+    title: "Purge project",
+    description: "Remove a project from the trash for good, with its files. This cannot be undone. Needs an account-level token with manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } },
+      required: ["projectId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "search",
+    title: "Search",
+    description: "Search project names and designs by name, board, layer, text and colour; design hits carry the lines that matched. A token made for one project searches that project. An account-level token searches every project it can reach, or one project, one team, or the owner's favourites.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        projectId: { type: "string", description: "Search only this project." },
+        teamId: { type: "string", description: "Account-level token only: one team." },
+        starred: { type: "boolean", description: "Account-level token only: the token owner's favourites." },
+        limit: { type: "integer", description: "Design hits per page, 1 to 50; default 20." },
+        offset: { type: "integer" }
+      },
+      required: ["query"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_resources",
+    title: "Get team resources",
+    description: "The real colours, fonts, corner radii and shadows used across the designs the token can reach, with where they come from. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Leave out for every team." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: "list_account_tokens",
     title: "List account tokens",
     description: "List the account's tokens — personal ones and those given to OAuth clients — without their values. Needs an account-level token.",
@@ -825,6 +937,54 @@ async function callTool(api, name, args) {
     const tokenId = requiredText(input.tokenId, "tokenId");
     return api.request(projectPrefix(projectId) + "/tokens/" + encode(tokenId), { method: "DELETE" });
   }
+  if (name === "list_folders") {
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/folders" + (text ? "?" + text : ""));
+  }
+  if (name === "create_folder") {
+    const body = { name: requiredText(input.name, "name") };
+    for (const key of ["parentId", "teamId"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request("/api/v1/folders", { method: "POST", body });
+  }
+  if (name === "update_folder") {
+    const folderId = requiredText(input.folderId, "folderId");
+    const body = {};
+    for (const key of ["name", "parentId"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request("/api/v1/folders/" + encode(folderId), { method: "PATCH", body });
+  }
+  if (name === "delete_folder") {
+    const folderId = requiredText(input.folderId, "folderId");
+    return api.request("/api/v1/folders/" + encode(folderId), { method: "DELETE" });
+  }
+  if (name === "list_trash") return api.request("/api/v1/trash");
+  if (name === "restore_project") {
+    const projectId = requiredText(input.projectId, "projectId");
+    return api.request("/api/v1/trash/" + encode(projectId) + "/restore", { method: "POST" });
+  }
+  if (name === "purge_project") {
+    const projectId = requiredText(input.projectId, "projectId");
+    return api.request("/api/v1/trash/" + encode(projectId), { method: "DELETE" });
+  }
+  if (name === "search") {
+    const params = new URLSearchParams({ q: requiredText(input.query, "query") });
+    for (const key of ["projectId", "teamId", "limit", "offset"]) {
+      if (input[key] !== undefined) params.set(key, String(input[key]));
+    }
+    if (input.starred === true) params.set("starred", "1");
+    return api.request("/api/v1/search?" + params.toString());
+  }
+  if (name === "get_resources") {
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/resources" + (text ? "?" + text : ""));
+  }
   if (name === "list_account_tokens") return api.request("/api/v1/tokens");
   if (name === "create_account_token") {
     const body = {};
@@ -969,7 +1129,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with get_project_overview or list_designs, then get_design_summary / get_delivery / get_design. Write tools (import_design, create_comment, create_slice_job) require a project API token with write permission. Tokens are project-scoped."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does."
         }
       };
     }

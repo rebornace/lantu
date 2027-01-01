@@ -19,6 +19,10 @@ import { createWebhookService } from "./services/webhooks";
 import { createCommentService, type CommentService } from "./services/comments";
 import { createProjectService, type ProjectService } from "./services/projects";
 import { createTokenService, type TokenService } from "./services/tokens";
+import { createFolderService, type FolderService } from "./services/folders";
+import { createTrashService, type TrashService } from "./services/trash";
+import { createSearchService, type SearchService } from "./services/search";
+import { createResourceService, type ResourceService } from "./services/resources";
 import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
 
 export interface Context {
@@ -46,6 +50,10 @@ export interface Context {
   commentService: CommentService;
   projectService: ProjectService;
   tokenService: TokenService;
+  folderService: FolderService;
+  trashService: TrashService;
+  searchService: SearchService;
+  resourceService: ResourceService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -104,6 +112,10 @@ export async function createContext(): Promise<Context> {
   const projectService = createProjectService({
     projects, teams, designs, files, events, teamFor: (userId) => auth.teamFor(userId)
   });
+  const folderService = createFolderService({ teams, projects, events });
+  const trashService = createTrashService({ projects, files, storage: createStorage(config.storage), events });
+  const searchService = createSearchService({ projects, designs });
+  const resourceService = createResourceService({ projects, designs });
   const tokens = tokensRepo(db);
   const tokenService = createTokenService({ tokens, events });
   return {
@@ -131,6 +143,10 @@ export async function createContext(): Promise<Context> {
     commentService,
     projectService,
     tokenService,
+    folderService,
+    trashService,
+    searchService,
+    resourceService,
     slices: createSliceService({ designs, dataDir: config.dataDir, renderer }),
     renderer,
     notifier,

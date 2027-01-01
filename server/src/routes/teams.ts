@@ -4,11 +4,12 @@ import { now, uid } from "../db";
 import { bearerToken, fail, publicEvent } from "../http";
 import { normalizeAccount, validAccount } from "../services/auth";
 import type { Context } from "../context";
+import { TEAM_RANK } from "../services/folders";
 
 /* Team members and invitations. Roles rank owner > admin > member > viewer: an
    admin manages everyone below them, and the last owner can't be removed or
    demoted. */
-const RANK: Record<string, number> = { owner: 3, admin: 2, member: 1, viewer: 0 };
+const RANK = TEAM_RANK;
 const ASSIGNABLE = ["admin", "member", "viewer"];
 
 export function teamRoutes(app: FastifyInstance, ctx: Context) {
@@ -270,43 +271,11 @@ export function teamRoutes(app: FastifyInstance, ctx: Context) {
   /* Project folders for the current account's team. Single-team deployments
      still pass through the team lookup so the routes are safe if a server has
      more than one. */
-  async function folderParentError(teamId: string, parentId: string, selfId?: string) {
-    if (!parentId) return "";
-    const seen = new Set<string>();
-    let cursor = await teams.folder(parentId);
-    if (!cursor) return "父文件夹不存在";
-    while (cursor) {
-      if (cursor.team_id !== teamId) return "父文件夹不属于当前团队";
-      if (cursor.id === selfId) return "不能移动到自身或子文件夹";
-      if (seen.has(cursor.id)) return "文件夹层级不能循环";
-      seen.add(cursor.id);
-      if (!cursor.parent_id) break;
-      cursor = await teams.folder(cursor.parent_id);
-    }
-    return "";
-  }
-
   app.get("/api/folders", async (req, reply) => {
     const found = await teamForUser(req);
     if (found.error) return declineAccess(reply, found.error);
     if (!found.team) return reply.send({ folders: [] });
-    const rows = await teams.folders(found.team.id);
-    const projects = await ctx.projects.forTeam(found.team.id);
-    const counts = new Map<string, number>();
-    for (const project of projects) {
-      counts.set(project.folder, (counts.get(project.folder) || 0) + 1);
-    }
-    return reply.send({
-      team: { id: found.team.id, name: found.team.name },
-      folders: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        parentId: row.parent_id || "",
-        sortOrder: row.sort_order,
-        createdAt: row.created_at,
-        count: counts.get(row.id) || 0
-      }))
-    });
+    return reply.send({ team: { id: found.team.id, name: found.team.name }, folders: await ctx.folderService.list(found.team.id) });
   });
 
   app.post("/api/folders", async (req, reply) => {
@@ -320,16 +289,9 @@ export function teamRoutes(app: FastifyInstance, ctx: Context) {
     const body = (req.body || {}) as { name?: string; parentId?: string };
     const name = String(body.name || "").trim().slice(0, 40);
     if (!name) return fail(reply, 400, "文件夹名称不能为空", "bad_name");
-    const parentId = String(body.parentId || "").trim();
-    const parentError = await folderParentError(found.team.id, parentId);
-    if (parentError) return fail(reply, 400, parentError, "bad_parent");
-    const siblings = await teams.folders(found.team.id);
-    const sortOrder = siblings.filter(function (row) { return (row.parent_id || "") === parentId; }).length;
-    const id = uid("folder");
-    const at = now();
-    const folder = await teams.createFolder({ id, teamId: found.team.id, name, parentId, sortOrder, at });
-    await events.record(found.user.id, "folder.created", { team: found.team.id, folder: id, name, parentId }, at);
-    return reply.code(201).send({ folder: { id, name, parentId, sortOrder, createdAt: at, count: 0 } });
+    const made = await ctx.folderService.create({ actor: found.user.id, teamId: found.team.id, name: body.name, parentId: body.parentId });
+    if (!made.ok) return fail(reply, made.failure.status, made.failure.message, made.failure.code);
+    return reply.code(201).send({ folder: ctx.folderService.view(made.value, 0) });
   });
 
   app.patch<{ Params: { id: string } }>("/api/folders/:id", async (req, reply) => {
@@ -339,22 +301,9 @@ export function teamRoutes(app: FastifyInstance, ctx: Context) {
     if (access.error) return declineAccess(reply, access.error);
     if (access.rank < RANK.member) return fail(reply, 403, "只有团队成员可以修改文件夹", "forbidden");
     const body = (req.body || {}) as { name?: string; parentId?: string };
-    const name = body.name === undefined ? folder.name : String(body.name || "").trim().slice(0, 40);
-    if (!name) return fail(reply, 400, "文件夹名称不能为空", "bad_name");
-    const parentId = body.parentId === undefined ? (folder.parent_id || "") : String(body.parentId || "").trim();
-    const parentError = await folderParentError(folder.team_id, parentId, folder.id);
-    if (parentError) return fail(reply, 400, parentError, "bad_parent");
-    if (body.name !== undefined && name !== folder.name) {
-      await teams.renameFolder(folder.team_id, folder.id, name);
-      await events.record(access.user.id, "folder.renamed", { team: folder.team_id, folder: folder.id, name }, now());
-    }
-    if (body.parentId !== undefined && parentId !== (folder.parent_id || "")) {
-      const siblings = await teams.folders(folder.team_id);
-      const sortOrder = siblings.filter(function (row) { return row.id !== folder.id && (row.parent_id || "") === parentId; }).length;
-      await teams.moveFolder(folder.team_id, folder.id, parentId, sortOrder);
-      await events.record(access.user.id, "folder.moved", { team: folder.team_id, folder: folder.id, parentId }, now());
-    }
-    return reply.send({ ok: true, name, parentId });
+    const changed = await ctx.folderService.change({ actor: access.user.id, folder, name: body.name, parentId: body.parentId });
+    if (!changed.ok) return fail(reply, changed.failure.status, changed.failure.message, changed.failure.code);
+    return reply.send({ ok: true, name: changed.value.name, parentId: changed.value.parent_id || "" });
   });
 
   app.delete<{ Params: { id: string } }>("/api/folders/:id", async (req, reply) => {
@@ -363,8 +312,7 @@ export function teamRoutes(app: FastifyInstance, ctx: Context) {
     const access = await guard(req, folder.team_id);
     if (access.error) return declineAccess(reply, access.error);
     if (access.rank < RANK.member) return fail(reply, 403, "只有团队成员可以删除文件夹", "forbidden");
-    await teams.deleteFolder(folder.team_id, folder.id);
-    await events.record(access.user.id, "folder.removed", { team: folder.team_id, folder: folder.id }, now());
+    await ctx.folderService.remove({ actor: access.user.id, folder });
     return reply.send({ ok: true, removed: true });
   });
 

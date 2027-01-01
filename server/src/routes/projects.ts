@@ -12,7 +12,6 @@ import { PROJECT_SCOPES, normalizeScopes } from "../services/access-tokens";
 import { WebhookError } from "../services/webhooks";
 import { parseProjectCanvas } from "../services/projects";
 import { publicToken } from "../services/tokens";
-import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
 import { UploadTooLargeError, type SpooledUpload } from "../services/upload-spool";
@@ -49,15 +48,6 @@ const gunzip = promisify(zlib.gunzip);
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, designs, components, files, comments, shares, events, storage, slices, renderer, teams, uploads } = ctx;
-  type TeamResourceTokens = Awaited<ReturnType<typeof collectTeamResources>>;
-  const resourceCache = new Map<string, {
-    tokens: TeamResourceTokens;
-    projects: Array<{ id: string; name: string }>;
-    generatedAt: string;
-    expiresAt: number;
-  }>();
-  const RESOURCE_CACHE_TTL = 5 * 60 * 1000;
-  const RESOURCE_CACHE_MAX = 4;
   type ComponentMineResult = ReturnType<typeof mineComponentCandidates>;
   const componentCache = new Map<string, {
     candidates: ComponentMineResult["candidates"];
@@ -252,35 +242,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
   app.get<{ Querystring: { teamId?: string } }>("/api/resources", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const teamId = String(req.query.teamId || "").trim();
-    const allRows = await projects.listLiteForUser(user.id);
-    const rows = teamId ? allRows.filter((row) => row.team_id === teamId) : allRows;
-    const projectList = rows.map((row) => ({ id: row.id, name: row.name, teamId: row.team_id }));
-    const revisions = await designs.revisionsForProjects(rows.map((row) => row.id));
-    const key = projectList.map((row) => row.id + ":" + row.name).sort().join("|") + "#" +
-      revisions.map((row) => row.project_id + ":" + row.n + ":" + (row.updated || "") + ":" + row.bytes + ":" + row.revision).sort().join("|");
-    const hit = resourceCache.get(key);
-    if (hit && hit.expiresAt > Date.now()) {
-      return reply.send({
-        tokens: hit.tokens,
-        projects: hit.projects,
-        generatedAt: hit.generatedAt,
-        cached: true
-      });
-    }
-    const tokens = await collectTeamResources(rows, designs);
-    const generatedAt = now();
-    resourceCache.set(key, {
-      tokens,
-      projects: projectList,
-      generatedAt,
-      expiresAt: Date.now() + RESOURCE_CACHE_TTL
-    });
-    if (resourceCache.size > RESOURCE_CACHE_MAX) {
-      const oldest = resourceCache.keys().next().value;
-      if (oldest) resourceCache.delete(oldest);
-    }
-    return reply.send({ tokens, projects: projectList, generatedAt, cached: false });
+    return reply.send(await ctx.resourceService.forUser(user.id, String(req.query.teamId || "").trim()));
   });
 
   /* Component candidates are mined from already-saved parsed payloads. This
@@ -726,76 +688,17 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     return reply.send({ ok: true, key });
   });
 
-  /* Team-wide quick search: matching project names plus design names across
-     every project this person can open. Board/layer text stays in the
-     in-project search, which already has the design JSON in the browser. */
+  /* Across every project this person can open: projects by name, designs by name, board, layer, text and colour. */
   app.get<{ Querystring: { q?: string; teamId?: string; limit?: string; offset?: string; projectLimit?: string; projectOffset?: string; starred?: string } }>("/api/search", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const q = String(req.query.q || "").trim().slice(0, 80);
-    if (!q) return reply.send({ query: "", projects: [], designs: [] });
-    const allRows = await projects.listLiteForUser(user.id);
-    const teamId = String(req.query.teamId || "").trim();
-    const rows = teamId ? allRows.filter((row) => row.team_id === teamId) : allRows;
-    const starred = new Set(await projects.starredIds(user.id));
-    const onlyStarred = String(req.query.starred || "") === "1";
-    const scope = onlyStarred ? rows.filter((row) => starred.has(row.id)) : rows;
-    const lower = q.toLowerCase();
-    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
-    const offset = Math.max(0, Number(req.query.offset) || 0);
-    const projectLimit = Math.max(1, Math.min(50, Number(req.query.projectLimit) || 8));
-    const projectOffset = Math.max(0, Number(req.query.projectOffset) || 0);
-    const projectMatches = scope.filter((row) => row.name.toLowerCase().indexOf(lower) > -1);
-    const projectPage = projectMatches.slice(projectOffset, projectOffset + projectLimit);
-    /* A compact project row: search never needs the (possibly large) cover. */
-    const projectHits: Array<{
-      id: string; name: string; type: string; folder: string; teamId: string;
-      files: number; boards: number; starred: boolean;
-    }> = [];
-    for (const row of projectPage) {
-      const stats = await projects.fileStats(row.id);
-      projectHits.push({
-        id: row.id,
-        name: row.name,
-        type: row.type,
-        folder: row.folder,
-        teamId: row.team_id,
-        files: stats.files,
-        boards: stats.boards,
-        starred: starred.has(row.id)
-      });
-    }
-    /* Fetch one extra row to know whether another design page exists without
-       running a second COUNT over the full-text index. */
-    const designRows = await designs.search(scope.map((row) => row.id), q, limit + 1, offset);
-    const designHasMore = designRows.length > limit;
-    const lowerQuery = q.toLowerCase();
-    const designHits = designRows.slice(0, limit).map(({ searchDisplay, ...item }) => {
-      const lines = String(searchDisplay || "")
-        .split("\n")
-        .filter((line) => {
-          const at = line.indexOf(" ");
-          const value = at > -1 ? line.slice(at + 1) : line;
-          return value.toLowerCase().indexOf(lowerQuery) > -1;
-        });
-      const content = lines.filter((line) => line.indexOf("设计稿 ") !== 0);
-      const matches = (content.length ? content : lines)
-        .slice(0, 2)
-        .map((line) => line.slice(0, 160));
-      return { ...item, matches };
-    });
-    return reply.send({
-      query: q,
-      projects: projectHits,
-      designs: designHits,
-      limit,
-      offset,
-      designHasMore,
-      projectLimit,
-      projectOffset,
-      projectTotal: projectMatches.length,
-      projectHasMore: projectOffset + projectHits.length < projectMatches.length
-    });
+    return reply.send(await ctx.searchService.forUser({
+      user: user.id,
+      q: String(req.query.q || ""),
+      teamId: String(req.query.teamId || ""),
+      starred: String(req.query.starred || "") === "1",
+      paging: req.query
+    }));
   });
 
   app.post("/api/projects", async (req, reply) => {

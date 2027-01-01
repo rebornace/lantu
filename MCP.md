@@ -78,6 +78,15 @@ Authorization: Bearer ytk_xxx
 | `delete_project` | manage | 把项目移进回收站，30 天内可以恢复 |
 | `copy_project` | 写 | 把项目复制为模板：设计稿和默认的原始文件；评论、版本、分享、Token、Webhook 不带走 |
 | `star_project` / `unstar_project` | 读 | 收藏 / 取消收藏项目（只影响 Token 所属账号） |
+| `list_folders` | 读 | 团队的文件夹，各带里面的项目数（需要账号级 Token） |
+| `create_folder` | 写 | 新建文件夹，可以建在另一个文件夹里（需要账号级 Token） |
+| `update_folder` | 写 | 重命名或移动文件夹（需要账号级 Token） |
+| `delete_folder` | 写 | 删除文件夹；里面的项目和子文件夹上移一层，不删项目（需要账号级 Token） |
+| `list_trash` | 读 | 回收站里的项目、谁删的、还剩几天（需要账号级 Token） |
+| `restore_project` | manage | 从回收站恢复项目（需要账号级 Token） |
+| `purge_project` | manage | 彻底删除回收站里的项目和文件，不可恢复（需要账号级 Token） |
+| `search` | 读 | 搜索项目名，设计稿的名、画板、图层、文字和颜色；项目 Token 搜它所属的项目，账号级 Token 搜能打开的全部项目 |
+| `get_resources` | 读 | 团队资源：跨项目汇总的真实颜色、字体、圆角、阴影和来源（需要账号级 Token） |
 | `list_designs` | 读 | 设计稿列表 |
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
@@ -115,7 +124,7 @@ Authorization: Bearer ytk_xxx
 
 优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具需要 `write` scope，管理类操作需要 `manage`/`team` scope；具体权限还受 Token 所属账号的项目/团队角色约束。
 
-一个项目通常这样开始：`create_project` 新建，`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；`delete_project` 只是移进回收站，30 天内可以在页面的回收站里恢复。
+一个项目通常这样开始：`create_project` 新建（可以放进 `create_folder` 建的文件夹），`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；找东西用 `search`。`delete_project` 只是移进回收站：`list_trash` 看到，`restore_project` 恢复，`purge_project` 才是彻底删除，30 天后也会自动清掉。
 
 账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
 
