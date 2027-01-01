@@ -1,6 +1,4 @@
-import path from "node:path";
 import zlib from "node:zlib";
-import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
@@ -14,40 +12,16 @@ import { parseProjectCanvas } from "../services/projects";
 import { publicToken } from "../services/tokens";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
-import { UploadTooLargeError, type SpooledUpload } from "../services/upload-spool";
 import { codeConnectFiles, normalizeCodeMap, parseCodeConnect, type CodeFramework } from "../services/component-code-map";
 import { buildZip, type ZipEntry } from "../services/zip";
 
 const PROJECT_ROLES = ["manager", "editor", "viewer"];
 
-const MIME: Record<string, string> = {  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".zip": "application/zip",
-  ".txt": "text/plain; charset=utf-8",
-  ".md": "text/markdown; charset=utf-8",
-  ".fig": "application/octet-stream",
-  ".sketch": "application/octet-stream",
-  ".psd": "application/octet-stream"
-};
-
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
-  const { auth, config, projects, designs, components, files, comments, shares, events, storage, slices, renderer, teams, uploads } = ctx;
+  const { auth, config, projects, designs, components, files, comments, shares, events, slices, renderer, teams } = ctx;
   type ComponentMineResult = ReturnType<typeof mineComponentCandidates>;
   const componentCache = new Map<string, {
     candidates: ComponentMineResult["candidates"];
@@ -210,21 +184,6 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     return status === 403
       ? fail(reply, 403, "没有这个项目的权限", "forbidden")
       : fail(reply, 404, "项目不存在或没有权限", "not_found");
-  }
-
-  async function sendContent(reply: Parameters<typeof fail>[0], row: { name: string; storage_key: string }) {    if (storage.driver === "s3") {
-      const url = await storage.url(row.storage_key);
-      return reply.header("cache-control", "no-store").redirect(url as string);
-    }
-    const ext = (path.extname(row.name) || "").toLowerCase();
-    /* Only inert image formats may render in the app's origin. HTML, SVG and
-       other active content are forced to a download with a neutral type. */
-    const inlineSafe = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"].includes(ext);
-    return reply
-      .header("content-type", inlineSafe ? (MIME[ext] || "application/octet-stream") : "application/octet-stream")
-      .header("content-disposition", (inlineSafe ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(row.name))
-      .header("cache-control", "private, max-age=60")
-      .send(storage.createReadStream(row.storage_key));
   }
 
   app.get("/api/projects", async (req, reply) => {
@@ -966,8 +925,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "read");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    return reply.send({ files: (await files.listByProject(project.id)).map(publicFile) });
+    return reply.send({ files: await ctx.fileService.list(found.project.id) });
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/files", async (req, reply) => {
@@ -975,70 +933,29 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "write");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-
-    /* The file is written to disk while it arrives and never held whole in
-       memory (services/upload-spool). Over the limit it gets the answer it
-       always got; the rest of it is not read, so the connection closes after
-       that answer. */
-    const tooLarge = () => {
-      reply.header("connection", "close");
-      return fail(reply, 413, "文件超过服务端上限", "server_error");
-    };
-    if (Number(req.headers["content-length"]) > config.maxUploadBytes) return tooLarge();
-    const stream = req.body as Readable | undefined;
-    if (!stream || typeof stream.pipe !== "function") return fail(reply, 400, "文件是空的", "empty_file");
-    let spooled: SpooledUpload;
-    try {
-      spooled = await uploads.spool(stream);
-    } catch (error) {
-      if (error instanceof UploadTooLargeError) return tooLarge();
-      /* The client went away part-way: there is nobody left to answer. */
-      if (req.raw.destroyed || req.raw.aborted) return reply.hijack();
-      throw error;
+    const received = await ctx.fileService.receive(req);
+    if (received === "gone") return reply.hijack();
+    if (!received.ok) {
+      /* what is still coming is not read; the connection closes after this answer */
+      if (received.failure.status === 413) reply.header("connection", "close");
+      return fail(reply, received.failure.status, received.failure.message, received.failure.code);
     }
-    if (!spooled.size) return fail(reply, 400, "文件是空的", "empty_file");
-
-    const name = decodeHeader(req.headers["x-file-name"]) || "未命名文件";
-    const ext = String(req.headers["x-file-ext"] || path.extname(name).replace(".", "")).toLowerCase().slice(0, 8);
-    const kind = String(req.headers["x-file-kind"] || "unknown").slice(0, 24);
-    const boards = Number.parseInt(String(req.headers["x-file-boards"] || "0"), 10) || 0;
-    const meta = decodeHeader(req.headers["x-file-meta"]).slice(0, 200000);
-    const hash = spooled.sha256;
-
-    const existing = await files.byHash(project.id, hash);
-    if (existing) {
-      await uploads.discard(spooled.file);
-      return reply.send({ file: publicFile(existing), duplicate: true });
+    const stored = await ctx.fileService.store({
+      project: found.project,
+      actor: user,
+      spooled: received.value,
+      name: decodeHeader(req.headers["x-file-name"]) || "未命名文件",
+      kind: String(req.headers["x-file-kind"] || "unknown"),
+      boards: Number.parseInt(String(req.headers["x-file-boards"] || "0"), 10) || 0,
+      meta: decodeHeader(req.headers["x-file-meta"]),
+      request: requestMeta(req)
+    });
+    if (!stored.ok) {
+      if (stored.failure.status === 413) reply.header("connection", "close");
+      return fail(reply, stored.failure.status, stored.failure.message, stored.failure.code);
     }
-
-    const key = "blobs/" + hash.slice(0, 2) + "/" + hash.slice(2, 4) + "/" + hash + (ext ? "." + ext : "");
-    await storage.putFile(key, spooled);
-    const createdAt = now();
-    const row = await files.create({
-      id: uid("file"),
-      project_id: project.id,
-      user_id: user.id,
-      name: name.slice(0, 240),
-      ext,
-      kind,
-      size: spooled.size,
-      sha256: hash,
-      storage_key: key,
-      boards,
-      meta: meta || "{}",
-      created_at: createdAt
-    });
-    await projects.update(project.id, { updated_at: createdAt });
-    await events.record(user.id, "file.uploaded", { id: row.id, name, size: spooled.size }, now(), row.project_id, requestMeta(req));
-    void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "file.uploaded", {
-      fileId: row.id,
-      name: row.name,
-      fileName: row.name,
-      size: row.size,
-      by: user.name
-    });
-    return reply.code(201).send({ file: publicFile(row) });
+    if (stored.value.duplicate) return reply.send({ file: publicFile(stored.value.file), duplicate: true });
+    return reply.code(201).send({ file: publicFile(stored.value.file) });
   });
 
   app.get<{ Params: { id: string; fileId: string } }>("/api/projects/:id/files/:fileId/content", async (req, reply) => {
@@ -1046,10 +963,9 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "read");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const row = await files.inProject(project.id, decodeURIComponent(req.params.fileId));
+    const row = await files.inProject(found.project.id, decodeURIComponent(req.params.fileId));
     if (!row) return fail(reply, 404, "文件不存在", "not_found");
-    return sendContent(reply, row);
+    return ctx.fileService.send(reply, row, "private, max-age=60");
   });
 
   /* Any file in a project of a team the user belongs to. */
@@ -1059,7 +975,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const row = await files.readableBy(decodeURIComponent(req.params.id), user.id);
     if (!row) return fail(reply, 404, "文件不存在", "not_found");
     await events.record(user.id, "file.downloaded", { id: row.id, name: row.name, size: row.size }, now(), row.project_id, requestMeta(req));
-    return sendContent(reply, row);
+    return ctx.fileService.send(reply, row, "private, max-age=60");
   });
 
   app.get<{ Params: { id: string } }>("/api/projects/:id/comments", async (req, reply) => {

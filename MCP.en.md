@@ -94,6 +94,10 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `list_comments` | read | Project comments: all of them, or only those with a status (open / resolved / approved) or on one design; at most the newest N |
 | `get_components` | read | Confirmed component list |
 | `list_files` | read | Original file list |
+| `get_file` | read | One original file's record: name, size, hash, kind, meta and contentPath |
+| `upload_file` | write | Upload an original file from base64 bytes or an http/https URL the server fetches itself; identical content is kept once per project |
+| `download_file` | download | Read a file's bytes as base64, up to 8 MB; for larger files fetch `contentPath` with a Bearer token |
+| `delete_file` | manage | Remove a file from a project; stored bytes go when no other file uses them |
 | `get_slice_job` | read | Slice job status and manifest |
 | `list_design_versions` | read | Archived design versions |
 | `get_design_version` | read | Read one archived version |

@@ -94,6 +94,10 @@ Authorization: Bearer ytk_xxx
 | `list_comments` | 读 | 项目评论：全部，或只看某个状态（open / resolved / approved）、某张设计稿上的；最多返回最新的 N 条 |
 | `get_components` | 读 | 已确认组件清单 |
 | `list_files` | 读 | 原始文件列表 |
+| `get_file` | 读 | 一个原始文件的记录：名称、大小、哈希、kind、meta 和 contentPath |
+| `upload_file` | 写 | 上传原始文件：传 base64 字节，或给 http/https 地址让服务端自己拉取；同一项目里相同内容只保留一份 |
+| `download_file` | download | 读取文件字节（base64，最大 8 MB）；更大的文件带 Token 请求 `contentPath` |
+| `delete_file` | manage | 从项目删除文件；内容没有别的文件在用时一并删除存储 |
 | `get_slice_job` | 读 | 查询切图任务状态和 manifest |
 | `list_design_versions` | 读 | 设计稿历史版本列表 |
 | `get_design_version` | 读 | 读取某个历史版本 |

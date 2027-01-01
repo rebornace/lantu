@@ -334,11 +334,63 @@ function remoteTool(token) {
     });
     const webhookDeleteData = webhookDelete.json && webhookDelete.json.result && JSON.parse(webhookDelete.json.result.content[0].text);
 
+    /* Files through the tools: bytes carried as base64, bytes fetched from a URL, the record and the list, the
+       bytes read back as base64, and the same bytes sent twice kept once. A page-shaped stream upload and
+       download go through the same API. Read-only and write-only tokens are refused where they should be. */
+    const as = (token) => remoteTool(token);
+    const plainTokenRes = await request("POST", "/api/projects/mcp-proj/tokens", session, { name: "MCP plain" });
+    const plainToken = plainTokenRes.json.token;
+    const fileText = "蓝兔原始文件测试\n";
+    const fileBase64 = Buffer.from(fileText, "utf8").toString("base64");
+    const fileUpload = await as(writeToken)("upload_file", { name: "原始文件.txt", contentBase64: fileBase64, kind: "doc", meta: { note: "测试" } });
+    const fileUploadData = fileUpload.data;
+    const fileId = fileUploadData && fileUploadData.file && fileUploadData.file.id;
+    const fileDuplicate = await as(writeToken)("upload_file", { name: "副本.txt", contentBase64: fileBase64 });
+    const fileGet = await as(apiToken)("get_file", { fileId });
+    const fileList = await as(apiToken)("list_files");
+    const fileDownload = await as(manageToken)("download_file", { fileId });
+    const uploadDenied = await as(apiToken)("upload_file", { name: "x.txt", contentBase64: fileBase64 });
+    const downloadDenied = await as(plainToken)("download_file", { fileId });
+    const deleteDenied = await as(writeToken)("delete_file", { fileId });
+    const v1Base64 = await request("GET", "/api/v1/projects/mcp-proj/files/" + encodeURIComponent(fileId || "") + "/content?as=base64", apiToken);
+    const v1BadContent = await request("POST", "/api/v1/projects/mcp-proj/files", writeToken, { name: "坏文件.txt", contentBase64: "not base64!" });
+    const rawUpload = await rawRequest("POST", "/api/v1/projects/mcp-proj/files", {
+      authorization: "Bearer " + writeToken,
+      "x-file-name": Buffer.from("接口上传.txt", "utf8").toString("base64url"),
+      "x-file-kind": "doc",
+      "x-file-boards": "0",
+      "x-file-meta": Buffer.from(JSON.stringify({ from: "api" }), "utf8").toString("base64url")
+    }, "来自接口的字节");
+    const rawFileId = rawUpload.json && rawUpload.json.file && rawUpload.json.file.id;
+    const rawDownload = await rawRequest("GET", "/api/v1/projects/mcp-proj/files/" + encodeURIComponent(rawFileId || "") + "/content", {
+      authorization: "Bearer " + apiToken
+    });
+    let blobSource = null;
+    let urlUpload = null;
+    try {
+      blobSource = http.createServer((req, res) => {
+        res.writeHead(200, { "content-type": "application/octet-stream" });
+        res.end("来自地址的内容");
+      });
+      await new Promise((resolve) => blobSource.listen(0, "127.0.0.1", resolve));
+      const blobPort = blobSource.address().port;
+      urlUpload = await as(writeToken)("upload_file", {
+        url: "http://127.0.0.1:" + blobPort + "/remote-file.txt",
+        kind: "doc"
+      });
+      await new Promise((resolve) => blobSource.close(resolve));
+      blobSource = null;
+    } catch (error) {
+      if (blobSource) try { blobSource.close(); } catch (closeError) { /* ignore */ }
+      throw error;
+    }
+    const fileDelete = await as(manageToken)("delete_file", { fileId });
+    const afterDelete = await as(apiToken)("get_file", { fileId });
+
     /* The life of a comment through the tools: made, read, found by status and by design, changed, resolved,
        reopened, given a reviewer and approved; and what is refused — a read-only token, changing the words of
        someone else, approving or naming a reviewer where approval is off, a comment that is not there. A comment
        made by a tool reaches the project as one made in the page does. */
-    const as = (token) => remoteTool(token);
     const second = await request("POST", "/api/auth/register", "", { account: "second@example.com", password: "a second password", name: "第二位成员" });
     const secondSession = second.json.token;
     const secondId = second.json.user.id;
@@ -563,7 +615,7 @@ function remoteTool(token) {
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
-      toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
+      toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_file", "upload_file", "download_file", "delete_file", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
         "list_account_tokens", "create_account_token", "revoke_account_token",
         "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources"]
@@ -625,6 +677,25 @@ function remoteTool(token) {
       webhookTools: webhookSaveData && webhookSaveData.webhook && webhookSaveData.webhook.enabled &&
         webhookGetData && webhookGetData.webhook && webhookGetData.webhook.enabled &&
         webhookDeleteData && webhookDeleteData.removed === true,
+      fileTools: !fileUpload.isError && Boolean(fileId) && fileUploadData.file.name === "原始文件.txt" &&
+        fileUploadData.file.kind === "doc" && fileUploadData.file.meta && fileUploadData.file.meta.note === "测试" &&
+        !fileDuplicate.isError && fileDuplicate.data.file.id === fileId && fileDuplicate.data.duplicate === true &&
+        !fileGet.isError && fileGet.data.file.id === fileId && fileGet.data.file.size === Buffer.byteLength(fileText) &&
+        !fileList.isError && fileList.data.files.some((item) => item.id === fileId) &&
+        !fileDownload.isError && fileDownload.data.contentBase64 === fileBase64 && fileDownload.data.file.id === fileId,
+      fileRulesKept: uploadDenied.isError && uploadDenied.text.includes("写入权限") &&
+        downloadDenied.isError && downloadDenied.text.includes("下载权限") &&
+        deleteDenied.isError && deleteDenied.text.includes("管理权限") &&
+        v1Base64.status === 200 && v1Base64.json.contentBase64 === fileBase64 &&
+        v1BadContent.status === 400 && v1BadContent.json.error.code === "bad_content",
+      fileUploadWays: rawUpload.status === 201 && Boolean(rawFileId) &&
+        rawUpload.json.file.name === "接口上传.txt" && rawUpload.json.file.meta.from === "api" &&
+        rawDownload.status === 200 && rawDownload.text === "来自接口的字节" &&
+        String(rawDownload.headers["content-disposition"] || "").includes("attachment"),
+      fileFromUrl: urlUpload && !urlUpload.isError && urlUpload.data.file &&
+        urlUpload.data.file.name === "remote-file.txt" && urlUpload.data.file.size === Buffer.byteLength("来自地址的内容"),
+      fileDeleted: !fileDelete.isError && fileDelete.data.ok === true && fileDelete.data.removedBlob === true &&
+        afterDelete.isError && afterDelete.text.includes("文件不存在"),
       commentMade: !made.isError && Boolean(mine) && mine.status === "open" && mine.userName === "MCP 测试" &&
         Array.isArray(mine.mentions) && mine.mentions.join() === "第二位成员",
       commentRead: !got.isError && Boolean(got.data) && got.data.body === "Agent 留言" && got.data.userId === ownerId &&

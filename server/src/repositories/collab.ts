@@ -71,6 +71,9 @@ export function filesRepo(db: Db) {
     async create(row: FileRow): Promise<FileRow> {
       await db.insertInto("files").values(row).execute();
       return (await byId(row.id)) as FileRow;
+    },
+    async remove(projectId: string, fileId: string) {
+      await db.deleteFrom("files").where("id", "=", fileId).where("project_id", "=", projectId).execute();
     }
   };
 }

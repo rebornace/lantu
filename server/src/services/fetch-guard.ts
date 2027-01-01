@@ -1,3 +1,6 @@
+import dns from "node:dns/promises";
+import { isPrivateAddress } from "./trust-proxy";
+
 /* An outbound fetch that stays where its caller allows it. A redirect is a
    second request to an address the first response names, so the allow-list is
    asked again for every hop, the headers are built again for it (a Cookie or a
@@ -18,6 +21,50 @@ export class FetchRefused extends Error {
     this.url = url;
     this.hops = hops;
   }
+}
+
+export type TargetRefusal =
+  | "invalid" | "scheme" | "credentials" | "host" | "metadata" | "unresolved" | "noAddress" | "private";
+
+/* The cloud's own metadata service: never a target, whatever else is allowed. */
+export function isMetadataAddress(address: string): boolean {
+  const lower = address.toLowerCase();
+  return lower === "169.254.169.254" ||
+    lower === "169.254.170.2" ||
+    lower === "fd00:ec2::254" ||
+    lower === "metadata.google.internal";
+}
+
+/* Whether the server may ask this address for anything at all: http or https, no account in the URL, never the
+   cloud's metadata service, and — unless private targets are allowed — nothing on a private or loopback address,
+   judged on what the name resolves to rather than on the name. */
+export async function checkTarget(
+  raw: string,
+  allowPrivate: boolean
+): Promise<{ ok: true; url: URL } | { ok: false; refusal: TargetRefusal }> {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch (error) {
+    return { ok: false, refusal: "invalid" };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return { ok: false, refusal: "scheme" };
+  if (url.username || url.password) return { ok: false, refusal: "credentials" };
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host) return { ok: false, refusal: "host" };
+  if (isMetadataAddress(host)) return { ok: false, refusal: "metadata" };
+  let addresses: Array<{ address: string }> = [];
+  try {
+    addresses = await dns.lookup(host, { all: true, verbatim: true });
+  } catch (error) {
+    return { ok: false, refusal: "unresolved" };
+  }
+  if (!addresses.length) return { ok: false, refusal: "noAddress" };
+  for (const item of addresses) {
+    if (isMetadataAddress(item.address)) return { ok: false, refusal: "metadata" };
+    if (!allowPrivate && isPrivateAddress(item.address)) return { ok: false, refusal: "private" };
+  }
+  return { ok: true, url };
 }
 
 export interface GuardedRequest {

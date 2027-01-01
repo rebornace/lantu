@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import { bearerToken, fail, publicComment, publicFile, publicOrigin, publicProjectCanvas, requestMeta } from "../http";
+import { Readable } from "node:stream";
+import { bearerToken, decodeHeader, fail, publicComment, publicFile, publicOrigin, publicProjectCanvas, requestMeta } from "../http";
 import { now, uid } from "../db";
 import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
@@ -14,19 +15,11 @@ import { grantedScopes, publicToken } from "../services/tokens";
 import { TEAM_RANK } from "../services/folders";
 import { TRASH_RETENTION_DAYS } from "../services/project-purge";
 import type { AccessTokenRow, ProjectRow, ShareRow } from "../types";
+import type { SpooledUpload } from "../services/upload-spool";
 import type { Context } from "../context";
 
 /* Project API for the CLI, CI, OAuth clients and MCP. Access tokens are hashed
    in the database; the raw token is only returned when it is issued. */
-
-const MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".avif": "image/avif"
-};
 
 export function apiRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, projects, designs, comments, files, shares, tokens, storage, slices, events, components } = ctx;
@@ -597,6 +590,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const designIdParam = { name: "designId", in: "path", required: true, schema: { type: "string" } };
     const tokenIdParam = { name: "tokenId", in: "path", required: true, schema: { type: "string" } };
     const folderIdParam = { name: "folderId", in: "path", required: true, schema: { type: "string" } };
+    const fileIdParam = { name: "fileId", in: "path", required: true, schema: { type: "string" } };
     const json = (schema: Record<string, unknown>) => ({ required: true, content: { "application/json": { schema } } });
     return reply.header("cache-control", "public, max-age=300").send({
       openapi: "3.0.3",
@@ -687,8 +681,50 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         },
         "/api/v1/projects/{id}/webhook/deliveries": { get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [idParam, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } } },
         "/api/v1/projects/{id}/webhook/test": { post: { summary: "发送一条 Webhook 测试（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "投递结果" }, "409": { description: "没有配置 Webhook" } } } },
-        "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [idParam], responses: { "200": { description: "文件列表" } } } },
-        "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [idParam, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
+        "/api/v1/projects/{id}/files": {
+          get: { summary: "原始文件列表", parameters: [idParam], responses: { "200": { description: "文件列表" } } },
+          post: {
+            summary: "上传文件（需 write 权限）：请求体是文件的字节（application/octet-stream，带 x-file-name 等 x-file-* 头，与页面相同），或者是 JSON——字节放在 contentBase64，或者给 url 让服务端自己去取（内网地址需要服务端开启 WEBHOOK_ALLOW_PRIVATE=1）。同一项目里相同的内容只保留一份",
+            parameters: [idParam],
+            requestBody: {
+              required: true,
+              content: {
+                "application/octet-stream": { schema: { type: "string", format: "binary" } },
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      name: { type: "string" },
+                      contentBase64: { type: "string" },
+                      url: { type: "string" },
+                      kind: { type: "string", description: "image、sketch、psd、figma、font、doc 等" },
+                      boards: { type: "integer" },
+                      meta: { type: "object", description: "页面保存的文件信息，例如各画板的名称和尺寸" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": { description: "新文件" },
+              "200": { description: "内容已存在：原有文件，带 duplicate: true" },
+              "400": { description: "文件为空、contentBase64 无效、地址无效、不允许或取不到" },
+              "403": { description: "没有写入权限" },
+              "413": { description: "超过服务端上传上限" }
+            }
+          }
+        },
+        "/api/v1/projects/{id}/files/{fileId}": {
+          get: { summary: "一个文件的记录：名称、大小、哈希、contentPath", parameters: [idParam, fileIdParam], responses: { "200": { description: "文件" }, "404": { description: "文件不存在" } } },
+          delete: { summary: "从项目里删除文件（需 manage 权限）；内容没有别的文件在用时一并删除", parameters: [idParam, fileIdParam], responses: { "200": { description: "已删除，带 removedBlob" }, "403": { description: "没有管理权限" }, "404": { description: "文件不存在" } } }
+        },
+        "/api/v1/projects/{id}/files/{fileId}/content": {
+          get: {
+            summary: "下载原始文件（需 download 权限）；as=base64 时返回 JSON，字节放在 contentBase64，最多 8 MB",
+            parameters: [idParam, fileIdParam, { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }],
+            responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" }, "413": { description: "as=base64 时文件超过 8 MB" } }
+          }
+        }
       }
     });
   });
@@ -720,6 +756,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|POST|DELETE /api/v1/projects/:id/share</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/tokens</code>、<code>DELETE …/tokens/:tokenId</code>（需 manage 权限）</li>
 <li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
+<li><code>GET|POST /api/v1/projects/:id/files</code>（上传需 write 权限：字节流或 JSON 的 contentBase64 / url）</li>
+<li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
 </ul>
 <p>切图默认优先裁底板；纯矢量画板加 <code>renderMode: "full"</code> 走 Headless 渲染。</p>
 <p>CLI 用法见项目里的 <code>CLI.md</code>。</p></html>`);
@@ -1577,22 +1615,118 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     });
   });
 
-  app.get<{ Params: { id: string; fileId: string } }>("/api/v1/projects/:id/files/:fileId/content", async (req, reply) => {
+  app.get<{ Params: { id: string; fileId: string } }>("/api/v1/projects/:id/files/:fileId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const row = await files.inProject(found.project.id, decodeURIComponent(req.params.fileId));
+    if (!row) return fail(reply, 404, "文件不存在", "not_found");
+    return reply.header("cache-control", "no-store").send({ file: apiFile(row, found.project.id) });
+  });
+
+  /* A file comes in as the page sends it — the bytes as application/octet-stream with x-file-* headers — or as
+     JSON: the bytes in base64, or a URL for the server to fetch itself (the webhook rule decides which
+     addresses it may ask). The limit on what is stored is the server's upload limit, whichever way it comes. */
+  app.post<{ Params: { id: string } }>(
+    "/api/v1/projects/:id/files",
+    { bodyLimit: Math.ceil(ctx.config.maxUploadBytes * 1.4) + 262144 },
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id, false, true);
+      if (!found) return;
+      const actor = await tokenActor(found.token);
+      const project = found.project;
+      const answer = (stored: Awaited<ReturnType<typeof ctx.fileService.store>>) => {
+        if (!stored.ok) return fail(reply, stored.failure.status, stored.failure.message, stored.failure.code);
+        if (stored.value.duplicate) return reply.send({ file: apiFile(stored.value.file, project.id), duplicate: true });
+        return reply.code(201).send({ file: apiFile(stored.value.file, project.id) });
+      };
+      const type = String(req.headers["content-type"] || "");
+      if (!type.startsWith("application/json")) {
+        const received = await ctx.fileService.receive(req);
+        if (received === "gone") return reply.hijack();
+        if (!received.ok) {
+          if (received.failure.status === 413) reply.header("connection", "close");
+          return fail(reply, received.failure.status, received.failure.message, received.failure.code);
+        }
+        return answer(await ctx.fileService.store({
+          project,
+          actor,
+          spooled: received.value,
+          name: decodeHeader(req.headers["x-file-name"]) || "未命名文件",
+          kind: String(req.headers["x-file-kind"] || "unknown"),
+          boards: Number.parseInt(String(req.headers["x-file-boards"] || "0"), 10) || 0,
+          meta: decodeHeader(req.headers["x-file-meta"]),
+          request: requestMeta(req)
+        }));
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      let spooled: SpooledUpload;
+      let name = String(body.name || "").trim().slice(0, 240);
+      if (body.url !== undefined && body.url !== "") {
+        const fetched = await ctx.fileService.fromUrl(String(body.url));
+        if (!fetched.ok) return fail(reply, fetched.failure.status, fetched.failure.message, fetched.failure.code);
+        spooled = fetched.value;
+        if (!name) {
+          try { name = decodeURIComponent(new URL(String(body.url)).pathname.split("/").pop() || ""); } catch (error) { name = ""; }
+        }
+      } else {
+        const content = String(body.contentBase64 || "");
+        if (!content) return fail(reply, 400, "文件是空的", "empty_file");
+        /* Buffer.from silently drops what is not base64; check it really is first. */
+        const normalized = content.replace(/\s+/g, "");
+        if (normalized.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+          return fail(reply, 400, "contentBase64 不是 base64", "bad_content");
+        }
+        const bytes = Buffer.from(normalized, "base64");
+        if (!bytes.length) return fail(reply, 400, "文件是空的", "empty_file");
+        const received = await ctx.fileService.receive({
+          headers: { "content-length": bytes.length },
+          body: Readable.from([bytes]),
+          raw: req.raw
+        });
+        if (received === "gone") return reply.hijack();
+        if (!received.ok) return fail(reply, received.failure.status, received.failure.message, received.failure.code);
+        spooled = received.value;
+      }
+      return answer(await ctx.fileService.store({
+        project,
+        actor,
+        spooled,
+        name: name || "未命名文件",
+        kind: typeof body.kind === "string" ? body.kind : "unknown",
+        boards: Number(body.boards) || 0,
+        meta: body.meta === undefined ? "" : JSON.stringify(body.meta).slice(0, 200000),
+        request: requestMeta(req)
+      }));
+    }
+  );
+
+  /* The bytes. `as=base64` answers JSON with them in base64, for a client that cannot read a stream; a file
+     over BASE64_MAX_BYTES is refused that way and has to be streamed. */
+  app.get<{ Params: { id: string; fileId: string }; Querystring: { as?: string } }>("/api/v1/projects/:id/files/:fileId/content", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, true);
     if (!found) return;
     const row = await files.inProject(found.project.id, decodeURIComponent(req.params.fileId));
     if (!row) return fail(reply, 404, "文件不存在", "not_found");
-    if (storage.driver === "s3") {
-      const url = await storage.url(row.storage_key);
-      return reply.header("cache-control", "no-store").redirect(url as string);
+    if (req.query.as === "base64") {
+      const content = await ctx.fileService.base64(row);
+      if (!content.ok) return fail(reply, content.failure.status, content.failure.message, content.failure.code);
+      return reply.header("cache-control", "no-store").send({ file: apiFile(row, found.project.id), contentBase64: content.value });
     }
-    const ext = (path.extname(row.name) || "").toLowerCase();
-    const inlineSafe = Object.prototype.hasOwnProperty.call(MIME, ext);
-    return reply
-      .header("content-type", inlineSafe ? MIME[ext] : "application/octet-stream")
-      .header("content-disposition", (inlineSafe ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(row.name))
-      .header("cache-control", "no-store")
-      .send(storage.createReadStream(row.storage_key));
+    return ctx.fileService.send(reply, row, "no-store");
+  });
+
+  /* Remove a file from a project. Its bytes go only when no other file is made of them. */
+  app.delete<{ Params: { id: string; fileId: string } }>("/api/v1/projects/:id/files/:fileId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const removed = await ctx.fileService.remove({
+      project: found.project,
+      actor: { id: found.token.user_id },
+      fileId: decodeURIComponent(req.params.fileId),
+      request: requestMeta(req)
+    });
+    if (!removed.ok) return fail(reply, removed.failure.status, removed.failure.message, removed.failure.code);
+    return reply.send({ ok: true, ...removed.value });
   });
 
   /* Remote MCP over Streamable HTTP, using the same project API token and the

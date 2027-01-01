@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
-import dns from "node:dns/promises";
-import { isPrivateAddress } from "./trust-proxy";
 import type { WebhookDeliveryRow, WebhookRow } from "../types";
 import type { webhooksRepo } from "../repositories/webhooks";
+import { checkTarget, type TargetRefusal } from "./fetch-guard";
 
 /* Project webhooks: comment/design/version/file events are POSTed to one URL.
    Deliveries are asynchronous, signed with HMAC-SHA256, retried twice, and
@@ -31,6 +30,16 @@ const EVENT_LABELS: Record<string, string> = {
 };
 const MAX_ATTEMPTS = 3;
 const MAX_QUEUE = 100;
+const TARGET_WORDS: Record<TargetRefusal, string> = {
+  invalid: "Webhook URL 无效",
+  scheme: "Webhook 只支持 http/https",
+  credentials: "Webhook URL 不能包含账号密码",
+  host: "Webhook 域名无效",
+  metadata: "Webhook 不能指向云元数据地址",
+  unresolved: "Webhook 域名无法解析",
+  noAddress: "Webhook 域名没有可用地址",
+  private: "默认不允许 Webhook 指向内网地址；需要内网推送时设置 WEBHOOK_ALLOW_PRIVATE=1"
+};
 
 export class WebhookError extends Error {
   status: number;
@@ -56,14 +65,6 @@ export interface WebhookProject {
   id: string;
   name: string;
   teamId?: string;
-}
-
-function isMetadataAddress(address: string) {
-  const lower = address.toLowerCase();
-  return lower === "169.254.169.254" ||
-    lower === "169.254.170.2" ||
-    lower === "fd00:ec2::254" ||
-    lower === "metadata.google.internal";
 }
 
 function signature(secret: string, body: string) {
@@ -118,39 +119,9 @@ export function createWebhookService(deps: {
   }
 
   async function assertSafeUrl(raw: string) {
-    let url: URL;
-    try {
-      url = new URL(raw);
-    } catch (error) {
-      throw new WebhookError(400, "Webhook URL 无效", "bad_webhook");
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new WebhookError(400, "Webhook 只支持 http/https", "bad_webhook");
-    }
-    if (url.username || url.password) {
-      throw new WebhookError(400, "Webhook URL 不能包含账号密码", "bad_webhook");
-    }
-    const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-    if (!host) throw new WebhookError(400, "Webhook 域名无效", "bad_webhook");
-    if (isMetadataAddress(host)) {
-      throw new WebhookError(400, "Webhook 不能指向云元数据地址", "bad_webhook");
-    }
-    let addresses: Array<{ address: string }> = [];
-    try {
-      addresses = await dns.lookup(host, { all: true, verbatim: true });
-    } catch (error) {
-      throw new WebhookError(400, "Webhook 域名无法解析", "bad_webhook");
-    }
-    if (!addresses.length) throw new WebhookError(400, "Webhook 域名没有可用地址", "bad_webhook");
-    for (const item of addresses) {
-      if (isMetadataAddress(item.address)) {
-        throw new WebhookError(400, "Webhook 不能指向云元数据地址", "bad_webhook");
-      }
-      if (!allowPrivate && isPrivateAddress(item.address)) {
-        throw new WebhookError(400, "默认不允许 Webhook 指向内网地址；需要内网推送时设置 WEBHOOK_ALLOW_PRIVATE=1", "bad_webhook");
-      }
-    }
-    return url;
+    const checked = await checkTarget(raw, allowPrivate);
+    if (!checked.ok) throw new WebhookError(400, TARGET_WORDS[checked.refusal], "bad_webhook");
+    return checked.url;
   }
 
   function publicConfig(row: WebhookRow | undefined | null) {

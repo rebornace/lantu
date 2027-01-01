@@ -150,8 +150,9 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | Single PNG (requires download permission) |
 | GET | `/api/v1/projects/:id/slice-cache` | Slice cache usage |
 | GET / POST | `/api/v1/projects/:id/comments` | List comments / create a comment (POST requires write permission) |
-| GET | `/api/v1/projects/:id/files` | Original file list |
-| GET | `/api/v1/projects/:id/files/:fileId/content` | Download an original file (requires download permission) |
+| GET / POST | `/api/v1/projects/:id/files` | Original file list / upload a file (POST requires write permission; raw bytes or JSON `contentBase64` / `url`) |
+| GET / DELETE | `/api/v1/projects/:id/files/:fileId` | File record / delete a file (DELETE requires manage permission) |
+| GET | `/api/v1/projects/:id/files/:fileId/content` | Download an original file (requires download permission; `as=base64` returns JSON up to 8 MB) |
 
 These are the usual routes; every route and parameter is in `/api/v1/openapi.json` on the server.
 

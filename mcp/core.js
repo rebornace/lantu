@@ -221,6 +221,66 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "get_file",
+    title: "Get file",
+    description: "Read one original file's record: name, size, hash, kind, metadata and contentPath.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        fileId: { type: "string", description: "File id from list_files." }
+      },
+      required: ["fileId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "upload_file",
+    title: "Upload file",
+    description: "Upload an original file (image, sketch, psd, figma, font, doc) to a project: send the bytes as base64, or give an http/https URL for the server to fetch. The same content is kept once per project. Requires write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        name: { type: "string", description: "File name with extension; defaults to the URL's file name." },
+        contentBase64: { type: "string", description: "The file's bytes in base64; give this or url." },
+        url: { type: "string", description: "An http/https URL for the server to fetch; give this or contentBase64." },
+        kind: { type: "string", description: "image, sketch, psd, figma, font, doc and so on." },
+        boards: { type: "integer", minimum: 0 },
+        meta: { type: "object", description: "What the page knows of the file, such as board names and sizes." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "download_file",
+    title: "Download file",
+    description: "Read a file's bytes as base64, up to 8 MB, with its record. Requires download scope. Larger files are refused; fetch contentPath with a Bearer token instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        fileId: { type: "string", description: "File id from list_files." }
+      },
+      required: ["fileId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "delete_file",
+    title: "Delete file",
+    description: "Remove a file from a project; its stored bytes go when no other file uses them. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        fileId: { type: "string", description: "File id from list_files." }
+      },
+      required: ["fileId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
     name: "list_design_versions",
     title: "List design versions",
     description: "List archived versions of a design.",
@@ -884,6 +944,30 @@ async function callTool(api, name, args) {
   if (name === "list_files") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/files");
+  }
+  if (name === "get_file") {
+    const projectId = await resolveProjectId(api, input);
+    const fileId = requiredText(input.fileId, "fileId");
+    return api.request(projectPrefix(projectId) + "/files/" + encode(fileId));
+  }
+  if (name === "upload_file") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    for (const key of ["name", "contentBase64", "url", "kind", "boards", "meta"]) {
+      if (input[key] !== undefined && input[key] !== null) body[key] = input[key];
+    }
+    if (!body.contentBase64 && !body.url) throw new Error("Give contentBase64 or url");
+    return api.request(projectPrefix(projectId) + "/files", { method: "POST", body });
+  }
+  if (name === "download_file") {
+    const projectId = await resolveProjectId(api, input);
+    const fileId = requiredText(input.fileId, "fileId");
+    return api.request(projectPrefix(projectId) + "/files/" + encode(fileId) + "/content?as=base64");
+  }
+  if (name === "delete_file") {
+    const projectId = await resolveProjectId(api, input);
+    const fileId = requiredText(input.fileId, "fileId");
+    return api.request(projectPrefix(projectId) + "/files/" + encode(fileId), { method: "DELETE" });
   }
   if (name === "list_design_versions") {
     const projectId = await resolveProjectId(api, input);

@@ -20,6 +20,7 @@ import { createCommentService, type CommentService } from "./services/comments";
 import { createProjectService, type ProjectService } from "./services/projects";
 import { createTokenService, type TokenService } from "./services/tokens";
 import { createFolderService, type FolderService } from "./services/folders";
+import { createFileService, type FileService } from "./services/files";
 import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
@@ -51,6 +52,7 @@ export interface Context {
   projectService: ProjectService;
   tokenService: TokenService;
   folderService: FolderService;
+  fileService: FileService;
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
@@ -113,7 +115,10 @@ export async function createContext(): Promise<Context> {
     projects, teams, designs, files, events, teamFor: (userId) => auth.teamFor(userId)
   });
   const folderService = createFolderService({ teams, projects, events });
-  const trashService = createTrashService({ projects, files, storage: createStorage(config.storage), events });
+  const storage = createStorage(config.storage);
+  const trashService = createTrashService({ projects, files, storage, events });
+  const uploads = createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes });
+  const fileService = createFileService({ files, projects, events, storage, uploads, webhook, config });
   const searchService = createSearchService({ projects, designs });
   const resourceService = createResourceService({ projects, designs });
   const tokens = tokensRepo(db);
@@ -122,8 +127,8 @@ export async function createContext(): Promise<Context> {
     config,
     db,
     auth,
-    storage: createStorage(config.storage),
-    uploads: createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes }),
+    storage,
+    uploads,
     users,
     sessions,
     teams,
@@ -144,6 +149,7 @@ export async function createContext(): Promise<Context> {
     projectService,
     tokenService,
     folderService,
+    fileService,
     trashService,
     searchService,
     resourceService,

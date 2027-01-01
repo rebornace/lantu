@@ -150,8 +150,9 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | 单张 PNG（需 download 权限） |
 | GET | `/api/v1/projects/:id/slice-cache` | 切图缓存用量 |
 | GET / POST | `/api/v1/projects/:id/comments` | 评论列表 / 创建评论（POST 需要 write 权限） |
-| GET | `/api/v1/projects/:id/files` | 原始文件列表 |
-| GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限） |
+| GET / POST | `/api/v1/projects/:id/files` | 原始文件列表 / 上传文件（POST 需要 write 权限；文件字节流或 JSON 的 `contentBase64` / `url`） |
+| GET / DELETE | `/api/v1/projects/:id/files/:fileId` | 文件记录 / 删除文件（DELETE 需要 manage 权限） |
+| GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限；`as=base64` 返回 JSON，最大 8 MB） |
 
 上面是常用接口；完整的接口和参数见服务上的 `/api/v1/openapi.json`。
 

@@ -208,7 +208,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
       done(null, undefined);
       return;
     }
-    if (req.routeOptions.url === "/api/projects/:id/files") {
+    if (req.routeOptions.url === "/api/projects/:id/files" || req.routeOptions.url === "/api/v1/projects/:id/files") {
       done(null, stream);
       return;
     }
