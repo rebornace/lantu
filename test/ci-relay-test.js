@@ -127,12 +127,10 @@ async function waitForRelay() {
     const retry = await relayPost(restore, sign(JSON.stringify(restore)));
     results.retry = { status: retry.status, count: received.length };
 
-    /* The root and the path from before the rename still take a webhook; a
-       stranger is refused. */
+    /* The root still takes a webhook; a stranger is refused. */
     const root = await relayPost(restore, sign(JSON.stringify(restore)), "/");
-    const legacy = await relayPost(restore, sign(JSON.stringify(restore)), "/yuntu");
     const stranger = await relayPost(restore, sign(JSON.stringify(restore)), "/elsewhere");
-    results.paths = { root: root.status, legacy: legacy.status, stranger: stranger.status, count: received.length };
+    results.paths = { root: root.status, stranger: stranger.status, count: received.length };
 
     const failures = [];
     if (results.health.status !== 200) failures.push("health");
@@ -146,7 +144,7 @@ async function waitForRelay() {
     if (results.ignoredProject.status !== 202 || !results.ignoredProject.json || results.ignoredProject.json.ignored !== "project" || results.ignoredProject.count !== 1) failures.push("ignored project");
     if (results.githubFailure.status !== 502 || results.githubFailure.count !== 2) failures.push("github failure");
     if (results.retry.status !== 202 || results.retry.count !== 3) failures.push("retry");
-    if (results.paths.root !== 202 || results.paths.legacy !== 202 || results.paths.stranger !== 404 || results.paths.count !== 5) failures.push("paths");
+    if (results.paths.root !== 202 || results.paths.stranger !== 404 || results.paths.count !== 4) failures.push("paths");
     results.failures = failures;
 
     console.log(JSON.stringify(results, null, 2));

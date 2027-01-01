@@ -198,12 +198,12 @@
   figma.ui.onmessage = async function (msg) {
     if (!msg || !msg.type) return;
     if (msg.type === "load-settings") {
-      var saved = await figma.clientStorage.getAsync("yuntu-settings");
+      var saved = await figma.clientStorage.getAsync("lantu-settings");
       figma.ui.postMessage({ type: "settings", settings: saved || {}, count: selectedFrames().length });
       return;
     }
     if (msg.type === "save-settings") {
-      await figma.clientStorage.setAsync("yuntu-settings", msg.settings || {});
+      await figma.clientStorage.setAsync("lantu-settings", msg.settings || {});
       return;
     }
     if (msg.type === "close") {

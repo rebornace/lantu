@@ -9,7 +9,7 @@ const fs = uxp.storage.localFileSystem;
 const formats = uxp.storage.formats;
 const convert = require("./convert");
 
-const SETTINGS_KEY = "yuntu-xd-settings";
+const SETTINGS_KEY = "lantu-xd-settings";
 const MAX_ARTBOARDS = 20;
 const DEFAULT_BASE = "http://127.0.0.1:8790";
 

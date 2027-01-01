@@ -9,7 +9,7 @@ const zlib = require("zlib");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-component-api-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-component-api-"));
 const dbPath = path.join(temp, "components.sqlite");
 const port = 13520 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;

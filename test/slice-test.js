@@ -9,7 +9,7 @@ const http = require("http");
 const sharp = require("sharp");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-slices-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-slices-"));
 const port = 9800 + Math.floor(Math.random() * 150);
 const externalBase = process.env.LANTU_TEST_BASE || "";
 const base = externalBase || "http://127.0.0.1:" + port;

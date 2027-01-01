@@ -7,7 +7,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-design-delete-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-design-delete-"));
 const port = 12120 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

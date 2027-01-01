@@ -30,29 +30,6 @@ export interface ComponentFeedbackRow {
   created_at: string;
 }
 
-/* Manual component groups only record which mined candidates a person chose to
-   present together. The candidates themselves stay untouched. */
-export interface ComponentGroupRow {
-  user_id: string;
-  group_key: string;
-  name: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ComponentGroupMemberRow {
-  user_id: string;
-  group_key: string;
-  candidate_key: string;
-  created_at: string;
-}
-
-export interface ComponentConfirmationRow {
-  user_id: string;
-  candidate_key: string;
-  created_at: string;
-}
-
 export interface ComponentSharedConfirmationRow {
   scope_key: string;
   candidate_key: string;
@@ -167,9 +144,6 @@ export interface Database {
   webhook_deliveries: WebhookDeliveryRow;
   component_snapshots: ComponentSnapshotRow;
   component_feedback: ComponentFeedbackRow;
-  component_groups: ComponentGroupRow;
-  component_group_members: ComponentGroupMemberRow;
-  component_confirmations: ComponentConfirmationRow;
   component_shared_confirmations: ComponentSharedConfirmationRow;
   component_shared_groups: ComponentSharedGroupRow;
   component_shared_group_members: ComponentSharedGroupMemberRow;

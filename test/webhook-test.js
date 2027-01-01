@@ -58,7 +58,7 @@ async function waitForServer(request, output) {
 }
 
 function startServer(extraEnv) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-webhook-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-webhook-"));
   const port = 9700 + Math.floor(Math.random() * 120);
   const base = "http://127.0.0.1:" + port;
   let output = "";

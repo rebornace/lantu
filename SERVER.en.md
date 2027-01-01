@@ -22,7 +22,7 @@ If you open the static pages from `dist/` without a server, a small “Local” 
 
 ## Database
 
-SQLite (native `better-sqlite3` module), with the file at `server/data/yuntu.sqlite` by default. The schema and migrations are in `server/src/db.ts`; tables are created automatically on first start:
+SQLite (native `better-sqlite3` module), with the file at `server/data/lantu.sqlite` by default. The schema and migrations are in `server/src/db.ts`; tables are created automatically on first start:
 
 | Table | Purpose |
 | --- | --- |
@@ -42,7 +42,7 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/yuntu.sql
 Inspect data:
 
 ```bash
-node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/yuntu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
+node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/lantu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
 ```
 
 ## File storage
@@ -75,7 +75,6 @@ npm run serve
 | POST | `/api/auth/login` | Account + password login; returns a token and sets the `yt_session` cookie; 5 failures for the same account lock it for 15 minutes |
 | POST | `/api/auth/password` | Change password while signed in (requires current password); other sessions become invalid |
 | POST | `/api/auth/logout` | Sign out |
-| POST | `/api/auth/device` | **Legacy passwordless login, disabled by default** (410); only local demos may set `AUTH_ALLOW_DEVICE=1`. When enabled it only works for accounts without a password: accounts with a password return 403 `password_required` and must use password login |
 | GET | `/api/me` | Current account and team |
 | GET / POST | `/api/me/tokens` | Account-level API tokens: list one's personal tokens and those given to OAuth clients / create (`name`, `scopes` or `download` / `write` / `manage` / `team`, `expiresInDays`); they work on every project the account can open |
 | DELETE | `/api/me/tokens/:tokenId` | Revoke an account-level token; a project's tokens are revoked under `/api/projects/:id/tokens` |
@@ -198,7 +197,7 @@ Local trial run:
 ```bash
 docker build -t lantu -f server/Dockerfile .
 docker run -p 8787:8787 \
-  -v yuntu-data:/data \
+  -v lantu_data:/data \
   -e DATA_DIR=/data \
   -e STORAGE_DIR=/data/files \
   lantu
@@ -208,13 +207,13 @@ The image has two stages: the build stage installs devDependencies and runs `npm
 
 `docker-compose.yml` already has the same mounts and environment variables; fill in `S3_*` to switch to object storage.
 
-Environment variables are documented in `.env.example` and `.env.production.example`: `PORT`, `HOST`, `DATA_DIR`, `DB_PATH`, `STORAGE_DRIVER`, `STORAGE_DIR`, `S3_*`, `SESSION_DAYS`, `MAX_UPLOAD_BYTES`, `MAX_DESIGN_BYTES`, `FIGMA_CACHE_BYTES`, `SLICE_CACHE_BYTES`, `OPEN_REGISTRATION`, `AUTH_ALLOW_DEVICE`, `ACCESS_LOG`, `CORS_ORIGIN`, `COOKIE_SECURE`, `TRUST_PROXY`, `CSP_IMG_SOURCES`, `WEBHOOK_ALLOW_PRIVATE`, `WEBHOOK_TIMEOUT_MS`, `WEBHOOK_RETRY_MS`, `METRICS_TOKEN`, `BACKUP_S3_*`, `BACKUP_KEEP`, `BACKUP_REMOTE_KEEP`, `RENDER_ENABLED`, `CHROME_PATH`, and the gateway address `FIGMA_API_BASE` when the server cannot reach the Figma API. The production compose passes all of these into the container.
+Environment variables are documented in `.env.example` and `.env.production.example`: `PORT`, `HOST`, `DATA_DIR`, `DB_PATH`, `STORAGE_DRIVER`, `STORAGE_DIR`, `S3_*`, `SESSION_DAYS`, `MAX_UPLOAD_BYTES`, `MAX_DESIGN_BYTES`, `FIGMA_CACHE_BYTES`, `SLICE_CACHE_BYTES`, `OPEN_REGISTRATION`, `ACCESS_LOG`, `CORS_ORIGIN`, `COOKIE_SECURE`, `TRUST_PROXY`, `CSP_IMG_SOURCES`, `WEBHOOK_ALLOW_PRIVATE`, `WEBHOOK_TIMEOUT_MS`, `WEBHOOK_RETRY_MS`, `METRICS_TOKEN`, `BACKUP_S3_*`, `BACKUP_KEEP`, `BACKUP_REMOTE_KEEP`, `RENDER_ENABLED`, `CHROME_PATH`, and the gateway address `FIGMA_API_BASE` when the server cannot reach the Figma API. The production compose passes all of these into the container.
 
 The Figma high-res image cache lives in `DATA_DIR/figma-cache/` with a default limit of 2 GB; oldest files are deleted when exceeded. `GET /api/figma/cache` shows file count and usage, and `DELETE /api/figma/cache` clears it. Cache hits do not need a Figma token; only first generation does.
 
 Uploading files are written to `DATA_DIR/upload-tmp/` and moved once stored; leftovers older than one day are deleted at server startup.
 
-Before exposing to the public internet: keep `AUTH_ALLOW_DEVICE` at its default (off), set `COOKIE_SECURE=1`, fix `CORS_ORIGIN` to the production domain, add HTTPS at the reverse proxy, and decide whether `OPEN_REGISTRATION` is needed (registration closes after the first account by default). Behind a reverse proxy, make sure `TRUST_PROXY` covers the proxy address (leave empty for same-host or internal proxies); when the server faces the internet directly, set `TRUST_PROXY=never`. See “Security boundaries” above.
+Before exposing to the public internet: set `COOKIE_SECURE=1`, fix `CORS_ORIGIN` to the production domain, add HTTPS at the reverse proxy, and decide whether `OPEN_REGISTRATION` is needed (registration closes after the first account by default). Behind a reverse proxy, make sure `TRUST_PROXY` covers the proxy address (leave empty for same-host or internal proxies); when the server faces the internet directly, set `TRUST_PROXY=never`. See “Security boundaries” above.
 
 ### Logs
 

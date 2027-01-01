@@ -24,7 +24,7 @@ npm run serve
 
 ## 数据库
 
-SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/yuntu.sqlite`。
+SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/lantu.sqlite`。
 表结构和迁移在 `server/src/db.ts` 里，首次启动自动建表：
 
 | 表 | 用途 |
@@ -45,7 +45,7 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/yuntu.s
 查看数据：
 
 ```bash
-node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/yuntu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
+node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/lantu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
 ```
 
 ## 文件存储
@@ -78,7 +78,6 @@ npm run serve
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |
 | POST | `/api/auth/logout` | 注销 |
-| POST | `/api/auth/device` | **旧的免密登录，默认关闭**（410）；仅本地演示可设 `AUTH_ALLOW_DEVICE=1`。开启后也只对没有密码的账号生效：设过密码的账号返回 403 `password_required`，只能用密码登录 |
 | GET | `/api/me` | 当前账号与团队 |
 | GET / POST | `/api/me/tokens` | 账号级 API Token：列出自己的个人 Token 和授权给 OAuth 客户端的 Token / 创建（`name`、`scopes` 或 `download` / `write` / `manage` / `team`、`expiresInDays`）；能操作当前账号可打开的全部项目 |
 | DELETE | `/api/me/tokens/:tokenId` | 撤销账号级 Token；项目的 Token 在 `/api/projects/:id/tokens` 里撤销 |
@@ -201,7 +200,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 ```bash
 docker build -t lantu -f server/Dockerfile .
 docker run -p 8787:8787 \
-  -v yuntu-data:/data \
+  -v lantu_data:/data \
   -e DATA_DIR=/data \
   -e STORAGE_DIR=/data/files \
   lantu
@@ -211,13 +210,13 @@ docker run -p 8787:8787 \
 
 `docker-compose.yml` 里已经写好同样的挂载与环境变量；把 `S3_*` 填上就改用对象存储。
 
-环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`AUTH_ALLOW_DEVICE`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`，以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
+环境变量都在 `.env.example` 和 `.env.production.example` 里：`PORT`、`HOST`、`DATA_DIR`、`DB_PATH`、`STORAGE_DRIVER`、`STORAGE_DIR`、`S3_*`、`SESSION_DAYS`、`MAX_UPLOAD_BYTES`、`MAX_DESIGN_BYTES`、`FIGMA_CACHE_BYTES`、`SLICE_CACHE_BYTES`、`OPEN_REGISTRATION`、`ACCESS_LOG`、`CORS_ORIGIN`、`COOKIE_SECURE`、`TRUST_PROXY`、`CSP_IMG_SOURCES`、`WEBHOOK_ALLOW_PRIVATE`、`WEBHOOK_TIMEOUT_MS`、`WEBHOOK_RETRY_MS`、`METRICS_TOKEN`、`BACKUP_S3_*`、`BACKUP_KEEP`、`BACKUP_REMOTE_KEEP`、`RENDER_ENABLED`、`CHROME_PATH`，以及服务器访问不到 Figma 接口时用的网关地址 `FIGMA_API_BASE`。生产编排会把这些都传进容器。
 
 Figma 高清图缓存在 `DATA_DIR/figma-cache/`，默认上限 2GB；超过后自动删最旧的文件。`GET /api/figma/cache` 查看文件数与占用，`DELETE /api/figma/cache` 清空。缓存命中不需要 Figma 令牌，首次生成才需要。
 
 上传中的文件写在 `DATA_DIR/upload-tmp/`，存好后移走；服务启动时删除其中一天以上的残留。
 
-上公网前必须：`AUTH_ALLOW_DEVICE` 保持默认（关闭）、`COOKIE_SECURE=1`、`CORS_ORIGIN` 固定为正式域名、反代加 HTTPS、确认 `OPEN_REGISTRATION` 是否需要（默认第一个账号之后关闭注册）。服务在反向代理后面时确认 `TRUST_PROXY` 覆盖了代理的地址（同机或内网的代理留空即可）；服务直接面对公网时设 `TRUST_PROXY=never`。安全边界见上文「安全边界」。
+上公网前必须：`COOKIE_SECURE=1`、`CORS_ORIGIN` 固定为正式域名、反代加 HTTPS、确认 `OPEN_REGISTRATION` 是否需要（默认第一个账号之后关闭注册）。服务在反向代理后面时确认 `TRUST_PROXY` 覆盖了代理的地址（同机或内网的代理留空即可）；服务直接面对公网时设 `TRUST_PROXY=never`。安全边界见上文「安全边界」。
 
 ### 日志
 

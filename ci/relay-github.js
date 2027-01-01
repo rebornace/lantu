@@ -82,9 +82,8 @@ const server = http.createServer((req, res) => {
     json(res, 200, { ok: true, service: "lantu-ci-relay" });
     return;
   }
-  /* Webhooks saved before the rename post to /yuntu. */
   const pathname = String(req.url || "").split("?")[0];
-  if (req.method !== "POST" || ["/", "/lantu", "/yuntu"].indexOf(pathname) < 0) {
+  if (req.method !== "POST" || ["/", "/lantu"].indexOf(pathname) < 0) {
     json(res, 404, { error: "not found" });
     return;
   }

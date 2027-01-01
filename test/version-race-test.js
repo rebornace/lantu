@@ -7,7 +7,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-version-race-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-version-race-"));
 const port = 11720 + Math.floor(Math.random() * 60);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

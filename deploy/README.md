@@ -13,7 +13,7 @@ docker compose up -d --build
 # 打开 http://localhost:8787
 ```
 
-本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（逻辑名 `yuntu-data`，Docker 里的实际卷名是 `yuntu_yuntu-data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
+本机 compose 与下面的正式编排共用同一个 compose 项目名和数据卷（逻辑名 `data`（compose 里的键名），Docker 里的实际卷名是 `lantu_data`），但不会设置 `COOKIE_SECURE`/`CORS_ORIGIN` 到正式域名，适合验收页面和接口；正式上线仍用下面的 prod compose。
 
 ## 0.1 Headless 切图与镜像大小
 
@@ -36,7 +36,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 Chromium 依赖安装后约 800 MB，镜像解压后约 1.5 GB，首次构建需要下载约 200 MB；服务器建议至少 2 核 2 GB。构建完成后 `renderer.available` 应为 `true`；从公网访问 `/api/health` 只得到 `ok`、`service`、`version`，完整状态要在容器里读：
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T lantu \
   node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>r.json()).then(h=>console.log(h.renderer))"
 ```
 
@@ -93,27 +93,27 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 ```
 
-`yuntu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
+`lantu` 应为 `healthy`，`caddy` 为 `running`。证书首次签发需要几十秒，失败时看 `logs caddy`（通常是 DNS 未生效或 80/443 不通）。
 
 打开 `https://你的域名`，用邮箱 + 密码注册**第一个账号**。这个账号会成为团队所有者；之后默认关闭注册，靠邀请加入。
 
 ## 3. 数据与备份
 
-数据都在 Docker 卷 `yuntu-data`（实际卷名 `yuntu_yuntu-data`，挂载到容器内 `/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。
+数据都在 Docker 卷 `data`（实际卷名 `lantu_data`，挂载到容器内 `/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。
 
 手动备份：
 
 ```bash
 cd /srv/lantu
 STAMP=$(date +%Y%m%d-%H%M%S)
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node lantu \
   node server/backup.js "/backups/$STAMP"
 ```
 
-会得到 `backups/<时间>/yuntu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
+会得到 `backups/<时间>/lantu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
 
 备份没有加密，里面有账号、密码哈希、评论和原始设计文件：`./backups` 请放在加密的磁盘上并限制读取权限，上传到 S3 兼容桶时给桶开服务端加密和访问控制。详见 [`SERVER.md`](../SERVER.md)「备份与恢复」。
 
@@ -122,12 +122,12 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
 在 `.env.production` 填：
 
 ```bash
-BACKUP_S3_BUCKET=yuntu-backups
+BACKUP_S3_BUCKET=lantu-backups
 BACKUP_S3_REGION=oss-cn-hangzhou
 BACKUP_S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com
 BACKUP_S3_ACCESS_KEY=...
 BACKUP_S3_SECRET_KEY=...
-BACKUP_S3_PREFIX=yuntu-backups/
+BACKUP_S3_PREFIX=lantu-backups/
 BACKUP_REMOTE_KEEP=30
 ```
 
@@ -136,11 +136,11 @@ BACKUP_REMOTE_KEEP=30
 ### 从异地恢复
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node \
-  -e BACKUP_RESTORE_DIR=/backups/remote-restore yuntu \
+  -e BACKUP_RESTORE_DIR=/backups/remote-restore lantu \
   node server/restore-remote.js --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
 也可以指定某一版：`node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`。脚本会下载最新/指定快照到 `BACKUP_RESTORE_DIR`，再调用正常恢复流程。
@@ -164,7 +164,7 @@ BACKUP_KEEP=2
 
 ### 公测每周重置数据
 
-需要定期清空体验数据时，可以启用 `deploy/reset-data.sh`。它会先做一次完整备份，再删除应用数据卷 `yuntu_yuntu-data` 并重新创建应用容器；Caddy 的证书卷和 `deploy/certs/` 不会被删除。重置前备份失败会中止重置。
+需要定期清空体验数据时，可以启用 `deploy/reset-data.sh`。它会先做一次完整备份，再删除应用数据卷 `lantu_data` 并重新创建应用容器；Caddy 的证书卷和 `deploy/certs/` 不会被删除。重置前备份失败会中止重置。
 
 ```bash
 cat > /etc/cron.d/lantu-reset <<'EOF'
@@ -182,10 +182,10 @@ EOF
 
 ```bash
 cd /srv/lantu
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
-docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node lantu \
   node server/restore.js "/backups/20260101-030000" --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
 恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来，确认无误后可自行删除。
@@ -199,7 +199,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 
 # 应用日志（每条 API 请求是一行 JSON：time/level/msg/id/method/path/status/ms/ip）
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 
 # Caddy 访问日志
 docker compose --env-file .env.production -f docker-compose.prod.yml logs -f caddy
@@ -255,7 +255,6 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - `COOKIE_SECURE=1`，会话 Cookie 只走 HTTPS。
 - `CORS_ORIGIN` 固定为 `https://你的域名`，不再反射任意来源。
 - 注册默认关闭，第一个账号创建团队，其余靠邀请。
-- 旧的免密设备登录关闭（`AUTH_ALLOW_DEVICE=0`）。
 - 同源实时通知使用 HttpOnly Cookie，不把会话 token 放进 SSE URL。
 - 登录会话和 API 令牌在数据库里只存 SHA-256 哈希，拿到数据库或备份也登录不了；备份文件本身没有加密，见「数据与备份」。
 - 分享密码连续失败 5 次锁定 60 秒；上传的 HTML/SVG 等主动内容强制下载，只有 PNG/JPG/WebP/GIF/AVIF 允许内联预览。

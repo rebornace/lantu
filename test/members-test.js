@@ -8,7 +8,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-members-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-members-"));
 const port = 9450 + Math.floor(Math.random() * 150);
 const base = "http://127.0.0.1:" + port;
 

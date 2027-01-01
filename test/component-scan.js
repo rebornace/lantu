@@ -15,7 +15,7 @@ function argValue(name) {
   return index > -1 ? args[index + 1] : "";
 }
 const appDir = path.join(__dirname, "..");
-const dbPath = argValue("--db") || process.env.DB_PATH || path.join(appDir, "server", "data", "yuntu.sqlite");
+const dbPath = argValue("--db") || process.env.DB_PATH || path.join(appDir, "server", "data", "lantu.sqlite");
 const outPath = argValue("--out") || path.join(__dirname, "out", "component-candidates.json");
 const projectId = argValue("--project");
 const limit = Math.max(1, Math.min(2000, Number(argValue("--limit") || 200)));

@@ -17,7 +17,7 @@ const root = path.join(__dirname, "..");
 function config() {
   const bucket = String(process.env.BACKUP_S3_BUCKET || "").trim();
   if (!bucket) throw new Error("缺少 BACKUP_S3_BUCKET");
-  let prefix = String(process.env.BACKUP_S3_PREFIX || "yuntu-backups/").trim();
+  let prefix = String(process.env.BACKUP_S3_PREFIX || "lantu-backups/").trim();
   if (prefix && !prefix.endsWith("/")) prefix += "/";
   return {
     bucket,

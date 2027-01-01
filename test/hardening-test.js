@@ -18,7 +18,7 @@ const servers = [];
 const temps = [];
 
 function start(extraEnv, useMock, prepare) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-hardening-"));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-hardening-"));
   temps.push(temp);
   /* lets a check put files where the server will look before it runs */
   if (prepare) prepare(temp);
@@ -278,7 +278,7 @@ function sourceChecks(check) {
     }
   }
   check("the design database is opened in one place, under the name it was first given",
-    opened.length === 1 && opened[0] === "public/design-import.js yuntu-designs v4", opened.join("; "));
+    opened.length === 1 && opened[0] === "public/design-import.js lantu-designs v4", opened.join("; "));
 }
 
 /* ---------- the example configuration ---------- */
@@ -291,7 +291,6 @@ function exampleChecks(check) {
     return match ? match[1].trim() : "";
   };
   check("the example configuration does not open webhooks to the server's own network", value("WEBHOOK_ALLOW_PRIVATE") === "0", value("WEBHOOK_ALLOW_PRIVATE"));
-  check("it does not open the passwordless sign-in", value("AUTH_ALLOW_DEVICE") === "0" || value("AUTH_ALLOW_DEVICE") === "", value("AUTH_ALLOW_DEVICE"));
 
   /* A setting the production example shows reaches the container only if the
      compose file passes it on. */
@@ -373,29 +372,6 @@ async function headerChecks(check, base) {
   if (fs.existsSync(path.join(appDir, "dist", "figma-plugin", "ui.html"))) {
     check("and not with a page of the Figma plugin", !(await of("/figma-plugin/ui.html")));
   }
-}
-
-/* ---------- the passwordless device sign-in ---------- */
-async function deviceAuthChecks(check) {
-  const server = start({ AUTH_ALLOW_DEVICE: "1" }, false);
-  const base = await waitHealthy("127.0.0.1", server.port);
-  if (!base) throw new Error("server did not start: " + server.output.slice(-400));
-  /* the first account on an empty server may register, so there is one with a password */
-  const owner = await api(base, "POST", "/api/auth/register", { body: { account: "owner@example.com", password: "owner password long", name: "主人" } });
-  check("makes an account with a password", owner.status < 300 && !!owner.json.token, owner.status + " " + owner.text.slice(0, 80));
-  const stolen = await api(base, "POST", "/api/auth/device", { body: { account: "owner@example.com" } });
-  check("the device sign-in does not open an account that has a password", stolen.status === 403 && code(stolen) === "password_required" &&
-    !(stolen.json && stolen.json.token) && !stolen.headers["set-cookie"], stolen.status + " " + stolen.text.slice(0, 80));
-  const fresh = await api(base, "POST", "/api/auth/device", { body: { account: "newcomer@example.com", name: "新人" } });
-  check("it still opens a new account without a password", fresh.status === 200 && !!fresh.json.token, fresh.status + " " + fresh.text.slice(0, 80));
-  const again = await api(base, "POST", "/api/auth/device", { body: { account: "newcomer@example.com" } });
-  check("and one made that way before", again.status === 200 && !!again.json.token, again.status + " " + again.text.slice(0, 80));
-  const closed = start({}, false);
-  const other = await waitHealthy("127.0.0.1", closed.port);
-  const off = await api(other, "POST", "/api/auth/device", { body: { account: "newcomer@example.com" } });
-  check("and is closed unless the deployment asks for it", off.status === 410, off.status + " " + off.text.slice(0, 80));
-  await server.stop();
-  await closed.stop();
 }
 
 /* ---------- on the real servers ---------- */
@@ -667,7 +643,7 @@ function otherFileSystem() {
     let folder = "";
     try {
       if (path.resolve(candidate) === path.resolve(os.tmpdir()) || !fs.existsSync(candidate)) continue;
-      folder = fs.mkdtempSync(path.join(candidate, "yuntu-hardening-other-"));
+      folder = fs.mkdtempSync(path.join(candidate, "lantu-hardening-other-"));
       temps.push(folder);
       fs.writeFileSync(probe, "x");
       try {
@@ -879,7 +855,6 @@ async function uploadChecks(check) {
     sourceChecks(check);
     exampleChecks(check);
     policyChecks(check);
-    await deviceAuthChecks(check);
     await behindProxyChecks(check);
     await directChecks(check);
     await lanPeerChecks(check);

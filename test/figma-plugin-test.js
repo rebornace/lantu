@@ -10,7 +10,7 @@ const vm = require("vm");
 const sharp = require("sharp");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-figma-plugin-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-figma-plugin-"));
 const port = 9760 + Math.floor(Math.random() * 80);
 const base = "http://127.0.0.1:" + port;
 
@@ -167,7 +167,7 @@ async function runPlugin() {
   return {
     design: designMessage.design,
     messages: messages.map((message) => message.type),
-    settings: storage["yuntu-settings"]
+    settings: storage["lantu-settings"]
   };
 }
 

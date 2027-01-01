@@ -11,7 +11,7 @@ if [ ! -d "backups/$NAME" ]; then
   echo "找不到 backups/$NAME"
   exit 1
 fi
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
-docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node lantu \
   node server/restore.js "/backups/$NAME" --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu

@@ -13,7 +13,7 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
-const dbPath = process.env.DB_PATH || path.join(dataDir, "yuntu.sqlite");
+const dbPath = process.env.DB_PATH || path.join(dataDir, "lantu.sqlite");
 const storageDir = process.env.STORAGE_DIR || path.join(dataDir, "files");
 const storageDriver = (process.env.STORAGE_DRIVER || "local").toLowerCase();
 
@@ -43,7 +43,7 @@ function main() {
   } catch (error) {
     /* older or manual backups */
   }
-  const dbName = manifest.database || "yuntu.sqlite";
+  const dbName = manifest.database || "lantu.sqlite";
   const dbBackup = path.join(backupDir, dbName);
   if (!fs.existsSync(dbBackup)) fail("备份里没有数据库: " + dbBackup);
 

@@ -4,7 +4,7 @@
    several processes, each process keeps its own window. */
 
 const RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (path: string) => boolean }> = [
-  { bucket: "auth", limit: 20, windowMs: 60_000, test: (path) => path === "/api/auth/login" || path === "/api/auth/register" || path === "/api/auth/device" },
+  { bucket: "auth", limit: 20, windowMs: 60_000, test: (path) => path === "/api/auth/login" || path === "/api/auth/register" },
   { bucket: "comment", limit: 60, windowMs: 60_000, test: (path) => /^\/api\/projects\/[^/]+\/comments$/.test(path) },
   { bucket: "upload", limit: 30, windowMs: 60_000, test: (path) => /^\/api\/projects\/[^/]+\/files$/.test(path) },
   { bucket: "share", limit: 30, windowMs: 60_000, test: (path) => /^\/api\/projects\/[^/]+\/share$/.test(path) },

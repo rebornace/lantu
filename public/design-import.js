@@ -1963,7 +1963,7 @@
       if (!window.indexedDB) { dbPromise = null; resolve(null); return; }
       var request;
       try {
-        request = window.indexedDB.open("yuntu-designs", 4);
+        request = window.indexedDB.open("lantu-designs", 4);
       } catch (error) {
         dbPromise = null;
         resolve(null);

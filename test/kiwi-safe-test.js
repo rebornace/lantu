@@ -12,7 +12,7 @@ const fflate = require("fflate");
 const kiwi = require("kiwi-schema");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-kiwi-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-kiwi-"));
 const checks = [];
 const check = (name, ok, detail) => { checks.push([name, !!ok, detail]); };
 const notes = [];

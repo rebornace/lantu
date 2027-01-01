@@ -6,7 +6,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-folder-hierarchy-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-folder-hierarchy-"));
 const port = 10820 + Math.floor(Math.random() * 80);
 const base = "http://127.0.0.1:" + port;
 const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")], {

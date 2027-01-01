@@ -49,7 +49,6 @@
     "test:lanhu-directory-ui": "node --no-warnings test/lanhu-directory-ui-test.js",
     "test:lanhu-single-import": "node --no-warnings test/lanhu-single-import-test.js",
     "test:lanhu-tree-order": "node --no-warnings test/lanhu-tree-order-test.js",
-    "test:lanhu-names": "node --no-warnings test/lanhu-name-migration-test.js",
     "test:approval": "node --no-warnings test/approval-test.js",
     "test:diff": "node --no-warnings test/design-diff-test.js",
     "test:share-view": "node --no-warnings test/share-view-test.js",

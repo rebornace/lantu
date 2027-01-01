@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const readline = require("readline");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-mcp-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-mcp-"));
 const dbPath = path.join(temp, "mcp.sqlite");
 const port = 13720 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;

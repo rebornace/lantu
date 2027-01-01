@@ -9,7 +9,7 @@ const http = require("http");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-purge-race-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-purge-race-"));
 const dbPath = path.join(temp, "race.sqlite");
 const storageDir = path.join(temp, "files");
 const port = 12620 + Math.floor(Math.random() * 60);

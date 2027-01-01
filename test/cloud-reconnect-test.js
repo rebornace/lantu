@@ -11,7 +11,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-reconnect-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-reconnect-"));
 const port = 13020 + Math.floor(Math.random() * 40);
 const debugPort = port + 150;
 const base = "http://127.0.0.1:" + port;

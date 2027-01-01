@@ -42,7 +42,6 @@ export interface Config {
   storage: StorageConfig;
   adminAccount: string;
   openRegistration: boolean;
-  allowDeviceAuth: boolean;
   accessLog: boolean;
   corsOrigin: string;
   cookieSecure: boolean;
@@ -89,9 +88,6 @@ export const config: Config = {
   /* The first account on an empty server creates it. After that only invited
      people get in unless a deployment explicitly opens registration. */
   openRegistration: process.env.OPEN_REGISTRATION === "1",
-  /* The passwordless device sign-in that came before passwords; off unless a
-     deployment asks for it, because it would bypass the password. */
-  allowDeviceAuth: process.env.AUTH_ALLOW_DEVICE === "1",
   /* Request logs go to stdout as one JSON object per API call. Deployments
      can turn them off with ACCESS_LOG=0; tests do. */
   accessLog: process.env.ACCESS_LOG !== "0",
@@ -106,7 +102,7 @@ export const config: Config = {
   version: packageVersion()
 };
 
-config.dbPath = process.env.DB_PATH || path.join(config.dataDir, "yuntu.sqlite");
+config.dbPath = process.env.DB_PATH || path.join(config.dataDir, "lantu.sqlite");
 /* Next to the database, which is on the same disk as the files by default:
    a stored upload is then moved into place, not copied. */
 config.uploadTmpDir = path.join(config.dataDir, "upload-tmp");

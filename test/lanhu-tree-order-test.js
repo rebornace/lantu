@@ -12,7 +12,7 @@ const http = require("http");
 const LANHU = require("../src/lanhu-url.js");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-lanhu-tree-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-lanhu-tree-"));
 const port = 9140 + Math.floor(Math.random() * 150);
 const debugPort = port + 400;
 const base = "http://127.0.0.1:" + port;

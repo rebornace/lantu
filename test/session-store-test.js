@@ -1,8 +1,7 @@
 /* Sessions on the real server, read in its database: a session token is kept
    as its hash and never as it was given out, the token itself still opens its
-   session, a row with the token as an older version left it lets nobody in, a
-   new password ends the other sessions, and the sessions of a database made
-   before this go when the server starts. */
+   session, a row with a plain token lets nobody in, a new password ends the
+   other sessions, and signing out removes the row. */
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -12,14 +11,13 @@ const http = require("http");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-session-store-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-session-store-"));
 const dbPath = path.join(temp, "sessions.sqlite");
 const port = 15320 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;
 const account = "owner@example.com";
 const password = "correct horse battery";
 const nextPassword = "a different password";
-const MIGRATION = "042_session_tokens_hashed";
 
 let server = null;
 let serverOutput = "";
@@ -103,14 +101,6 @@ function storedTokens() {
     db.close();
   }
 }
-function migrationRecorded() {
-  const db = openDb(true);
-  try {
-    return db.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE id = ?").get(MIGRATION).n;
-  } finally {
-    db.close();
-  }
-}
 function userIdOf(name) {
   const db = openDb(true);
   try {
@@ -169,36 +159,18 @@ function addPlainSession(token, userId) {
     check(changed.status === 200 && meSecond.status === 401 && meFirst.status === 200, "a new password ends the other sessions and keeps the one that asked");
     check(afterChange.length === 1 && afterChange[0] === sha256(first), "and what is left in the database is the hash of the one kept");
 
-    /* A database made before this: the step is not put down as done, and the
-       rows hold the tokens as they were given out. */
-    await stopServer();
-    const old = openDb(false);
-    try {
-      old.prepare("DELETE FROM schema_migrations WHERE id = ?").run(MIGRATION);
-      old.prepare("DELETE FROM sessions").run();
-    } finally {
-      old.close();
-    }
-    addPlainSession(first, userId);
-    addPlainSession(legacy, userId);
-    const beforeStart = { rows: storedTokens().length, recorded: migrationRecorded() };
-
-    startServer();
-    await waitForServer();
-    const meOld = await request("/api/me", { headers: bearer(first) });
-    results.upgrade = Object.assign({}, beforeStart, { rowsAfter: storedTokens().length, recordedAfter: migrationRecorded(), me: meOld.status });
-    check(beforeStart.rows === 2 && beforeStart.recorded === 0 && results.upgrade.rowsAfter === 0 && results.upgrade.recordedAfter === 1 && meOld.status === 401, "the sessions of a database made before this go when the server starts, and the step is put down as done");
-
     const again = await request("/api/auth/login", { method: "POST", body: { account, password: nextPassword } });
     const third = (again.json && again.json.token) || "";
-    const afterUpgrade = storedTokens();
-    results.afterUpgrade = { signedIn: again.status, rows: afterUpgrade.length };
-    check(again.status === 200 && third && afterUpgrade.length === 1 && afterUpgrade[0] === sha256(third), "whoever held one signs in again, and that session is kept the same way");
+    const afterAgain = storedTokens();
+    results.signInAgain = { signedIn: again.status, rows: afterAgain.length };
+    check(again.status === 200 && third && afterAgain.length === 2 && afterAgain.indexOf(sha256(third)) > -1, "signing in with the new password makes a fresh session kept as a hash");
 
     const out = await request("/api/auth/logout", { method: "POST", headers: bearer(third) });
     const meOut = await request("/api/me", { headers: bearer(third) });
-    results.signedOut = { logout: out.status, me: meOut.status, rows: storedTokens().length };
-    check(out.status === 200 && meOut.status === 401 && storedTokens().length === 0, "signing out takes the session out of the database");
+    const firstOut = await request("/api/auth/logout", { method: "POST", headers: bearer(first) });
+    const firstMe = await request("/api/me", { headers: bearer(first) });
+    results.signedOut = { logout: out.status, me: meOut.status, first: firstOut.status, firstMe: firstMe.status, rows: storedTokens().length };
+    check(out.status === 200 && meOut.status === 401 && firstOut.status === 200 && firstMe.status === 401 && storedTokens().length === 0, "signing out takes each session out of the database");
   } catch (error) {
     console.error("TEST FAILED", (error && error.stack) || error);
     console.error(serverOutput.slice(-800));

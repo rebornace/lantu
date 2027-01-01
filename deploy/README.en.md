@@ -13,7 +13,7 @@ docker compose up -d --build
 # open http://localhost:8787
 ```
 
-Local compose shares the same compose project name and data volume (logical name `yuntu-data`, actual Docker volume name `yuntu_yuntu-data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
+Local compose shares the same compose project name and data volume (logical name `data` (the compose key), actual Docker volume name `lantu_data`) as production below, but does not set `COOKIE_SECURE`/`CORS_ORIGIN` to the production domain, which is useful for checking pages and APIs; use production compose below for real deployment.
 
 ## 0.1 Headless slicing and image size
 
@@ -36,7 +36,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 Chromium dependencies take about 800 MB after installation, the unpacked image is about 1.5 GB, and the first build downloads about 200 MB; at least 2 cores and 2 GB RAM is recommended. After the build, `renderer.available` should be `true`; public requests to `/api/health` only see `ok`, `service`, and `version`, so read the full status inside the container:
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T lantu \
   node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>r.json()).then(h=>console.log(h.renderer))"
 ```
 
@@ -93,27 +93,27 @@ Check status:
 
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 ```
 
-`yuntu` should be `healthy` and `caddy` should be `running`. The first certificate issuance takes a few dozen seconds; on failure, check `logs caddy` (usually DNS not propagated or ports 80/443 unreachable).
+`lantu` should be `healthy` and `caddy` should be `running`. The first certificate issuance takes a few dozen seconds; on failure, check `logs caddy` (usually DNS not propagated or ports 80/443 unreachable).
 
 Open `https://your-domain` and register the **first account** with email + password. This account becomes the team owner; registration is closed afterwards by default, and others join by invitation.
 
 ## 3. Data and backups
 
-All data lives in the Docker volume `yuntu-data` (actual volume name `yuntu_yuntu-data`, mounted at `/data` in the container): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
+All data lives in the Docker volume `data` (actual volume name `lantu_data`, mounted at `/data` in the container): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
 
 Manual backup:
 
 ```bash
 cd /srv/lantu
 STAMP=$(date +%Y%m%d-%H%M%S)
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node lantu \
   node server/backup.js "/backups/$STAMP"
 ```
 
-This produces `backups/<time>/yuntu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; the latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
+This produces `backups/<time>/lantu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; the latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
 
 Backups are not encrypted and contain accounts, password hashes, comments, and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
 
@@ -122,12 +122,12 @@ Backups are not encrypted and contain accounts, password hashes, comments, and o
 Set in `.env.production`:
 
 ```bash
-BACKUP_S3_BUCKET=yuntu-backups
+BACKUP_S3_BUCKET=lantu-backups
 BACKUP_S3_REGION=oss-cn-hangzhou
 BACKUP_S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com
 BACKUP_S3_ACCESS_KEY=...
 BACKUP_S3_SECRET_KEY=...
-BACKUP_S3_PREFIX=yuntu-backups/
+BACKUP_S3_PREFIX=lantu-backups/
 BACKUP_REMOTE_KEEP=30
 ```
 
@@ -136,11 +136,11 @@ Afterwards each `backup.sh` run uploads the entire backup to `s3://bucket/prefix
 ### Restoring from off-site backup
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node \
-  -e BACKUP_RESTORE_DIR=/backups/remote-restore yuntu \
+  -e BACKUP_RESTORE_DIR=/backups/remote-restore lantu \
   node server/restore-remote.js --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
 You can also specify a snapshot: `node server/restore-remote.js 2026-11-24T03-00-00-000Z --yes`. The script downloads the latest or specified snapshot to `BACKUP_RESTORE_DIR`, then calls the normal restore flow.
@@ -164,7 +164,7 @@ BACKUP_KEEP=2
 
 ### Weekly public-beta reset
 
-To clear trial data regularly, enable `deploy/reset-data.sh`. It takes a fresh full backup first, then removes the app data volume `yuntu_yuntu-data` and recreates the app container. Caddy's certificate volumes and `deploy/certs/` are left untouched. The reset aborts if the pre-reset backup fails.
+To clear trial data regularly, enable `deploy/reset-data.sh`. It takes a fresh full backup first, then removes the app data volume `lantu_data` and recreates the app container. Caddy's certificate volumes and `deploy/certs/` are left untouched. The reset aborts if the pre-reset backup fails.
 
 ```bash
 cat > /etc/cron.d/lantu-reset <<'EOF'
@@ -182,10 +182,10 @@ Stop the app first (Caddy can keep running), run the restore, then start:
 
 ```bash
 cd /srv/lantu
-docker compose --env-file .env.production -f docker-compose.prod.yml stop yuntu
-docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml stop lantu
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps --user node lantu \
   node server/restore.js "/backups/20260101-030000" --yes
-docker compose --env-file .env.production -f docker-compose.prod.yml start yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 ```
 
 Restore renames the current database and file directory to `.pre-restore-<time>` and keeps them; delete them once verified.
@@ -199,7 +199,7 @@ If `STORAGE_DRIVER=s3` is used, backups contain only the database; enable versio
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 
 # app logs (each API request is one JSON line: time/level/msg/id/method/path/status/ms/ip)
-docker compose --env-file .env.production -f docker-compose.prod.yml logs -f yuntu
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lantu
 
 # Caddy access logs
 docker compose --env-file .env.production -f docker-compose.prod.yml logs -f caddy
@@ -255,7 +255,6 @@ Database migrations run automatically at startup. Take a backup before upgrading
 - `COOKIE_SECURE=1`, so session cookies travel only over HTTPS.
 - `CORS_ORIGIN` is fixed to `https://your-domain` and no longer reflects arbitrary origins.
 - Registration is closed by default; the first account creates the team and the rest join by invitation.
-- Legacy passwordless device login is off (`AUTH_ALLOW_DEVICE=0`).
 - Same-origin real-time notifications use HttpOnly cookies and never put session tokens in SSE URLs.
 - Login sessions and API tokens are stored in the database only as SHA-256 hashes, so database or backups cannot be used to sign in directly; backup files themselves are not encrypted, see “Data and backups”.
 - Share password failures lock for 60 seconds after 5 consecutive failures; uploaded active content such as HTML/SVG is forced to download, and only PNG/JPG/WebP/GIF/AVIF may display inline.

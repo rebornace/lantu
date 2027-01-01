@@ -6,7 +6,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-project-groups-ui-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-project-groups-ui-"));
 const port = 10720 + Math.floor(Math.random() * 80);
 const debugPort = port + 200;
 const base = "http://127.0.0.1:" + port;

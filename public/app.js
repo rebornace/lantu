@@ -3575,7 +3575,7 @@
     if (told) {
       var health = status.health;
       var counts = (health.database && health.database.counts) || {};
-      $("wbCloudDb").textContent = "SQLite · " + ((health.database && health.database.path) || "yuntu.sqlite");
+      $("wbCloudDb").textContent = "SQLite · " + ((health.database && health.database.path) || "lantu.sqlite");
       $("wbCloudStorage").textContent = health.storage
         ? (health.storage.driver === "s3"
           ? "S3 / OSS · " + (health.storage.bucket || "bucket")

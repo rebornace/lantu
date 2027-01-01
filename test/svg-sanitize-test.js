@@ -15,7 +15,7 @@ const Database = require(path.join(appDir, "node_modules", "better-sqlite3"));
 const { sanitizeSvg } = require(path.join(appDir, "server", "build", "services", "svg-sanitize.js"));
 const { generateBoardCode } = require(path.join(appDir, "server", "build", "services", "design-code.js"));
 
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-svg-safe-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-svg-safe-"));
 const dbPath = path.join(temp, "svg.sqlite");
 const port = 14420 + Math.floor(Math.random() * 80);
 const debugPort = port + 300;

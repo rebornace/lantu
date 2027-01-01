@@ -7,7 +7,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-lanhu-tree-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-lanhu-tree-"));
 const port = 9040 + Math.floor(Math.random() * 120);
 const base = "http://127.0.0.1:" + port;
 const mock = path.join(__dirname, "mock-lanhu-fetch.js");

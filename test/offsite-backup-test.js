@@ -8,8 +8,8 @@ const path = require("path");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-offsite-"));
-const bucket = "yuntu-backups";
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-offsite-"));
+const bucket = "lantu-backups";
 const prefix = "site/";
 const store = new Map();
 let port = 0;
@@ -86,7 +86,7 @@ function run(args, env) {
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = server.address().port;
     const dataDir = path.join(temp, "data");
-    const dbPath = path.join(dataDir, "yuntu.sqlite");
+    const dbPath = path.join(dataDir, "lantu.sqlite");
     const filesDir = path.join(dataDir, "files");
     fs.mkdirSync(filesDir, { recursive: true });
     const db = new Database(dbPath);
@@ -126,7 +126,7 @@ function run(args, env) {
     const restoreData = path.join(temp, "restored-data");
     const restoreEnv = Object.assign({}, env, {
       DATA_DIR: restoreData,
-      DB_PATH: path.join(restoreData, "yuntu.sqlite"),
+      DB_PATH: path.join(restoreData, "lantu.sqlite"),
       STORAGE_DIR: path.join(restoreData, "files"),
       BACKUP_RESTORE_DIR: restoreDir
     });
@@ -134,7 +134,7 @@ function run(args, env) {
     results.restore = { status: restored.status, out: (restored.stdout || "").slice(0, 400), err: (restored.stderr || "").slice(0, 300) };
     let restoredMarker = "";
     try {
-      const db2 = new Database(path.join(restoreData, "yuntu.sqlite"), { readonly: true });
+      const db2 = new Database(path.join(restoreData, "lantu.sqlite"), { readonly: true });
       restoredMarker = db2.prepare("select id from marker").get().id;
       db2.close();
     } catch (error) { /* checked below */ }
@@ -143,7 +143,7 @@ function run(args, env) {
       [outputs.every((item) => item.status === 0), "three backups uploaded"],
       [results.remote03 && !results.remote01, "remote retention keeps newest two"],
       [keys.some((key) => /\/manifest\.json$/.test(key)), "manifest uploaded"],
-      [keys.some((key) => /\/yuntu\.sqlite$/.test(key)), "database uploaded"],
+      [keys.some((key) => /\/lantu\.sqlite$/.test(key)), "database uploaded"],
       [keys.some((key) => /\/files\/asset\.bin$/.test(key)), "files uploaded"],
       [results.restore.status === 0 && restoredMarker === "offsite", "remote restore"]
     ];

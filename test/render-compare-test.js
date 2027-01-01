@@ -11,7 +11,7 @@ const sharp = require("sharp");
 const appDir = path.join(__dirname, "..");
 const outDir = path.join(__dirname, "out", "compare");
 const downloadDir = path.join(outDir, "downloads");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-compare-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-compare-"));
 const port = 9860 + Math.floor(Math.random() * 60);
 const base = "http://127.0.0.1:" + port;
 const debugPort = port + 100;
@@ -297,7 +297,7 @@ async function compare(appFile, serverFile) {
     });
     const api = { authorization: "Bearer " + tokenResponse.json.token, "content-type": "application/json" };
 
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-compare-edge-"));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-compare-edge-"));
     profileDir = profile;
     browser = spawn(browserPath, [
       "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",

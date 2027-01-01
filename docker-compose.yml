@@ -1,18 +1,18 @@
-name: yuntu
+name: lantu
 
 services:
-  yuntu:
+  lantu:
     build:
       context: .
       dockerfile: server/Dockerfile
-    image: yuntu-workbench
+    image: lantu-workbench
     ports:
       - "8787:8787"
     environment:
       PORT: "8787"
       HOST: 0.0.0.0
       DATA_DIR: /data
-      DB_PATH: /data/yuntu.sqlite
+      DB_PATH: /data/lantu.sqlite
       STORAGE_DIR: /data/files
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -24,7 +24,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
     volumes:
-      - yuntu-data:/data
+      - data:/data
     restart: unless-stopped
     init: true
     stop_grace_period: 20s
@@ -45,4 +45,4 @@ services:
         max-file: "5"
 
 volumes:
-  yuntu-data:
+  data:

@@ -8,7 +8,7 @@ const http = require("http");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-purge-orphans-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-purge-orphans-"));
 const storageDir = path.join(temp, "files");
 const dbPath = path.join(temp, "orphans.sqlite");
 const port = 12520 + Math.floor(Math.random() * 60);

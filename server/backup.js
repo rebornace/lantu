@@ -9,12 +9,12 @@
    enable bucket versioning or a lifecycle copy instead (the manifest says so).
 
    Optional offsite copy (S3-compatible):
-     BACKUP_S3_BUCKET=yuntu-backups
+     BACKUP_S3_BUCKET=lantu-backups
      BACKUP_S3_ENDPOINT=https://oss-cn-hangzhou.aliyuncs.com
      BACKUP_S3_REGION=oss-cn-hangzhou
      BACKUP_S3_ACCESS_KEY=...
      BACKUP_S3_SECRET_KEY=...
-     BACKUP_S3_PREFIX=yuntu-backups/
+     BACKUP_S3_PREFIX=lantu-backups/
      BACKUP_REMOTE_KEEP=30
    The backup is uploaded as prefix + <timestamp>/<relative path>, with the
    manifest last. Older snapshots beyond BACKUP_REMOTE_KEEP are removed.
@@ -28,7 +28,7 @@ const Database = require("better-sqlite3");
 
 const root = path.join(__dirname, "..");
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
-const dbPath = process.env.DB_PATH || path.join(dataDir, "yuntu.sqlite");
+const dbPath = process.env.DB_PATH || path.join(dataDir, "lantu.sqlite");
 const storageDir = process.env.STORAGE_DIR || path.join(dataDir, "files");
 const storageDriver = (process.env.STORAGE_DRIVER || "local").toLowerCase();
 const startedAt = new Date().toISOString();
@@ -103,7 +103,7 @@ function pruneLocal(backupRoot, keep) {
 function backupS3Config() {
   const bucket = String(process.env.BACKUP_S3_BUCKET || "").trim();
   if (!bucket) return null;
-  let prefix = String(process.env.BACKUP_S3_PREFIX || "yuntu-backups/").trim();
+  let prefix = String(process.env.BACKUP_S3_PREFIX || "lantu-backups/").trim();
   if (prefix && !prefix.endsWith("/")) prefix += "/";
   return {
     bucket,
@@ -203,7 +203,7 @@ async function main() {
 
   const db = new Database(dbPath, { readonly: true });
   try {
-    await db.backup(path.join(outDir, "yuntu.sqlite"));
+    await db.backup(path.join(outDir, "lantu.sqlite"));
   } finally {
     db.close();
   }
@@ -226,7 +226,7 @@ async function main() {
   const manifest = {
     createdAt: new Date().toISOString(),
     version,
-    database: "yuntu.sqlite",
+    database: "lantu.sqlite",
     storageDriver,
     storageIncluded: storageDriver === "local",
     files: storage.files,
@@ -255,7 +255,7 @@ async function main() {
     removedLocal = pruneLocal(path.join(root, "backups"), Math.max(1, Number(process.env.BACKUP_KEEP) || 30));
   }
 
-  const totalBytes = fs.statSync(path.join(outDir, "yuntu.sqlite")).size + storage.bytes;
+  const totalBytes = fs.statSync(path.join(outDir, "lantu.sqlite")).size + storage.bytes;
   const status = writeStatus({
     ok: true,
     finishedAt: new Date().toISOString(),
@@ -268,7 +268,7 @@ async function main() {
   console.log(JSON.stringify({
     ok: true,
     outDir,
-    databaseBytes: fs.statSync(path.join(outDir, "yuntu.sqlite")).size,
+    databaseBytes: fs.statSync(path.join(outDir, "lantu.sqlite")).size,
     files: storage.files,
     totalBytes,
     remote,

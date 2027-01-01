@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 STAMP=$(date +%Y%m%d-%H%M%S)
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node yuntu \
+docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --user node lantu \
   node server/backup.js "/backups/$STAMP"
 
 BACKUP_ROOT="$(pwd)/backups"

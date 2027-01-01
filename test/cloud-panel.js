@@ -7,7 +7,7 @@ const http = require("http");
 
 const appDir = path.join(__dirname, "..");
 const outDir = path.join(__dirname, "out");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-panel-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-panel-"));
 const port = 9300 + Math.floor(Math.random() * 120);
 const base = "http://127.0.0.1:" + port;
 const edge = require("./browser").executable;

@@ -124,7 +124,7 @@ function processAlive(pid: number) {
    process also clears its own directory first. Builds before the rename wrote
    their profiles under the other prefix, so those are swept as well. */
 const PROFILE_PREFIX = "lantu-render-";
-const PROFILE_NAME = /^(?:lantu|yuntu)-render-(\d+)$/;
+const PROFILE_NAME = /^lantu-render-(\d+)$/;
 
 function cleanupStaleProfiles() {
   try {

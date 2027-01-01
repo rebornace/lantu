@@ -7,7 +7,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-server-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-server-"));
 const dbPath = path.join(temp, "test.sqlite");
 const storageDir = path.join(temp, "files");
 const port = 8899 + Math.floor(Math.random() * 200);

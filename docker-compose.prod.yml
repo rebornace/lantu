@@ -1,21 +1,21 @@
 # Production: Caddy (automatic HTTPS) + the app container.
 # Usage: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
-name: yuntu
+name: lantu
 
 services:
-  yuntu:
+  lantu:
     build:
       context: .
       dockerfile: server/Dockerfile
       args:
         WITH_CHROMIUM: ${WITH_CHROMIUM:-0}
         APT_MIRROR: ${APT_MIRROR:-deb.debian.org}
-    image: yuntu-workbench:latest
+    image: lantu-workbench:latest
     environment:
       PORT: "8787"
       HOST: 0.0.0.0
       DATA_DIR: /data
-      DB_PATH: /data/yuntu.sqlite
+      DB_PATH: /data/lantu.sqlite
       STORAGE_DIR: /data/files
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -32,7 +32,7 @@ services:
       BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
       BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
       BACKUP_S3_FORCE_PATH_STYLE: ${BACKUP_S3_FORCE_PATH_STYLE:-1}
-      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-yuntu-backups/}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-lantu-backups/}
       BACKUP_REMOTE_KEEP: ${BACKUP_REMOTE_KEEP:-30}
       BACKUP_KEEP: ${BACKUP_KEEP:-30}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
@@ -53,12 +53,11 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
       OPEN_REGISTRATION: ${OPEN_REGISTRATION:-0}
-      AUTH_ALLOW_DEVICE: "0"
       ACCESS_LOG: "1"
       COOKIE_SECURE: "1"
       CORS_ORIGIN: https://${DOMAIN}
     volumes:
-      - yuntu-data:/data
+      - data:/data
       - ./backups:/backups
     restart: unless-stopped
     init: true
@@ -82,7 +81,7 @@ services:
   caddy:
     image: caddy:2.8-alpine
     depends_on:
-      yuntu:
+      lantu:
         condition: service_healthy
     environment:
       DOMAIN: ${DOMAIN}
@@ -102,6 +101,6 @@ services:
         max-file: "5"
 
 volumes:
-  yuntu-data:
+  data:
   caddy-data:
   caddy-config:

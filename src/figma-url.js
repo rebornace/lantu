@@ -309,7 +309,7 @@
     }
     var op = String(node.booleanOperation || "");
     if ((op === "SUBTRACT" || op === "INTERSECT") && items.length > 1) {
-      var id = "yuntu-mask-" + (++svgSeq);
+      var id = "lantu-mask-" + (++svgSeq);
       var base = items[0];
       var rest = items.slice(1);
       if (op === "SUBTRACT") {

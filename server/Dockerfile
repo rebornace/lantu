@@ -39,15 +39,15 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/mcp ./mcp
-COPY server/docker-entrypoint.sh /usr/local/bin/yuntu-entrypoint
-RUN chmod +x /usr/local/bin/yuntu-entrypoint \
+COPY server/docker-entrypoint.sh /usr/local/bin/lantu-entrypoint
+RUN chmod +x /usr/local/bin/lantu-entrypoint \
   && mkdir -p /data \
   && chown node:node /data
 
 ENV PORT=8787 \
     HOST=0.0.0.0 \
     DATA_DIR=/data \
-    DB_PATH=/data/yuntu.sqlite \
+    DB_PATH=/data/lantu.sqlite \
     STORAGE_DIR=/data/files \
     CHROME_PATH=/usr/bin/chromium \
     RENDER_ENABLED=${WITH_CHROMIUM}
@@ -58,5 +58,5 @@ EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8787)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-ENTRYPOINT ["/usr/local/bin/yuntu-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/lantu-entrypoint"]
 CMD ["node", "--no-warnings", "server/index.js"]

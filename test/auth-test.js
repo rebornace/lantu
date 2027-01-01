@@ -10,7 +10,7 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-auth-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-auth-"));
 const port = 9200 + Math.floor(Math.random() * 200);
 const base = "http://127.0.0.1:" + port;
 
@@ -124,9 +124,9 @@ function cookieOf(response) {
     const meAfter = await request("/api/me", { headers: { cookie } });
     results.session = { meBefore: meBefore.status, logout: logout.status, meAfter: meAfter.status };
 
-    /* the old passwordless endpoint is closed */
+    /* the old passwordless endpoint is gone */
     const device = await request("/api/auth/device", { method: "POST", body: { account: "someone@example.com" } });
-    results.deviceEndpoint = { status: device.status, code: device.json && device.json.error && device.json.error.code };
+    results.deviceEndpoint = { status: device.status };
 
     results.checks = {
       firstAccountCreatesTeam: results.firstRegister.status === 201 && results.firstRegister.hasCookie && results.firstRegister.team === "蓝兔团队",
@@ -135,7 +135,7 @@ function cookieOf(response) {
       wrongPasswordRejected: results.wrongPassword.status === 401 && results.wrongPassword.code === "invalid_credentials",
       lockoutAfterRepeats: results.lockout.after === 429 && results.lockedRejectsRightPassword === true,
       sessionWorksAndLogoutDropsIt: results.session.meBefore === 200 && results.session.meAfter === 401,
-      passwordlessDeviceClosed: results.deviceEndpoint.status === 410 && results.deviceEndpoint.code === "device_signin_disabled"
+      passwordlessDeviceGone: results.deviceEndpoint.status === 404
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
     if (!results.ok) process.exitCode = 1;

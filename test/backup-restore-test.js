@@ -7,11 +7,11 @@ const path = require("path");
 const http = require("http");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-backup-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-backup-"));
 const port = 10720 + Math.floor(Math.random() * 80);
 const base = "http://127.0.0.1:" + port;
 const dataDir = path.join(temp, "data");
-const dbPath = path.join(dataDir, "yuntu.sqlite");
+const dbPath = path.join(dataDir, "lantu.sqlite");
 const storageDir = path.join(dataDir, "files");
 const env = Object.assign({}, process.env, {
   PORT: String(port),
@@ -118,7 +118,7 @@ const b64 = (value) => Buffer.from(String(value), "utf8").toString("base64url");
     results.backup = {
       status: backup.status,
       manifest: fs.existsSync(path.join(backupDir, "manifest.json")) ? JSON.parse(fs.readFileSync(path.join(backupDir, "manifest.json"), "utf8")) : null,
-      hasDb: fs.existsSync(path.join(backupDir, "yuntu.sqlite")),
+      hasDb: fs.existsSync(path.join(backupDir, "lantu.sqlite")),
       files: fs.existsSync(path.join(backupDir, "files")) ? fs.readdirSync(path.join(backupDir, "files"), { recursive: true }).length : 0,
       statusFile: fs.existsSync(path.join(dataDir, "backup-status.json")) ? JSON.parse(fs.readFileSync(path.join(dataDir, "backup-status.json"), "utf8")) : null,
       output: (backup.stdout || "").slice(0, 200)

@@ -9,7 +9,7 @@ const http = require("http");
 const Database = require("better-sqlite3");
 
 const appDir = path.join(__dirname, "..");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "yuntu-trash-"));
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "lantu-trash-"));
 const storageDir = path.join(temp, "files");
 const port = 9500 + Math.floor(Math.random() * 150);
 const base = "http://127.0.0.1:" + port;
