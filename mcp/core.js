@@ -77,6 +77,24 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
+    name: "get_project_audit",
+    title: "Get project audit",
+    description: "Read who opened, downloaded, shared or changed a project. Requires the token owner to be a project manager (team owner/admin, project manager or creator).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        actor: { type: "string", description: "Only events by this user id." },
+        kind: { type: "string", description: "Only events of this kind." },
+        from: { type: "string", description: "Only events at or after this ISO time." },
+        to: { type: "string", description: "Only events at or before this ISO time." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Default 50, maximum 500." },
+        offset: { type: "integer", minimum: 0 }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: "copy_project",
     title: "Copy project",
     description: "Copy a project as a template: its designs and, by default, the original files. Comments, versions, shares, tokens and webhooks stay behind. Requires write scope.",
@@ -1242,6 +1260,30 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "clear_webhook_deliveries",
+    title: "Clear webhook deliveries",
+    description: "Delete the project's webhook delivery history. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string" } }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "resend_webhook_delivery",
+    title: "Resend webhook delivery",
+    description: "Send a stored webhook delivery again. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string" },
+        deliveryId: { type: "string", description: "Delivery id from list_webhook_deliveries." }
+      },
+      required: ["deliveryId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
     name: "test_webhook",
     title: "Test project webhook",
     description: "Send a test webhook delivery. Requires manage scope.",
@@ -1263,6 +1305,56 @@ const TOOLS = [
       required: ["jobId"]
     },
     annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_slice_cache",
+    title: "Get slice cache usage",
+    description: "Read how many files and bytes of slices the project caches, and its limit. Needs read scope.",
+    inputSchema: {
+      type: "object",
+      properties: { projectId: { type: "string", description: "Project id; defaults to the token's project." } }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "download_slices",
+    title: "Download slice archive",
+    description: "Read a finished slice job's ZIP as base64, up to 8 MB. Requires download scope. Larger archives are refused; fetch contentPath with a Bearer token instead.",
+    inputSchema: {
+      type: "object",
+      properties: { jobId: { type: "string", description: "Slice job id from create_slice_job or get_slice_job." } },
+      required: ["jobId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "download_slice",
+    title: "Download one slice",
+    description: "Read one PNG slice as base64, up to 8 MB, with its job id, slice id and scale. Requires download scope; larger files are refused and should be fetched from contentPath with a Bearer token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        jobId: { type: "string", description: "Slice job id." },
+        sliceId: { type: "string", description: "Slice id from the job's manifest." },
+        scale: { type: "number", description: "Output scale; defaults to 1." }
+      },
+      required: ["jobId", "sliceId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "delete_design",
+    title: "Delete a design",
+    description: "Delete one design from a project, with its archived versions. Requires write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   },
   {
     name: "import_design",
@@ -1516,6 +1608,15 @@ async function callTool(api, name, args) {
   if (name === "delete_project") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId), { method: "DELETE" });
+  }
+  if (name === "get_project_audit") {
+    const projectId = await resolveProjectId(api, input);
+    const params = new URLSearchParams();
+    for (const key of ["actor", "kind", "from", "to", "limit", "offset"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/audit" + (query ? "?" + query : ""));
   }
   if (name === "copy_project") {
     const projectId = await resolveProjectId(api, input);
@@ -1977,10 +2078,39 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/webhook/test", { method: "POST" });
   }
+  if (name === "clear_webhook_deliveries") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/webhook/deliveries", { method: "DELETE" });
+  }
+  if (name === "resend_webhook_delivery") {
+    const projectId = await resolveProjectId(api, input);
+    const deliveryId = requiredText(input.deliveryId, "deliveryId");
+    return api.request(projectPrefix(projectId) + "/webhook/deliveries/" + encode(deliveryId) + "/resend", { method: "POST" });
+  }
   if (name === "get_slice_job") {
     const jobId = requiredText(input.jobId, "jobId");
     const payload = await api.request("/api/v1/slice-jobs/" + encode(jobId));
     return payload.job;
+  }
+  if (name === "get_slice_cache") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/slice-cache");
+  }
+  if (name === "download_slices") {
+    const jobId = requiredText(input.jobId, "jobId");
+    return api.request("/api/v1/slice-jobs/" + encode(jobId) + "/download?as=base64");
+  }
+  if (name === "download_slice") {
+    const jobId = requiredText(input.jobId, "jobId");
+    const sliceId = requiredText(input.sliceId, "sliceId");
+    const params = new URLSearchParams({ as: "base64" });
+    if (input.scale !== undefined) params.set("scale", String(input.scale));
+    return api.request("/api/v1/slice-jobs/" + encode(jobId) + "/slices/" + encode(sliceId) + "?" + params.toString());
+  }
+  if (name === "delete_design") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId), { method: "DELETE" });
   }
   if (name === "import_design") {
     const projectId = await resolveProjectId(api, input);

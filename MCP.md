@@ -76,6 +76,7 @@ Authorization: Bearer ytk_xxx
 | `create_project` | manage | 新建项目；需要账号级 Token |
 | `update_project` | manage | 修改项目的名称、文件夹、类别、封面、评论验收和画布分组 |
 | `delete_project` | manage | 把项目移进回收站，30 天内可以恢复 |
+| `get_project_audit` | 读 | 项目访问审计：谁打开、下载、分享、修改过；仅项目管理员（团队管理员、项目经理或创建者）可读，可按 `actor`、`kind`、时间与分页过滤 |
 | `copy_project` | 写 | 把项目复制为模板：设计稿和默认的原始文件；评论、版本、分享、Token、Webhook 不带走 |
 | `star_project` / `unstar_project` | 读 | 收藏 / 取消收藏项目（只影响 Token 所属账号） |
 | `list_project_members` | 读 | 项目成员、角色，以及当前账号的角色和是否可管理项目 |
@@ -145,6 +146,9 @@ Authorization: Bearer ytk_xxx
 | `download_file` | download | 读取文件字节（base64，最大 8 MB）；更大的文件带 Token 请求 `contentPath` |
 | `delete_file` | manage | 从项目删除文件；内容没有别的文件在用时一并删除存储 |
 | `get_slice_job` | 读 | 查询切图任务状态和 manifest |
+| `get_slice_cache` | 读 | 项目切图缓存用量（文件数、字节数与上限） |
+| `download_slices` | download | 把完成的切图任务 ZIP 以 base64 读回，最多 8 MB；更大的压缩包返回 `contentPath`，带 Bearer Token 直接下载 |
+| `download_slice` | download | 把单张切图 PNG 以 base64 读回，最多 8 MB；更大的文件用 `contentPath` 直接下载 |
 | `list_design_versions` | 读 | 设计稿历史版本列表 |
 | `get_design_version` | 读 | 读取某个历史版本 |
 | `restore_design_version` | 写 | 恢复历史版本（当前版本自动归档） |
@@ -161,8 +165,11 @@ Authorization: Bearer ytk_xxx
 | `save_webhook` | manage | 创建或修改项目 Webhook |
 | `delete_webhook` | manage | 删除项目 Webhook |
 | `list_webhook_deliveries` | manage | 查看 Webhook 投递记录 |
+| `resend_webhook_delivery` | manage | 重发一条 Webhook 投递记录 |
+| `clear_webhook_deliveries` | manage | 清空项目的 Webhook 投递记录 |
 | `test_webhook` | manage | 发送 Webhook 测试 |
 | `import_design` | 写 | 导入或覆盖设计稿 JSON（旧版本自动归档） |
+| `delete_design` | 写 | 删除设计稿及其历史版本 |
 | `create_slice_job` | 读/下载 | 创建切图任务；下载结果还需要 download 权限 |
 | `create_comment` | 写 | 创建项目或设计稿评论；可以 @ 成员、指定验收人。项目里的其他人会像页面上发了评论一样收到通知 |
 | `get_comment` | 读 | 读取一条评论：内容、状态、验收人、作者和时间 |

@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Readable } from "node:stream";
-import { bearerToken, decodeHeader, fail, publicComment, publicFile, publicOrigin, publicProjectCanvas, requestMeta } from "../http";
+import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicOrigin, publicProjectCanvas, requestMeta } from "../http";
 import { now, uid } from "../db";
 import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
@@ -13,6 +13,7 @@ import { COVER_PRESETS, parseProjectCanvas } from "../services/projects";
 import { grantedScopes, publicToken } from "../services/tokens";
 import { TEAM_RANK } from "../services/folders";
 import { TRASH_RETENTION_DAYS } from "../services/project-purge";
+import { BASE64_MAX_BYTES } from "../services/files";
 import type { AccessTokenRow, ProjectRow } from "../types";
 import type { SpooledUpload } from "../services/upload-spool";
 import type { Context } from "../context";
@@ -666,13 +667,19 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           post: { summary: "导入/覆盖设计稿（需 write 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", description: "id、name、format、parserVersion、artboards；覆盖时自动归档旧版本" } } } }, responses: { "201": { description: "已保存" }, "400": { description: "设计稿格式无效" }, "403": { description: "没有写入权限" } } },
           get: { summary: "设计稿列表", parameters: [idParam], responses: { "200": { description: "设计稿元数据" } } }
         },
-        "/api/v1/projects/{id}/designs/{designId}": { get: { summary: "完整设计稿 JSON", parameters: [idParam, designIdParam], responses: { "200": { description: "设计稿" } } } },
+        "/api/v1/projects/{id}/designs/{designId}": {
+          get: { summary: "完整设计稿 JSON", parameters: [idParam, designIdParam], responses: { "200": { description: "设计稿" }, "404": { description: "设计稿不存在" } } },
+          delete: { summary: "删除设计稿（需 write 权限）；历史版本一并删除", parameters: [idParam, designIdParam], responses: { "200": { description: "{ ok, removed }" }, "403": { description: "没有写入权限" } } }
+        },
+        "/api/v1/projects/{id}/audit": {
+          get: { summary: "项目访问审计（项目管理员）：谁打开、下载、分享、修改过；可按 actor、kind、from、to 过滤", parameters: [idParam, query("actor"), query("kind"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员、总数与分页" }, "403": { description: "不是项目管理员" } } }
+        },
         "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [idParam, designIdParam], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
         "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [idParam, designIdParam, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
         "/api/v1/projects/{id}/designs/{designId}/slices": { post: { summary: "创建切图任务", parameters: [idParam, designIdParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { boardIndex: { type: "integer" }, mode: { type: "string", enum: ["board", "auto", "manual", "marked"], description: "marked 使用标注页标记的切图及各自倍率" }, renderMode: { type: "string", enum: ["auto", "plate", "full"], description: "auto 有底板就裁底板，没有就走 Headless；full 强制浏览器重绘" }, boxes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" }, scales: { type: "array", items: { type: "number" } } } } }, scales: { type: "array", items: { type: "number" } } } } } } }, responses: { "200": { description: "全部命中缓存，直接返回 manifest" }, "202": { description: "任务已创建，轮询 job" }, "422": { description: "画板没有可用底板图片" }, "501": { description: "需要 Headless 渲染但没有可用浏览器" } } } },
         "/api/v1/slice-jobs/{jobId}": { get: { summary: "查询切图任务", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "任务状态与 manifest" } } } },
-        "/api/v1/slice-jobs/{jobId}/download": { get: { summary: "下载切图 ZIP（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "slices.zip" }, "403": { description: "没有下载权限" }, "409": { description: "任务未完成" } } } },
-        "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }], responses: { "200": { description: "PNG" }, "403": { description: "没有下载权限" } } } },
+        "/api/v1/slice-jobs/{jobId}/download": { get: { summary: "下载切图 ZIP（需 download 权限）；as=base64 时返回 JSON，最多 8 MB", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }], responses: { "200": { description: "slices.zip 或 base64 JSON（含 contentPath）" }, "403": { description: "没有下载权限" }, "409": { description: "任务未完成或已过期" }, "413": { description: "as=base64 时压缩包超过 8 MB" } } } },
+        "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）；as=base64 时返回 JSON，最多 8 MB", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }, { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }], responses: { "200": { description: "PNG 或 base64 JSON（含 contentPath）" }, "403": { description: "没有下载权限" }, "413": { description: "as=base64 时切图超过 8 MB" } } } },
         "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [idParam], responses: { "200": { description: "文件数、字节数、上限" } } } },
         "/api/v1/projects/{id}/comments": {
           get: { summary: "评论：全部，或只看某个状态、某张设计稿上的；最早的在前面", parameters: [idParam, { name: "status", in: "query", schema: { type: "string", enum: ["open", "resolved", "approved"] } }, { name: "designId", in: "query", schema: { type: "string" } }], responses: { "200": { description: "评论列表，带状态、验收人和作者名" }, "400": { description: "status 无效" } } },
@@ -700,7 +707,13 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           put: { summary: "创建或修改项目 Webhook（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" }, secret: { type: "string" }, events: { type: "array", items: { type: "string" } }, format: { type: "string", enum: ["generic", "feishu", "wecom", "dingtalk"] }, enabled: { type: "boolean" }, notifyFailures: { type: "boolean" } } } } } }, responses: { "200": { description: "Webhook 设置" }, "400": { description: "地址或格式无效" }, "403": { description: "没有管理权限" } } },
           delete: { summary: "删除项目 Webhook（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "已删除" } } }
         },
-        "/api/v1/projects/{id}/webhook/deliveries": { get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [idParam, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } } },
+        "/api/v1/projects/{id}/webhook/deliveries": {
+          get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [idParam, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } },
+          delete: { summary: "清空 Webhook 投递记录（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "{ ok, removed }" }, "403": { description: "没有管理权限" } } }
+        },
+        "/api/v1/projects/{id}/webhook/deliveries/{deliveryId}/resend": {
+          post: { summary: "重发一条 Webhook 投递（需 manage 权限）", parameters: [idParam, { name: "deliveryId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "{ result }" }, "403": { description: "没有管理权限" }, "404": { description: "投递记录不存在" } } }
+        },
         "/api/v1/projects/{id}/webhook/test": { post: { summary: "发送一条 Webhook 测试（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "投递结果" }, "409": { description: "没有配置 Webhook" } } } },
         "/api/v1/projects/{id}/files": {
           get: { summary: "原始文件列表", parameters: [idParam], responses: { "200": { description: "文件列表" } } },
@@ -863,7 +876,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET /api/v1/projects/:id</code></li>
 <li><code>GET /api/v1/projects/:id/designs</code></li>
 <li><code>POST /api/v1/projects/:id/designs</code>（导入/覆盖设计稿，需 write 权限）</li>
-<li><code>GET /api/v1/projects/:id/designs/:designId</code></li>
+<li><code>GET|DELETE /api/v1/projects/:id/designs/:designId</code>（删除需 write 权限）</li>
+<li><code>GET /api/v1/projects/:id/audit</code>（项目管理员）</li>
 <li><code>GET /api/v1/projects/:id/designs/:designId/delivery</code></li>
 <li><code>GET /api/v1/projects/:id/designs/:designId/package?files=1&amp;assets=1</code>（ZIP）</li>
 <li><code>POST /api/v1/projects/:id/designs/:designId/slices</code>（创建切图任务）</li>
@@ -878,7 +892,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>POST /api/v1/projects/:id/designs/:designId/versions/:versionNo/restore</code>（需 write 权限）</li>
 <li><code>GET|POST|DELETE /api/v1/projects/:id/share</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/tokens</code>、<code>DELETE …/tokens/:tokenId</code>（需 manage 权限）</li>
-<li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
+<li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET|DELETE …/webhook/deliveries</code>、<code>POST …/webhook/deliveries/:deliveryId/resend</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
 <li><code>GET|POST /api/v1/projects/:id/files</code>（上传需 write 权限：字节流或 JSON 的 contentBase64 / url）</li>
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
 <li><code>GET /api/v1/components</code>、<code>GET …/components/preview/:key</code>、<code>POST …/components/feedback|confirm|groups|groups/suggested</code>、<code>DELETE …/components/groups/:key</code>（账号级 Token；改动需 write 权限，团队角色受限）</li>
@@ -1677,6 +1691,45 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "no-store").send({ design });
   });
 
+  app.delete<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, true);
+    if (!found) return;
+    const designId = decodeURIComponent(req.params.designId);
+    const removed = await designs.remove(found.project.id, designId);
+    if (removed) {
+      await events.record(found.token.user_id, "design.deleted", { project: found.project.id }, now(), found.project.id, requestMeta(req));
+    }
+    return reply.send({ ok: true, removed });
+  });
+
+  /* Who opened/downloaded/shared/edited this project, for its managers. */
+  app.get<{
+    Params: { id: string };
+    Querystring: { actor?: string; kind?: string; from?: string; to?: string; limit?: string; offset?: string };
+  }>("/api/v1/projects/:id/audit", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    if (!found.access.manage) return fail(reply, 403, "只有项目管理员可以查看访问审计", "forbidden");
+    const filters = {
+      actor: req.query.actor ? String(req.query.actor) : "",
+      kind: req.query.kind ? String(req.query.kind) : "",
+      from: req.query.from ? String(req.query.from) : "",
+      to: req.query.to ? String(req.query.to) : ""
+    };
+    const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 50));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+    const rows = await events.listProject(found.project.id, { ...filters, limit, offset });
+    const total = await events.countProject(found.project.id, filters);
+    return reply.header("cache-control", "no-store").send({
+      events: rows.map(publicEvent),
+      actors: await projects.projectMembers(found.project.id),
+      total,
+      limit,
+      offset,
+      hasMore: offset + rows.length < total
+    });
+  });
+
   app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId/delivery", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
@@ -1810,7 +1863,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "no-store").send({ job: found.job });
   });
 
-  app.get<{ Params: { jobId: string } }>("/api/v1/slice-jobs/:jobId/download", async (req, reply) => {
+  app.get<{ Params: { jobId: string }; Querystring: { as?: string } }>("/api/v1/slice-jobs/:jobId/download", async (req, reply) => {
     const found = await jobFor(req, reply, req.params.jobId, true);
     if (!found) return;
     if (found.job.status !== "done") {
@@ -1819,6 +1872,17 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     const zip = await slices.archive(found.job.jobId);
     if (!zip) return fail(reply, 409, "切图文件已过期，请重新创建任务", "expired");
     const name = safeName(found.job.manifest && found.job.manifest.designName || "design") + "-slices.zip";
+    if (req.query.as === "base64") {
+      if (zip.length > BASE64_MAX_BYTES) {
+        return fail(reply, 413, "切图压缩包太大，不能作为 base64 返回，请直接下载", "too_large_for_base64");
+      }
+      return reply.header("cache-control", "no-store").send({
+        jobId: found.job.jobId,
+        fileName: name,
+        contentPath: "/api/v1/slice-jobs/" + encodeURIComponent(found.job.jobId) + "/download",
+        contentBase64: zip.toString("base64")
+      });
+    }
     return reply
       .header("content-type", "application/zip")
       .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(name))
@@ -1826,7 +1890,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       .send(zip);
   });
 
-  app.get<{ Params: { jobId: string; sliceId: string }; Querystring: { scale?: string } }>(
+  app.get<{ Params: { jobId: string; sliceId: string }; Querystring: { scale?: string; as?: string } }>(
     "/api/v1/slice-jobs/:jobId/slices/:sliceId",
     async (req, reply) => {
       const found = await jobFor(req, reply, req.params.jobId, true);
@@ -1838,6 +1902,19 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       if (!Number.isFinite(scale) || scale <= 0) return fail(reply, 400, "scale 无效", "bad_scale");
       const slice = await slices.readSlice(found.job.jobId, decodeURIComponent(req.params.sliceId), scale);
       if (!slice) return fail(reply, 404, "切图不存在或已过期", "not_found");
+      if (req.query.as === "base64") {
+        if (slice.bytes.length > BASE64_MAX_BYTES) {
+          return fail(reply, 413, "切图文件太大，不能作为 base64 返回，请直接下载", "too_large_for_base64");
+        }
+        return reply.header("cache-control", "no-store").send({
+          jobId: found.job.jobId,
+          sliceId: decodeURIComponent(req.params.sliceId),
+          scale,
+          mime: "image/png",
+          contentPath: "/api/v1/slice-jobs/" + encodeURIComponent(found.job.jobId) + "/slices/" + encodeURIComponent(decodeURIComponent(req.params.sliceId)) + "?scale=" + scale,
+          contentBase64: slice.bytes.toString("base64")
+        });
+      }
       return reply
         .header("content-type", "image/png")
         .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent(path.basename(slice.entry.path)))
@@ -2064,6 +2141,36 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "no-store").send({
       deliveries: await ctx.webhook.deliveries(found.project.id, limit, { event: event || undefined, ok })
     });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/webhook/deliveries", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const removed = await ctx.webhook.clearDeliveries(found.project.id);
+    await events.record(found.token.user_id, "webhook.cleared", { project: found.project.id, removed }, now(), found.project.id, requestMeta(req));
+    return reply.send({ ok: true, removed });
+  });
+
+  app.post<{ Params: { id: string; deliveryId: string } }>("/api/v1/projects/:id/webhook/deliveries/:deliveryId/resend", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    try {
+      const result = await ctx.webhook.resend(
+        { id: found.project.id, name: found.project.name, teamId: found.project.team_id },
+        decodeURIComponent(req.params.deliveryId)
+      );
+      await events.record(found.token.user_id, "webhook.resent", {
+        project: found.project.id,
+        deliveryId: result.deliveryId,
+        event: result.event || "",
+        ok: result.ok,
+        status: result.status
+      }, now(), found.project.id, requestMeta(req));
+      return reply.send({ result });
+    } catch (error) {
+      if (error instanceof WebhookError) return fail(reply, error.status, error.message, error.code);
+      throw error;
+    }
   });
 
   app.post<{ Params: { id: string } }>("/api/v1/projects/:id/webhook/test", async (req, reply) => {

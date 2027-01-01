@@ -173,18 +173,21 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/teams/:teamId/audit` | Team-wide cross-project audit, filterable by `actor`, `kind`, `project`, `from`, `to` and paging (admin) |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
-| GET | `/api/v1/projects/:id/designs/:designId` | Full design JSON |
+| GET / DELETE | `/api/v1/projects/:id/designs/:designId` | Full design JSON / delete a design (write scope, with its versions) |
+| GET | `/api/v1/projects/:id/audit` | Project audit (project managers), filterable by `actor`, `kind`, `from`, `to` and paging |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | Delivery annotation JSON, including `checklist` (gaps in colors/fonts/slices/annotations) |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | Delivery ZIP (including `checklist.json`), with optional `files=1` / `assets=1` |
 | POST | `/api/v1/projects/:id/designs/:designId/slices` | Create a slice job (`mode=marked` uses marked slices; `manual`/`auto`/`board` are also available) |
 | GET | `/api/v1/slice-jobs/:jobId` | Query a slice job and its manifest |
-| GET | `/api/v1/slice-jobs/:jobId/download` | Slice ZIP (requires download permission) |
-| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | Single PNG (requires download permission) |
+| GET | `/api/v1/slice-jobs/:jobId/download` | Slice ZIP (requires download permission); `as=base64` returns JSON up to 8 MB |
+| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | Single PNG (requires download permission); `as=base64` returns JSON up to 8 MB |
 | GET | `/api/v1/projects/:id/slice-cache` | Slice cache usage |
 | GET / POST | `/api/v1/projects/:id/comments` | List comments / create a comment (POST requires write permission) |
 | GET / POST | `/api/v1/projects/:id/files` | Original file list / upload a file (POST requires write permission; raw bytes or JSON `contentBase64` / `url`) |
 | GET / DELETE | `/api/v1/projects/:id/files/:fileId` | File record / delete a file (DELETE requires manage permission) |
 | GET | `/api/v1/projects/:id/files/:fileId/content` | Download an original file (requires download permission; `as=base64` returns JSON up to 8 MB) |
+| DELETE | `/api/v1/projects/:id/webhook/deliveries` | Clear webhook delivery history (manage scope) |
+| POST | `/api/v1/projects/:id/webhook/deliveries/:deliveryId/resend` | Resend a stored webhook delivery (manage scope) |
 
 These are the usual routes; every route and parameter is in `/api/v1/openapi.json` on the server.
 

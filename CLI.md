@@ -173,18 +173,21 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/teams/:teamId/audit` | 团队跨项目审计，可按 `actor`、`kind`、`project`、`from`、`to` 与分页过滤（管理员） |
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
-| GET | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON |
+| GET / DELETE | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON / 删除设计稿（需 write 权限，历史版本一并删除） |
+| GET | `/api/v1/projects/:id/audit` | 项目访问审计（项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |
 | POST | `/api/v1/projects/:id/designs/:designId/slices` | 创建切图任务（`mode=marked` 使用标记切图；`manual`/`auto`/`board` 也可） |
 | GET | `/api/v1/slice-jobs/:jobId` | 查询切图任务与 manifest |
-| GET | `/api/v1/slice-jobs/:jobId/download` | 切图 ZIP（需 download 权限） |
-| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | 单张 PNG（需 download 权限） |
+| GET | `/api/v1/slice-jobs/:jobId/download` | 切图 ZIP（需 download 权限）；`as=base64` 返回 JSON（最多 8 MB） |
+| GET | `/api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2` | 单张 PNG（需 download 权限）；`as=base64` 返回 JSON（最多 8 MB） |
 | GET | `/api/v1/projects/:id/slice-cache` | 切图缓存用量 |
 | GET / POST | `/api/v1/projects/:id/comments` | 评论列表 / 创建评论（POST 需要 write 权限） |
 | GET / POST | `/api/v1/projects/:id/files` | 原始文件列表 / 上传文件（POST 需要 write 权限；文件字节流或 JSON 的 `contentBase64` / `url`） |
 | GET / DELETE | `/api/v1/projects/:id/files/:fileId` | 文件记录 / 删除文件（DELETE 需要 manage 权限） |
 | GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限；`as=base64` 返回 JSON，最大 8 MB） |
+| DELETE | `/api/v1/projects/:id/webhook/deliveries` | 清空 Webhook 投递记录（需 manage 权限） |
+| POST | `/api/v1/projects/:id/webhook/deliveries/:deliveryId/resend` | 重发一条 Webhook 投递（需 manage 权限） |
 
 上面是常用接口；完整的接口和参数见服务上的 `/api/v1/openapi.json`。
 

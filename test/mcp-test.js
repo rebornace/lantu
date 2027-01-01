@@ -762,6 +762,70 @@ function remoteTool(token) {
       }
     };
 
+    /* Designs, audit, slice downloads and webhook delivery controls through the tools: delete a design with a
+       write token, read a project's audit (managers only), read slice cache and download slices as base64
+       (download scope), test a webhook, list and resend a delivery, then clear the history. */
+    const projectAudit = await as(apiToken)("get_project_audit", { limit: 10, kind: "project.created" });
+    const projectAuditDenied = await as(secondWriteToken)("get_project_audit", { projectId: "mcp-proj" });
+    const designDeleted = await as(writeToken)("delete_design", { designId: "mcp-design-2" });
+    const designDeleteDenied = await as(apiToken)("delete_design", { designId: "mcp-design-2" });
+    const designsAfterDelete = await as(apiToken)("list_designs");
+    const sliceCache = await as(apiToken)("get_slice_cache");
+    let sliceJob = null;
+    for (let i = 0; i < 50; i += 1) {
+      const got = await as(manageToken)("get_slice_job", { jobId: sliceStartData && sliceStartData.jobId });
+      if (!got.isError && got.data && got.data.status !== "pending" && got.data.status !== "running") { sliceJob = got.data; break; }
+      await sleep(100);
+    }
+    const slicesArchived = sliceJob && sliceJob.status === "done"
+      ? await as(manageToken)("download_slices", { jobId: sliceJob.jobId })
+      : null;
+    const firstSlice = sliceJob && sliceJob.manifest && Array.isArray(sliceJob.manifest.slices) ? sliceJob.manifest.slices[0] : null;
+    const oneSlice = firstSlice
+      ? await as(manageToken)("download_slice", { jobId: sliceJob.jobId, sliceId: firstSlice.id, scale: firstSlice.scale })
+      : null;
+    const slicesDenied = await as(plainToken)("download_slices", { jobId: sliceStartData.jobId });
+    const v1SliceBase64 = await request("GET", "/api/v1/slice-jobs/" + encodeURIComponent(sliceStartData.jobId) + "/download?as=base64", manageToken);
+
+    const hookSaved = await as(manageToken)("save_webhook", { url: "http://127.0.0.1:9/hook2", events: ["comment.created"], enabled: true });
+    const hookTested = await as(manageToken)("test_webhook", {});
+    const hookDeliveries = await as(manageToken)("list_webhook_deliveries", { limit: 5 });
+    const hookDeliveryId = hookDeliveries.data && hookDeliveries.data.deliveries && hookDeliveries.data.deliveries[0] && hookDeliveries.data.deliveries[0].id;
+    const hookResent = hookDeliveryId ? await as(manageToken)("resend_webhook_delivery", { deliveryId: hookDeliveryId }) : null;
+    const hookCleared = await as(manageToken)("clear_webhook_deliveries", {});
+    const hookDeliveriesAfter = await as(manageToken)("list_webhook_deliveries", { limit: 5 });
+    const hookResendDenied = hookDeliveryId ? await as(apiToken)("resend_webhook_delivery", { deliveryId: hookDeliveryId }) : null;
+    const hookDeletedAgain = await as(manageToken)("delete_webhook", {});
+
+    results.designAndSlices = {
+      audit: projectAudit.isError ? projectAudit.text : "",
+      auditDenied: projectAuditDenied.text,
+      designDeleted: designDeleted.isError ? designDeleted.text : "",
+      designDeleteDenied: designDeleteDenied.text,
+      sliceCache: sliceCache.isError ? sliceCache.text : "",
+      sliceJobStatus: sliceJob && sliceJob.status,
+      slicesArchived: slicesArchived && (slicesArchived.isError ? slicesArchived.text : {
+        fileName: slicesArchived.data && slicesArchived.data.fileName,
+        contentPath: slicesArchived.data && slicesArchived.data.contentPath,
+        first: String(slicesArchived.data && slicesArchived.data.contentBase64 || "").slice(0, 6)
+      }),
+      oneSlice: oneSlice && (oneSlice.isError ? oneSlice.text : {
+        mime: oneSlice.data && oneSlice.data.mime,
+        first: String(oneSlice.data && oneSlice.data.contentBase64 || "").slice(0, 8)
+      }),
+      slicesDenied: slicesDenied.text,
+      v1SliceBase64: v1SliceBase64.status,
+      hooks: {
+        saved: hookSaved.isError ? hookSaved.text : "",
+        tested: hookTested.isError ? hookTested.text : "",
+        delivery: hookDeliveryId,
+        resent: hookResent && (hookResent.isError ? hookResent.text : hookResent.data && hookResent.data.result && hookResent.data.result.event),
+        cleared: hookCleared.isError ? hookCleared.text : "",
+        denied: hookResendDenied && hookResendDenied.text,
+        deleted: hookDeletedAgain.isError ? hookDeletedAgain.text : ""
+      }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -781,6 +845,8 @@ function remoteTool(token) {
         "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources",
         "list_project_members", "add_project_member", "add_project_members", "update_project_member_role",
         "remove_project_member", "remove_project_members",
+        "get_project_audit", "delete_design", "get_slice_cache", "download_slices", "download_slice",
+        "clear_webhook_deliveries", "resend_webhook_delivery",
         "list_notifications", "mark_notifications_read",
         "list_teams", "create_team", "get_team", "update_team", "transfer_team_owner",
         "list_team_members", "invite_team_member", "update_team_member_role", "remove_team_member", "set_team_member_groups",
@@ -1010,6 +1076,27 @@ function remoteTool(token) {
         v1MemberBadRole.status === 400 && v1MemberBadRole.json.error.code === "bad_role" &&
         v1MemberLeave.status === 200 && v1MemberRejoin.status === 201 &&
         v1MemberRejoin.json.member && v1MemberRejoin.json.member.role === "editor",
+      designAndSliceTools: !projectAudit.isError && projectAudit.data.total >= 1 &&
+        projectAudit.data.events.length >= 1 && projectAudit.data.events.every((item) => item.kind === "project.created") &&
+        projectAuditDenied.isError && projectAuditDenied.text.includes("只有项目管理员") &&
+        !designDeleted.isError && designDeleted.data.ok === true && designDeleted.data.removed === true &&
+        designDeleteDenied.isError && designDeleteDenied.text.includes("写入权限") &&
+        !designsAfterDelete.isError && !designsAfterDelete.data.designs.some((item) => item.id === "mcp-design-2") &&
+        !sliceCache.isError && sliceCache.data.cache && typeof sliceCache.data.cache.bytes === "number" &&
+        (!sliceJob || (sliceJob.status === "done"
+          ? (slicesArchived && !slicesArchived.isError && String(slicesArchived.data.contentBase64 || "").slice(0, 4) === "UEsD" &&
+             String(slicesArchived.data.contentPath || "").includes("/download") &&
+             oneSlice && !oneSlice.isError && oneSlice.data.mime === "image/png" &&
+             String(oneSlice.data.contentBase64 || "").slice(0, 8) === "iVBORw0K" &&
+             v1SliceBase64.status === 200 && String(v1SliceBase64.json.contentBase64 || "").slice(0, 4) === "UEsD")
+          : true)) &&
+        slicesDenied.isError && slicesDenied.text.includes("下载权限") &&
+        !hookSaved.isError && !hookTested.isError && Boolean(hookDeliveryId) &&
+        hookResent && !hookResent.isError && hookResent.data.result && hookResent.data.result.event === "webhook.test" &&
+        !hookCleared.isError && hookCleared.data.ok === true &&
+        !hookDeliveriesAfter.isError && hookDeliveriesAfter.data.deliveries.length === 0 &&
+        hookResendDenied && hookResendDenied.isError && hookResendDenied.text.includes("管理权限") &&
+        !hookDeletedAgain.isError,
       notificationsWork: !inbox.isError && Array.isArray(inboxData.notifications) && inboxData.notifications.length > 0 &&
         unreadBefore > 0 && Boolean(noteId) &&
         !markedOne.isError && markedOne.data.changed === 1 && markedOne.data.unread === unreadBefore - 1 &&

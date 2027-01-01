@@ -76,6 +76,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `create_project` | manage | Create a project; needs an account-level token |
 | `update_project` | manage | Change a project's name, folder, category, cover, comment approval and canvas groups |
 | `delete_project` | manage | Move a project to the trash, where it can be restored for 30 days |
+| `get_project_audit` | read | Project audit: who opened, downloaded, shared or changed it; only project managers (team admin, project manager or creator) may read it, filterable by `actor`, `kind`, time and paging |
 | `copy_project` | write | Copy a project as a template: its designs and, by default, the original files; comments, versions, shares, tokens and webhooks stay behind |
 | `star_project` / `unstar_project` | read | Add a project to, or remove it from, the token owner's favourites |
 | `list_project_members` | read | Project members and roles, plus the token owner's role and whether they can manage the project |
@@ -145,6 +146,9 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `download_file` | download | Read a file's bytes as base64, up to 8 MB; for larger files fetch `contentPath` with a Bearer token |
 | `delete_file` | manage | Remove a file from a project; stored bytes go when no other file uses them |
 | `get_slice_job` | read | Slice job status and manifest |
+| `get_slice_cache` | read | Slice cache usage for the project (file count, bytes and limit) |
+| `download_slices` | download | Read a finished slice job's ZIP as base64 up to 8 MB; larger archives come with a `contentPath` to fetch with a Bearer token |
+| `download_slice` | download | Read one PNG slice as base64 up to 8 MB; larger files use the `contentPath` |
 | `list_design_versions` | read | Archived design versions |
 | `get_design_version` | read | Read one archived version |
 | `restore_design_version` | write | Restore an archived version (current version is archived first) |
@@ -161,8 +165,11 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `save_webhook` | manage | Create or update the project webhook |
 | `delete_webhook` | manage | Delete the project webhook |
 | `list_webhook_deliveries` | manage | List webhook deliveries |
+| `resend_webhook_delivery` | manage | Send a stored webhook delivery again |
+| `clear_webhook_deliveries` | manage | Clear the project's webhook delivery history |
 | `test_webhook` | manage | Send a webhook test |
 | `import_design` | write | Import or replace a design JSON (previous versions are archived) |
+| `delete_design` | write | Delete a design and its archived versions |
 | `create_slice_job` | read/download | Create a slice job; downloading results also needs download permission |
 | `create_comment` | write | Create a project or design comment; can mention members and name a reviewer. The others in the project are told of it as of a comment made in the page |
 | `get_comment` | read | Read one comment: words, status, reviewer, author and time |
