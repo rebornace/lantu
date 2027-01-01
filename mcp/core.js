@@ -97,11 +97,13 @@ const TOOLS = [
   {
     name: "list_comments",
     title: "List comments",
-    description: "List comments in a project, optionally limited to the newest N comments.",
+    description: "List comments in a project: all of them, or only those with a status (open, resolved, approved) or on one design, and at most the newest N.",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        status: { type: "string", enum: ["open", "resolved", "approved"], description: "Only comments with this status." },
+        designId: { type: "string", description: "Only comments on this design." },
         limit: { type: "integer", minimum: 1, maximum: 500, description: "Maximum number of comments to return (default 100)." }
       }
     },
@@ -364,7 +366,7 @@ const TOOLS = [
   {
     name: "create_comment",
     title: "Create a comment",
-    description: "Add a comment to a project or design. Requires a project API token with write permission.",
+    description: "Add a comment to a project or design, in the name of the token's owner. The project is told of it as of a comment made in the page. Requires the write scope.",
     inputSchema: {
       type: "object",
       properties: {
@@ -374,11 +376,99 @@ const TOOLS = [
         parentId: { type: "string", description: "Optional parent comment id for a reply." },
         boardIndex: { type: "integer", minimum: 0, description: "Artboard index (default 0)." },
         x: { type: "number", description: "Percentage x coordinate." },
-        y: { type: "number", description: "Percentage y coordinate." }
+        y: { type: "number", description: "Percentage y coordinate." },
+        mentions: { type: "array", items: { type: "string" }, description: "Names or accounts to mention, who are then told; up to 20." },
+        reviewerId: { type: "string", description: "User id of who is to approve the comment. Only where comment approval is on for the project." }
       },
       required: ["body"]
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "get_comment",
+    title: "Get a comment",
+    description: "Read one comment: its words, status, reviewer, who wrote it and when.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." }
+      },
+      required: ["commentId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "update_comment",
+    title: "Update a comment",
+    description: "Change the words of a comment. Only a comment written by the owner of the token can be changed. Requires the write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." },
+        body: { type: "string", description: "The new words; they cannot be empty." }
+      },
+      required: ["commentId", "body"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "resolve_comment",
+    title: "Resolve a comment",
+    description: "Mark a comment as resolved. Requires the write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." }
+      },
+      required: ["commentId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "reopen_comment",
+    title: "Reopen a comment",
+    description: "Reopen a comment that was resolved or approved. Requires the write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." }
+      },
+      required: ["commentId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "approve_comment",
+    title: "Approve a comment",
+    description: "Approve a comment: its named reviewer, or a manager of the project, and only where comment approval is on. Requires the write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." }
+      },
+      required: ["commentId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "assign_reviewer",
+    title: "Assign a reviewer",
+    description: "Name who is to approve a comment, or take the reviewer away with an empty reviewerId. Only where comment approval is on for the project, and the reviewer has to be a member of it. Requires the write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        commentId: { type: "string", description: "Comment id from list_comments." },
+        reviewerId: { type: "string", description: "User id of the reviewer; empty to clear." }
+      },
+      required: ["commentId", "reviewerId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
   }
 ];
 
@@ -516,9 +606,14 @@ async function callTool(api, name, args) {
   if (name === "list_comments") {
     const projectId = await resolveProjectId(api, input);
     const limit = Math.max(1, Math.min(500, Number(input.limit) || 100));
-    const payload = await api.request(projectPrefix(projectId) + "/comments");
+    const params = new URLSearchParams();
+    if (input.status !== undefined) params.set("status", String(input.status));
+    if (input.designId !== undefined) params.set("designId", String(input.designId));
+    const query = params.toString();
+    const payload = await api.request(projectPrefix(projectId) + "/comments" + (query ? "?" + query : ""));
+    /* the server lists them oldest first; the newest N are the last N */
     const comments = Array.isArray(payload.comments) ? payload.comments : [];
-    return { total: comments.length, comments: comments.slice(0, limit) };
+    return { total: comments.length, comments: comments.slice(-limit) };
   }
   if (name === "get_components") {
     const projectId = await resolveProjectId(api, input);
@@ -640,9 +735,34 @@ async function callTool(api, name, args) {
     if (input.boardIndex !== undefined) body.boardIndex = input.boardIndex;
     if (input.x !== undefined) body.x = input.x;
     if (input.y !== undefined) body.y = input.y;
+    if (Array.isArray(input.mentions)) body.mentions = input.mentions;
+    if (input.reviewerId !== undefined) body.reviewerId = input.reviewerId;
     return api.request(projectPrefix(projectId) + "/comments", { method: "POST", body });
   }
+  if (name === "get_comment") {
+    const projectId = await resolveProjectId(api, input);
+    const commentId = requiredText(input.commentId, "commentId");
+    const payload = await api.request(projectPrefix(projectId) + "/comments/" + encode(commentId));
+    return payload.comment;
+  }
+  if (name === "update_comment") {
+    return changeComment(api, input, { body: requiredText(input.body, "body") });
+  }
+  if (name === "resolve_comment") return changeComment(api, input, { resolved: true });
+  if (name === "reopen_comment") return changeComment(api, input, { resolved: false });
+  if (name === "approve_comment") return changeComment(api, input, { status: "approved" });
+  if (name === "assign_reviewer") {
+    return changeComment(api, input, { reviewerId: String(input.reviewerId || "").trim() });
+  }
   throw new Error("Unknown tool: " + name);
+}
+
+/* What a change to one comment comes to; the server says whether the token's owner may. */
+async function changeComment(api, input, change) {
+  const projectId = await resolveProjectId(api, input);
+  const commentId = requiredText(input.commentId, "commentId");
+  const payload = await api.request(projectPrefix(projectId) + "/comments/" + encode(commentId), { method: "PATCH", body: change });
+  return payload.comment;
 }
 
 function textContent(value) {

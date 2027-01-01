@@ -11,4 +11,5 @@
 - 团队与项目权限、实时通知、API Token、CLI、MCP（本地 stdio 与远程 `/mcp`，远程支持 OAuth 2.1 / Bearer，含只读与按权限写入工具）、Webhook、Figma / Adobe XD 插件和 CI 示例。
 - Docker Compose + Caddy 部署、备份恢复、每周数据重置、健康检查和 Prometheus 指标。
 - 统一 Access Token：项目 PAT 与用户级 OAuth Token 共用 `access_tokens`，按 `read` / `download` / `write` / `manage` / `team` scope 控制；令牌只存哈希。
+- 评论的完整流程可以经 v1 API 和 MCP 完成：按状态和设计稿筛选、读取、修改、回复、解决、重开、指定验收人、通过。页面、API 和 MCP 走同一段评论逻辑，Agent 发出的评论同样通知项目成员并触发 Webhook。`list_comments` 的 `limit` 现在返回最新的 N 条（此前取的是最早的）。
 - 备份默认未加密，请放在访问受控的位置。

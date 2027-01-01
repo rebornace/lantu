@@ -77,7 +77,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
 | `get_delivery` | read | Full delivery data (may be large) |
-| `list_comments` | read | Project comments, optionally limited |
+| `list_comments` | read | Project comments: all of them, or only those with a status (open / resolved / approved) or on one design; at most the newest N |
 | `get_components` | read | Confirmed component list |
 | `list_files` | read | Original file list |
 | `get_slice_job` | read | Slice job status and manifest |
@@ -97,9 +97,17 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `test_webhook` | manage | Send a webhook test |
 | `import_design` | write | Import or replace a design JSON (previous versions are archived) |
 | `create_slice_job` | read/download | Create a slice job; downloading results also needs download permission |
-| `create_comment` | write | Create a project or design comment |
+| `create_comment` | write | Create a project or design comment; can mention members and name a reviewer. The others in the project are told of it as of a comment made in the page |
+| `get_comment` | read | Read one comment: words, status, reviewer, author and time |
+| `update_comment` | write | Change the words of a comment of the token's owner |
+| `resolve_comment` | write | Mark a comment as resolved |
+| `reopen_comment` | write | Reopen a comment that was resolved or approved |
+| `approve_comment` | write | Approve a comment: only its named reviewer or a project manager can, and only where comment approval is on |
+| `assign_reviewer` | write | Name or clear the reviewer of a comment (comment approval has to be on) |
 
 Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools require the `write` scope, and management operations require `manage`/`team`; effective permissions are also bounded by the token owner's project/team roles.
+
+The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 
 ## Security notes
 

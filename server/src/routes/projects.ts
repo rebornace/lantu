@@ -1539,127 +1539,24 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "write");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
     const body = (req.body || {}) as Record<string, unknown>;
-    const text = String(body.body || "").trim();
-    if (!text) return fail(reply, 400, "评论不能为空", "empty_comment");
-    const parentId = body.parentId ? String(body.parentId) : null;
-    if (parentId) {
-      const parent = await comments.byId(parentId);
-      if (!parent || parent.project_id !== project.id) {
-        return fail(reply, 400, "回复的评论不存在", "bad_parent");
-      }
-    }
-    const mentions = Array.isArray(body.mentions)
-      ? body.mentions.map((item) => String(item || "").trim()).filter(Boolean).slice(0, 20)
-      : [];
-    const reviewerRaw = body.reviewerId ? String(body.reviewerId).trim() : "";
-    let reviewerId: string | null = null;
-    if (reviewerRaw) {
-      if (project.approval_enabled !== 1) {
-        return fail(reply, 400, "这个项目还没有启用评论验收", "approval_disabled");
-      }
-      const projectMembers = await ctx.projects.projectMembers(project.id);
-      const allowed = projectMembers.some((member) => member.userId === reviewerRaw) || project.creator === reviewerRaw;
-      if (!allowed) {
-        return fail(reply, 400, "验收人不在项目里", "bad_reviewer");
-      }
-      reviewerId = reviewerRaw;
-    }
-    const designId = body.designId ? String(body.designId) : null;
-    const row = await comments.create({
-      id: uid("cmt"),
-      project_id: project.id,
-      file_id: body.fileId ? String(body.fileId) : null,
-      design_id: designId,
-      board_index: Number(body.boardIndex) || 0,
+    const result = await ctx.commentService.create({
+      project: found.project,
+      actor: user,
+      body: String(body.body || ""),
+      fileId: body.fileId ? String(body.fileId) : null,
+      designId: body.designId ? String(body.designId) : null,
+      boardIndex: Number(body.boardIndex) || 0,
       x: Number(body.x) || 0,
       y: Number(body.y) || 0,
-      body: text.slice(0, 2000),
-      user_id: user.id,
-      parent_id: parentId,
-      status: "open",
-      reviewer_id: reviewerId,
-      resolved_at: null,
-      resolved_by: null,
-      approved_at: null,
-      approved_by: null,
-      mentions: mentions.length ? JSON.stringify(mentions) : null,
-      created_at: now()
+      parentId: body.parentId ? String(body.parentId) : null,
+      mentions: Array.isArray(body.mentions) ? (body.mentions as unknown[]) : [],
+      reviewerId: body.reviewerId ? String(body.reviewerId) : null,
+      meta: requestMeta(req)
     });
-    await events.record(user.id, "comment.created", {
-      project: project.id,
-      designId,
-      commentId: row.id,
-      parentId,
-      reviewerId,
-      excerpt: text.slice(0, 80)
-    }, now(), project.id, requestMeta(req));
-    let mentionedIds: string[] = [];
-    if (mentions.length) {
-      const wanted = mentions.map((item) => item.toLowerCase());
-      const members = await projectAudience(project.team_id, project.id);
-      mentionedIds = members.filter((member) => {
-        return wanted.indexOf(String(member.account || "").toLowerCase()) > -1 ||
-          wanted.indexOf(String(member.name || "").toLowerCase()) > -1;
-      }).map((member) => member.userId).filter((id) => id !== user.id);
-    }
-    await notifyTeam(project.team_id, {
-      kind: "comment.created",
-      projectId: project.id,
-      designId,
-      payload: {
-        projectName: project.name, by: user.name, excerpt: text.slice(0, 80),
-        parentId, commentId: row.id, boardIndex: row.board_index, x: row.x, y: row.y
-      },
-      exceptUserId: user.id
-    }, mentionedIds);
-    if (mentionedIds.length) {
-      await ctx.notifier.notify(mentionedIds, {
-        kind: "comment.mentioned",
-        projectId: project.id,
-        designId,
-        payload: {
-          projectName: project.name,
-          by: user.name,
-          excerpt: text.slice(0, 80),
-          commentId: row.id,
-          parentId,
-          boardIndex: row.board_index,
-          x: row.x,
-          y: row.y
-        },
-        exceptUserId: user.id
-      });
-    }
-    if (reviewerId && reviewerId !== user.id) {
-      await ctx.notifier.notify([reviewerId], {
-        kind: "comment.review",
-        projectId: project.id,
-        designId,
-        payload: {
-          projectName: project.name,
-          by: user.name,
-          excerpt: text.slice(0, 80),
-          commentId: row.id,
-          boardIndex: row.board_index,
-          x: row.x,
-          y: row.y
-        },
-        exceptUserId: user.id
-      });
-    }
-    void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, "comment.created", {
-      designId,
-      commentId: row.id,
-      excerpt: text.slice(0, 120),
-      boardIndex: row.board_index,
-      by: user.name
-    });
-    const reviewer = reviewerId ? await ctx.users.byId(reviewerId) : null;
-    return reply.code(201).send({
-      comment: { ...publicComment(row), userName: user.name, reviewerName: reviewer ? reviewer.name : "" }
-    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    const { comment, userName, reviewerName } = result.value;
+    return reply.code(201).send({ comment: { ...comment, userName, reviewerName } });
   });
 
   /* Edit the body, resolve/reopen/approve a thread, or assign a reviewer.
@@ -1670,141 +1567,23 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "write");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const row = await comments.byId(req.params.commentId);
-    if (!row || row.project_id !== project.id) return fail(reply, 404, "评论不存在", "not_found");
     const body = (req.body || {}) as Record<string, unknown>;
-    const patch: {
-      body?: string;
-      status?: string;
-      resolved_at?: string | null;
-      resolved_by?: string | null;
-      reviewer_id?: string | null;
-      approved_at?: string | null;
-      approved_by?: string | null;
-    } = {};
-    if (body.body !== undefined) {
-      if (row.user_id !== user.id) return fail(reply, 403, "只能修改自己的评论", "forbidden");
-      const text = String(body.body || "").trim();
-      if (!text) return fail(reply, 400, "评论不能为空", "empty_comment");
-      patch.body = text.slice(0, 2000);
-    }
-    let nextStatus = "";
-    if (body.status !== undefined) {
-      const requested = String(body.status || "");
-      if (requested !== "open" && requested !== "resolved" && requested !== "approved") {
-        return fail(reply, 400, "评论状态无效", "bad_status");
-      }
-      nextStatus = requested;
-    } else if (body.resolved !== undefined) {
-      nextStatus = body.resolved ? "resolved" : "open";
-    }
-    if (project.approval_enabled !== 1) {
-      if (nextStatus === "approved") return fail(reply, 400, "这个项目还没有启用评论验收", "approval_disabled");
-      if (body.reviewerId !== undefined) return fail(reply, 400, "这个项目还没有启用评论验收", "approval_disabled");
-    }
-    if (nextStatus === "approved") {
-      const reviewerId = row.reviewer_id || "";
-      const allowed = !reviewerId || reviewerId === user.id || (await canManageProject(user.id, project));
-      if (!allowed) return fail(reply, 403, "只有指定验收人或项目管理员可以通过", "forbidden");
-      patch.status = "approved";
-      patch.approved_at = now();
-      patch.approved_by = user.id;
-      patch.resolved_at = now();
-      patch.resolved_by = user.id;
-    } else if (nextStatus === "resolved") {
-      patch.status = "resolved";
-      patch.resolved_at = now();
-      patch.resolved_by = user.id;
-      patch.approved_at = null;
-      patch.approved_by = null;
-    } else if (nextStatus === "open") {
-      patch.status = "open";
-      patch.resolved_at = null;
-      patch.resolved_by = null;
-      patch.approved_at = null;
-      patch.approved_by = null;
-    }
-    if (body.reviewerId !== undefined) {
-      const reviewerId = String(body.reviewerId || "").trim();
-      if (reviewerId) {
-        const projectMembers = await ctx.projects.projectMembers(project.id);
-        const allowed = projectMembers.some((member) => member.userId === reviewerId) || project.creator === reviewerId;
-        if (!allowed) {
-          return fail(reply, 400, "验收人不在项目里", "bad_reviewer");
-        }
-        patch.reviewer_id = reviewerId;
-      } else {
-        patch.reviewer_id = null;
-      }
-    }
-    if (!Object.keys(patch).length) return fail(reply, 400, "没有要修改的内容", "empty_patch");
-    const updated = await comments.update(row.id, patch);
-    const author = await ctx.users.byId(updated.user_id);
-    const reviewer = updated.reviewer_id ? await ctx.users.byId(updated.reviewer_id) : null;
-
-    if (nextStatus) {
-      const kind = nextStatus === "approved" ? "comment.approved"
-        : nextStatus === "resolved" ? "comment.resolved" : "comment.reopened";
-      await events.record(user.id, kind, {
-        project: project.id,
-        designId: updated.design_id,
-        commentId: updated.id,
-        status: nextStatus
-      }, now(), project.id, requestMeta(req));
-      void ctx.webhook.emit({ id: project.id, name: project.name, teamId: project.team_id }, kind, {
-        designId: updated.design_id,
-        commentId: updated.id,
-        excerpt: updated.body.slice(0, 120),
-        status: nextStatus,
-        by: user.name
-      });
-      if (nextStatus === "approved") {
-        await ctx.notifier.notify([updated.user_id], {
-          kind: "comment.approved",
-          projectId: project.id,
-          designId: updated.design_id,
-          payload: {
-            projectName: project.name,
-            by: user.name,
-            excerpt: updated.body.slice(0, 80),
-            commentId: updated.id,
-            boardIndex: updated.board_index,
-            x: updated.x,
-            y: updated.y
-          },
-          exceptUserId: user.id
-        });
-      }
-    }
-    if (body.reviewerId !== undefined && updated.reviewer_id) {
-      await events.record(user.id, "comment.reviewer", {
-        project: project.id,
-        designId: updated.design_id,
-        commentId: updated.id,
-        reviewerId: updated.reviewer_id
-      }, now(), project.id, requestMeta(req));
-      if (updated.reviewer_id !== row.reviewer_id && updated.reviewer_id !== user.id) {
-        await ctx.notifier.notify([updated.reviewer_id], {
-          kind: "comment.review",
-          projectId: project.id,
-          designId: updated.design_id,
-          payload: {
-            projectName: project.name,
-            by: user.name,
-            excerpt: updated.body.slice(0, 80),
-            commentId: updated.id,
-            boardIndex: updated.board_index,
-            x: updated.x,
-            y: updated.y
-          },
-          exceptUserId: user.id
-        });
-      }
-    }
-    return reply.send({
-      comment: { ...publicComment(updated), userName: author ? author.name : "", reviewerName: reviewer ? reviewer.name : "" }
+    const result = await ctx.commentService.change({
+      project: found.project,
+      actor: user,
+      commentId: req.params.commentId,
+      change: {
+        ...(body.body !== undefined ? { body: String(body.body) } : {}),
+        ...(body.status !== undefined ? { status: String(body.status || "") } : {}),
+        ...(body.resolved !== undefined ? { resolved: Boolean(body.resolved) } : {}),
+        ...(body.reviewerId !== undefined ? { reviewerId: body.reviewerId ? String(body.reviewerId) : null } : {})
+      },
+      canManage: await canManageProject(user.id, found.project),
+      meta: requestMeta(req)
     });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    const { comment, userName, reviewerName } = result.value;
+    return reply.send({ comment: { ...comment, userName, reviewerName } });
   });
 
   /* Project audit: who opened/downloaded/shared/edited, for managers only. */

@@ -11,4 +11,5 @@ The first public release is still being prepared. Main capabilities:
 - Team and project permissions, real-time notifications, API tokens, CLI, MCP (local stdio and remote `/mcp`, with OAuth 2.1 / Bearer and permission-gated write tools), webhooks, Figma / Adobe XD plugins, and CI examples.
 - Docker Compose + Caddy deployment, backup/restore, weekly data reset, health checks, and Prometheus metrics.
 - Unified Access Token model: project PATs and user-level OAuth tokens share `access_tokens` and are controlled by `read` / `download` / `write` / `manage` / `team` scopes; tokens are stored only as hashes.
+- The whole life of a comment through the v1 API and MCP: filtered by status and design, read, edited, replied to, resolved, reopened, given a reviewer, approved. The page, the API and MCP run the same code for a comment, so one written by an agent reaches the project and its webhooks like one written in the page. `list_comments` now returns the newest N with `limit` (it returned the oldest).
 - Backups are unencrypted by default and should be kept somewhere with controlled access.

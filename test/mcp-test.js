@@ -23,7 +23,9 @@ const server = spawn(process.execPath, [path.join(appDir, "server", "index.js")]
     STORAGE_DRIVER: "local",
     PUBLIC_DIR: path.join(appDir, "dist"),
     ACCESS_LOG: "0",
-    WEBHOOK_ALLOW_PRIVATE: "1"
+    WEBHOOK_ALLOW_PRIVATE: "1",
+    /* a second account joins the project below; registration has to stay open for it */
+    OPEN_REGISTRATION: "1"
   }),
   stdio: ["ignore", "pipe", "pipe"]
 });
@@ -152,6 +154,20 @@ function startLocalMcp(token) {
 function parseTool(result) {
   const text = result && result.result && result.result.content && result.result.content[0] && result.result.content[0].text;
   return text ? JSON.parse(text) : null;
+}
+
+/* One call of a tool over the remote /mcp, with what came back taken apart:
+   whether the tool said it failed, its words, and the JSON it answered. */
+function remoteTool(token) {
+  let nextId = 100;
+  return async (name, args) => {
+    const reply = await request("POST", "/mcp", token, { jsonrpc: "2.0", id: nextId++, method: "tools/call", params: { name, arguments: args || {} } });
+    const result = reply.json && reply.json.result;
+    const text = result && result.content && result.content[0] && result.content[0].text;
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (error) { data = null; }
+    return { status: reply.status, isError: Boolean(result && result.isError), text: String(text || ""), data };
+  };
 }
 
 (async () => {
@@ -318,10 +334,66 @@ function parseTool(result) {
     });
     const webhookDeleteData = webhookDelete.json && webhookDelete.json.result && JSON.parse(webhookDelete.json.result.content[0].text);
 
+    /* The life of a comment through the tools: made, read, found by status and by design, changed, resolved,
+       reopened, given a reviewer and approved; and what is refused — a read-only token, changing the words of
+       someone else, approving or naming a reviewer where approval is off, a comment that is not there. A comment
+       made by a tool reaches the project as one made in the page does. */
+    const as = (token) => remoteTool(token);
+    const second = await request("POST", "/api/auth/register", "", { account: "second@example.com", password: "a second password", name: "第二位成员" });
+    const secondSession = second.json.token;
+    const secondId = second.json.user.id;
+    await request("POST", "/api/teams/" + owner.json.team.id + "/members", session, { account: "second@example.com", role: "member" });
+    await request("POST", "/api/projects/mcp-proj/members", session, { userId: secondId, role: "editor" });
+    /* and a third, who is not named: the project as a whole hears of the comment */
+    const third = await request("POST", "/api/auth/register", "", { account: "third@example.com", password: "a third password", name: "第三位成员" });
+    const thirdSession = third.json.token;
+    await request("POST", "/api/teams/" + owner.json.team.id + "/members", session, { account: "third@example.com", role: "member" });
+    await request("POST", "/api/projects/mcp-proj/members", session, { userId: third.json.user.id, role: "editor" });
+    const theirs = await request("POST", "/api/projects/mcp-proj/comments", secondSession, { body: "成员从页面留的话", designId: "mcp-design" });
+    const theirsId = theirs.json && theirs.json.comment && theirs.json.comment.id;
+    const ownerId = owner.json.user.id;
+
+    const made = await as(writeToken)("create_comment", { body: "Agent 留言", designId: "mcp-design", mentions: ["第二位成员"] });
+    const mine = made.data && made.data.comment;
+    const mineId = mine && mine.id;
+    const got = await as(writeToken)("get_comment", { commentId: mineId });
+    const openOnDesign = await as(apiToken)("list_comments", { status: "open", designId: "mcp-design" });
+    const resolvedNow = await as(apiToken)("list_comments", { status: "resolved" });
+    const newestTwo = await as(apiToken)("list_comments", { limit: 2 });
+    const edited = await as(writeToken)("update_comment", { commentId: mineId, body: "Agent 改过的留言" });
+    const editTheirs = await as(writeToken)("update_comment", { commentId: theirsId, body: "想改别人的话" });
+    const readOnly = await as(apiToken)("resolve_comment", { commentId: mineId });
+    const resolved = await as(writeToken)("resolve_comment", { commentId: mineId });
+    const reopened = await as(writeToken)("reopen_comment", { commentId: mineId });
+    const approveOff = await as(writeToken)("approve_comment", { commentId: mineId });
+    const reviewerOff = await as(writeToken)("assign_reviewer", { commentId: mineId, reviewerId: secondId });
+    await request("PATCH", "/api/projects/mcp-proj", session, { approvalEnabled: true });
+    const reviewerSet = await as(writeToken)("assign_reviewer", { commentId: mineId, reviewerId: secondId });
+    const approved = await as(manageToken)("approve_comment", { commentId: mineId });
+    const missing = await as(writeToken)("get_comment", { commentId: "cmt_nope" });
+    const reviewerTold = await request("GET", "/api/notifications", secondSession);
+    const projectTold = await request("GET", "/api/notifications", thirdSession);
+    const commentPath = "/api/v1/projects/mcp-proj/comments/" + encodeURIComponent(mineId || "");
+    const v1Get = await request("GET", commentPath, writeToken);
+    const v1PatchByReader = await request("PATCH", commentPath, apiToken, { resolved: false });
+    const v1BadStatus = await request("GET", "/api/v1/projects/mcp-proj/comments?status=archived", apiToken);
+    const v1EditTheirs = await request("PATCH", "/api/v1/projects/mcp-proj/comments/" + encodeURIComponent(theirsId || ""), writeToken, { body: "想改别人的话" });
+
+    results.commentLife = {
+      made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
+      editTheirs: editTheirs.text,
+      readOnly: readOnly.text,
+      approveOff: approveOff.text,
+      reviewerOff: reviewerOff.text,
+      missing: missing.text,
+      v1: { get: v1Get.status, patchByReader: v1PatchByReader.status, badStatus: v1BadStatus.status, editTheirs: v1EditTheirs.status }
+    };
+
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
-      toolList: ["list_projects", "get_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment"]
+      toolList: ["list_projects", "get_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
+        "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
       overview: overview && overview.project && overview.project.id === "mcp-proj" && overview.counts && overview.counts.designs === 1 && overview.counts.comments >= 1,
@@ -379,7 +451,34 @@ function parseTool(result) {
         tokenRevoke.json && tokenRevoke.json.result && tokenRevoke.json.result.isError === false,
       webhookTools: webhookSaveData && webhookSaveData.webhook && webhookSaveData.webhook.enabled &&
         webhookGetData && webhookGetData.webhook && webhookGetData.webhook.enabled &&
-        webhookDeleteData && webhookDeleteData.removed === true
+        webhookDeleteData && webhookDeleteData.removed === true,
+      commentMade: !made.isError && Boolean(mine) && mine.status === "open" && mine.userName === "MCP 测试" &&
+        Array.isArray(mine.mentions) && mine.mentions.join() === "第二位成员",
+      commentRead: !got.isError && Boolean(got.data) && got.data.body === "Agent 留言" && got.data.userId === ownerId &&
+        got.data.designId === "mcp-design",
+      commentsByStatusAndDesign: Boolean(mineId) && openOnDesign.data.comments.some((item) => item.id === mineId) &&
+        openOnDesign.data.comments.every((item) => item.status === "open" && item.designId === "mcp-design") &&
+        !resolvedNow.data.comments.some((item) => item.id === mineId),
+      newestComments: newestTwo.data.total >= 5 && newestTwo.data.comments.length === 2 &&
+        newestTwo.data.comments[0].id === theirsId && newestTwo.data.comments[1].id === mineId,
+      commentEdited: !edited.isError && edited.data.body === "Agent 改过的留言",
+      othersWordsKept: editTheirs.isError && editTheirs.text.includes("只能修改自己的评论") &&
+        v1EditTheirs.status === 403 && v1EditTheirs.json.error.code === "forbidden",
+      readOnlyRefused: readOnly.isError && readOnly.text.includes("写入权限") && v1PatchByReader.status === 403,
+      commentResolvedAndReopened: resolved.data.status === "resolved" && reopened.data.status === "open",
+      approvalOffRefused: approveOff.isError && approveOff.text.includes("还没有启用评论验收") &&
+        reviewerOff.isError && reviewerOff.text.includes("还没有启用评论验收"),
+      reviewerNamed: !reviewerSet.isError && reviewerSet.data.reviewerId === secondId && reviewerSet.data.reviewerName === "第二位成员",
+      commentApproved: !approved.isError && approved.data.status === "approved" && approved.data.approvedBy === ownerId,
+      missingComment: missing.isError && missing.text.includes("评论不存在"),
+      v1Comments: v1Get.status === 200 && v1Get.json.comment.status === "approved" && v1BadStatus.status === 400 &&
+        v1BadStatus.json.error.code === "bad_status",
+      toldAsFromThePage: Boolean(projectTold.json) && projectTold.json.notifications.some((item) =>
+        item.kind === "comment.created" && item.payload && item.payload.commentId === mineId && item.payload.by === "MCP 测试") &&
+        Boolean(reviewerTold.json) &&
+        reviewerTold.json.notifications.some((item) => item.kind === "comment.mentioned" && item.payload.commentId === mineId) &&
+        !reviewerTold.json.notifications.some((item) => item.kind === "comment.created" && item.payload && item.payload.commentId === mineId) &&
+        reviewerTold.json.notifications.some((item) => item.kind === "comment.review" && item.payload.commentId === mineId)
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {

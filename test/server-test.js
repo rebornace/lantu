@@ -176,6 +176,40 @@ function b64(value) {
     const shell = await request("/");
     check("serves the built site", shell.status === 200 && shell.body.toString("utf8").indexOf("欢迎来到") >= 0);
 
+    /* /api/v1/openapi.json names every route of the API module with its methods, describes each parameter of a
+       path, and documents no route that does not exist; the two addresses of the document itself are left out. */
+    const openapi = await request("/api/v1/openapi.json");
+    const apiSource = fs.readFileSync(path.join(appDir, "server", "src", "routes", "api.ts"), "utf8");
+    const apiRoutes = new Set();
+    for (const match of apiSource.matchAll(/app\.(get|post|put|patch|delete)(?:<[^>]*(?:<[^>]*>[^>]*)?>)?\(\s*(?:\{[^}]*\},\s*)?"(\/api\/v1[^"]*)"/g)) {
+      apiRoutes.add(match[1].toUpperCase() + " " + match[2].replace(/:([A-Za-z]+)/g, "{$1}"));
+    }
+    const documented = new Set();
+    const openapiProblems = [];
+    for (const [route, item] of Object.entries((openapi.json && openapi.json.paths) || {})) {
+      for (const method of ["get", "post", "put", "patch", "delete"]) {
+        const operation = item[method];
+        if (!operation) continue;
+        documented.add(method.toUpperCase() + " " + route);
+        const pathParams = Array.from(route.matchAll(/\{([A-Za-z]+)\}/g)).map((one) => one[1]);
+        for (const name of pathParams) {
+          if (!(operation.parameters || []).some((one) => one && one.in === "path" && one.name === name)) {
+            openapiProblems.push(method + " " + route + " leaves " + name + " undescribed");
+          }
+        }
+        for (const one of operation.parameters || []) {
+          if (!one || typeof one.name !== "string" || ["path", "query"].indexOf(one.in) < 0) {
+            openapiProblems.push(method + " " + route + " has a parameter that is not one: " + JSON.stringify(one).slice(0, 60));
+          }
+        }
+      }
+    }
+    const itself = (route) => /\/api\/v1\/(openapi\.json|docs)$/.test(route);
+    for (const route of apiRoutes) if (!itself(route) && !documented.has(route)) openapiProblems.push("not in the document: " + route);
+    for (const route of documented) if (!apiRoutes.has(route)) openapiProblems.push("in the document, but no such route: " + route);
+    results.openapi = { routes: apiRoutes.size, documented: documented.size, problems: openapiProblems };
+    check("openapi names every v1 route", openapi.status === 200 && openapiProblems.length === 0, openapiProblems.slice(0, 4).join("; "));
+
     const { DatabaseSync } = require("node:sqlite");
     const db = new DatabaseSync(dbPath);
     const counts = db.prepare("SELECT (SELECT COUNT(*) FROM users) u, (SELECT COUNT(*) FROM projects) p, (SELECT COUNT(*) FROM files) f, (SELECT COUNT(*) FROM comments) c").get();

@@ -77,7 +77,7 @@ Authorization: Bearer ytk_xxx
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
 | `get_delivery` | 读 | 完整交付数据（可能较大） |
-| `list_comments` | 读 | 项目评论，可限制条数 |
+| `list_comments` | 读 | 项目评论：全部，或只看某个状态（open / resolved / approved）、某张设计稿上的；最多返回最新的 N 条 |
 | `get_components` | 读 | 已确认组件清单 |
 | `list_files` | 读 | 原始文件列表 |
 | `get_slice_job` | 读 | 查询切图任务状态和 manifest |
@@ -97,9 +97,17 @@ Authorization: Bearer ytk_xxx
 | `test_webhook` | manage | 发送 Webhook 测试 |
 | `import_design` | 写 | 导入或覆盖设计稿 JSON（旧版本自动归档） |
 | `create_slice_job` | 读/下载 | 创建切图任务；下载结果还需要 download 权限 |
-| `create_comment` | 写 | 创建项目或设计稿评论 |
+| `create_comment` | 写 | 创建项目或设计稿评论；可以 @ 成员、指定验收人。项目里的其他人会像页面上发了评论一样收到通知 |
+| `get_comment` | 读 | 读取一条评论：内容、状态、验收人、作者和时间 |
+| `update_comment` | 写 | 修改自己写的评论内容 |
+| `resolve_comment` | 写 | 把评论标记为已解决 |
+| `reopen_comment` | 写 | 重新打开已解决或已通过的评论 |
+| `approve_comment` | 写 | 通过评论：只有指定的验收人或项目管理员可以，且项目开启了评论验收 |
+| `assign_reviewer` | 写 | 指定或清除评论的验收人（项目需开启评论验收） |
 
 优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具需要 `write` scope，管理类操作需要 `manage`/`team` scope；具体权限还受 Token 所属账号的项目/团队角色约束。
+
+评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 
 ## 安全说明
 

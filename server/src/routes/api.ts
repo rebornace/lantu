@@ -591,9 +591,33 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
         "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }], responses: { "200": { description: "PNG" }, "403": { description: "没有下载权限" } } } },
         "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件数、字节数、上限" } } } },
         "/api/v1/projects/{id}/comments": {
-          get: { summary: "评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论列表" } } },
-          post: { summary: "创建评论（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["body"], properties: { body: { type: "string" }, designId: { type: "string" }, parentId: { type: "string" }, boardIndex: { type: "integer" }, x: { type: "number" }, y: { type: "number" } } } } } }, responses: { "201": { description: "已创建评论" }, "403": { description: "没有写入权限" } } }
+          get: { summary: "评论：全部，或只看某个状态、某张设计稿上的；最早的在前面", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "status", in: "query", schema: { type: "string", enum: ["open", "resolved", "approved"] } }, { name: "designId", in: "query", schema: { type: "string" } }], responses: { "200": { description: "评论列表，带状态、验收人和作者名" }, "400": { description: "status 无效" } } },
+          post: { summary: "创建评论（需 write 权限）；项目成员会收到通知，Webhook 收到 comment.created", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["body"], properties: { body: { type: "string" }, designId: { type: "string" }, parentId: { type: "string", description: "回复的评论" }, boardIndex: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, mentions: { type: "array", items: { type: "string" }, description: "要 @ 的成员名字或账号" }, reviewerId: { type: "string", description: "验收人的用户 id；项目需开启评论验收" } } } } } }, responses: { "201": { description: "已创建" }, "400": { description: "内容为空、回复的评论不存在、验收未开启或验收人不在项目里" }, "403": { description: "没有写入权限" }, "404": { description: "设计稿不存在" } } }
         },
+        "/api/v1/projects/{id}/comments/{commentId}": {
+          get: { summary: "读取一条评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论" }, "404": { description: "评论不存在" } } },
+          patch: { summary: "修改评论（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { body: { type: "string", description: "只能改自己写的评论" }, status: { type: "string", enum: ["open", "resolved", "approved"] }, resolved: { type: "boolean", description: "status 的简写：true 为 resolved，false 为 open" }, reviewerId: { type: "string", description: "指定验收人，空字符串清除；项目需开启评论验收" } } } } } }, responses: { "200": { description: "修改后的评论" }, "400": { description: "没有要修改的内容、状态无效、评论验收未开启、验收人不在项目里" }, "403": { description: "没有写入权限；只能修改自己的评论；只有指定验收人或项目管理员可以通过" }, "404": { description: "评论不存在" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}/versions": { get: { summary: "设计稿的历史版本", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "版本列表" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}": { get: { summary: "读取一个历史版本", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "版本的元数据和完整设计稿" }, "404": { description: "版本不存在" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}/restore": { post: { summary: "恢复一个历史版本（需 write 权限；当前版本先归档）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "恢复后的设计稿" }, "403": { description: "没有写入权限" }, "404": { description: "版本不存在" } } } },
+        "/api/v1/projects/{id}/share": {
+          get: { summary: "项目分享设置（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "分享设置；没有分享时为空" } } },
+          post: { summary: "创建或修改项目分享链接（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { expiresInDays: { type: "integer" }, allowDownload: { type: "boolean" }, allowVersions: { type: "boolean" }, watermark: { type: "boolean" }, password: { type: "string" } } } } } }, responses: { "200": { description: "分享设置" }, "403": { description: "没有管理权限" } } },
+          delete: { summary: "删除项目分享链接（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已删除" } } }
+        },
+        "/api/v1/projects/{id}/tokens": {
+          get: { summary: "项目的 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Token 列表，不带令牌本身" } } },
+          post: { summary: "创建项目 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } }, expiresInDays: { type: "integer" } } } } } }, responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "没有管理权限" } } }
+        },
+        "/api/v1/projects/{id}/tokens/{tokenId}": { delete: { summary: "撤销项目 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "tokenId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
+        "/api/v1/projects/{id}/webhook": {
+          get: { summary: "项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Webhook 设置，不带密钥" } } },
+          put: { summary: "创建或修改项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" }, secret: { type: "string" }, events: { type: "array", items: { type: "string" } }, format: { type: "string", enum: ["generic", "feishu", "wecom", "dingtalk"] }, enabled: { type: "boolean" }, notifyFailures: { type: "boolean" } } } } } }, responses: { "200": { description: "Webhook 设置" }, "400": { description: "地址或格式无效" }, "403": { description: "没有管理权限" } } },
+          delete: { summary: "删除项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已删除" } } }
+        },
+        "/api/v1/projects/{id}/webhook/deliveries": { get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } } },
+        "/api/v1/projects/{id}/webhook/test": { post: { summary: "发送一条 Webhook 测试（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "投递结果" }, "409": { description: "没有配置 Webhook" } } } },
         "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件列表" } } } },
         "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
       }
@@ -618,10 +642,15 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET /api/v1/slice-jobs/:jobId</code></li>
 <li><code>GET /api/v1/slice-jobs/:jobId/download</code>（ZIP，需 download 权限）</li>
 <li><code>GET /api/v1/slice-jobs/:jobId/slices/:sliceId?scale=2</code>（单张 PNG，需 download 权限）</li>
-<li><code>GET /api/v1/projects/:id/comments</code></li>
+<li><code>GET /api/v1/projects/:id/comments?status=open&amp;designId=…</code></li>
 <li><code>POST /api/v1/projects/:id/comments</code>（创建评论，需 write 权限）</li>
-<li><code>GET /api/v1/projects/:id/files</code></li>
-<li><code>GET /api/v1/projects/:id/files/:fileId/content</code>（需 download 权限）</li>
+<li><code>GET /api/v1/projects/:id/comments/:commentId</code></li>
+<li><code>PATCH /api/v1/projects/:id/comments/:commentId</code>（改内容、解决 / 重开 / 通过、指定验收人，需 write 权限）</li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/versions</code> 和 <code>…/versions/:versionNo</code></li>
+<li><code>POST /api/v1/projects/:id/designs/:designId/versions/:versionNo/restore</code>（需 write 权限）</li>
+<li><code>GET|POST|DELETE /api/v1/projects/:id/share</code>（需 manage 权限）</li>
+<li><code>GET|POST /api/v1/projects/:id/tokens</code>、<code>DELETE …/tokens/:tokenId</code>（需 manage 权限）</li>
+<li><code>GET|PUT|DELETE /api/v1/projects/:id/webhook</code>、<code>GET …/webhook/deliveries</code>、<code>POST …/webhook/test</code>（需 manage 权限）</li>
 </ul>
 <p>切图默认优先裁底板；纯矢量画板加 <code>renderMode: "full"</code> 走 Headless 渲染。</p>
 <p>CLI 用法见项目里的 <code>CLI.md</code>。</p></html>`);
@@ -890,73 +919,97 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return reply.header("cache-control", "no-store").send({ cache: await slices.stats(found.project.id) });
   });
 
-  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/comments", async (req, reply) => {
+  /* A comment as the API gives it: what the page shows of it, and the name of who wrote it. */
+  function apiComment(row: Parameters<typeof publicComment>[0]) {
+    return { ...publicComment(row), userName: (row as { user_name?: string | null }).user_name || "" };
+  }
+
+  /* The comments of a project, all of them or only those of a status and of a design. */
+  app.get<{ Params: { id: string }; Querystring: { status?: string; designId?: string } }>(
+    "/api/v1/projects/:id/comments",
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id);
+      if (!found) return;
+      const status = req.query.status ? String(req.query.status) : "";
+      if (status && status !== "open" && status !== "resolved" && status !== "approved") {
+        return fail(reply, 400, "评论状态无效", "bad_status");
+      }
+      const designId = req.query.designId ? String(req.query.designId) : "";
+      const rows = await comments.listByProject(found.project.id);
+      return reply.header("cache-control", "no-store").send({
+        comments: rows
+          .filter((row) => (!status || publicComment(row).status === status) && (!designId || row.design_id === designId))
+          .map(apiComment)
+      });
+    }
+  );
+
+  app.get<{ Params: { id: string; commentId: string } }>("/api/v1/projects/:id/comments/:commentId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    return reply.header("cache-control", "no-store").send({
-      comments: (await comments.listByProject(found.project.id)).map((row) => ({
-        id: row.id,
-        body: row.body,
-        designId: row.design_id,
-        boardIndex: row.board_index,
-        x: row.x,
-        y: row.y,
-        parentId: row.parent_id,
-        resolvedAt: row.resolved_at,
-        userName: (row as typeof row & { user_name?: string | null }).user_name || "",
-        createdAt: row.created_at
-      }))
-    });
+    const row = await comments.byId(decodeURIComponent(req.params.commentId));
+    if (!row || row.project_id !== found.project.id) return fail(reply, 404, "评论不存在", "not_found");
+    const view = await ctx.commentService.view(row);
+    return reply.header("cache-control", "no-store").send({ comment: { ...view.comment, userName: view.userName, reviewerName: view.reviewerName } });
   });
+
+  /* A comment made or changed through the API is the owner of the token speaking. It is made as from the page,
+     by the same code, so the project hears of it the same way; the audit says that the API was the way. */
+  async function tokenActor(token: AccessTokenRow) {
+    const user = await ctx.users.byId(token.user_id);
+    return { id: token.user_id, name: user ? user.name : "" };
+  }
+  const commentAnswer = (reply: Parameters<typeof fail>[0], status: number, result: Awaited<ReturnType<typeof ctx.commentService.create>>) => {
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    const { comment, userName, reviewerName } = result.value;
+    return reply.code(status).header("cache-control", "no-store").send({ comment: { ...comment, userName, reviewerName } });
+  };
 
   app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/comments", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id, false, true);
     if (!found) return;
     const body = (req.body || {}) as Record<string, unknown>;
-    const text = String(body.body || "").trim();
-    if (!text) return fail(reply, 400, "评论不能为空", "empty_comment");
-    const parentId = body.parentId ? String(body.parentId) : null;
-    if (parentId) {
-      const parent = await comments.byId(parentId);
-      if (!parent || parent.project_id !== found.project.id) {
-        return fail(reply, 400, "回复的评论不存在", "bad_parent");
-      }
-    }
     const designId = body.designId ? String(body.designId) : null;
-    if (designId) {
-      const design = await designs.load(found.project.id, designId);
-      if (!design) return fail(reply, 404, "设计稿不存在", "not_found");
-    }
-    const row = await comments.create({
-      id: uid("cmt"),
-      project_id: found.project.id,
-      file_id: body.fileId ? String(body.fileId) : null,
-      design_id: designId,
-      board_index: Number(body.boardIndex) || 0,
+    if (designId && !(await designs.load(found.project.id, designId))) return fail(reply, 404, "设计稿不存在", "not_found");
+    return commentAnswer(reply, 201, await ctx.commentService.create({
+      project: found.project,
+      actor: await tokenActor(found.token),
+      body: String(body.body || ""),
+      fileId: body.fileId ? String(body.fileId) : null,
+      designId,
+      boardIndex: Number(body.boardIndex) || 0,
       x: Number(body.x) || 0,
       y: Number(body.y) || 0,
-      body: text.slice(0, 2000),
-      user_id: found.token.user_id,
-      parent_id: parentId,
-      status: "open",
-      reviewer_id: null,
-      resolved_at: null,
-      resolved_by: null,
-      approved_at: null,
-      approved_by: null,
-      mentions: null,
-      created_at: now()
-    });
-    await events.record(found.token.user_id, "comment.created", {
-      project: found.project.id,
-      designId,
-      commentId: row.id,
-      parentId,
-      excerpt: text.slice(0, 80),
-      via: "api"
-    }, now(), found.project.id, requestMeta(req));
-    return reply.code(201).header("cache-control", "no-store").send({ comment: publicComment(row) });
+      parentId: body.parentId ? String(body.parentId) : null,
+      mentions: Array.isArray(body.mentions) ? (body.mentions as unknown[]) : [],
+      reviewerId: body.reviewerId ? String(body.reviewerId) : null,
+      via: "api",
+      meta: requestMeta(req)
+    }));
   });
+
+  app.patch<{ Params: { id: string; commentId: string }; Body: Record<string, unknown> }>(
+    "/api/v1/projects/:id/comments/:commentId",
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id, false, true);
+      if (!found) return;
+      const body = (req.body || {}) as Record<string, unknown>;
+      return commentAnswer(reply, 200, await ctx.commentService.change({
+        project: found.project,
+        actor: await tokenActor(found.token),
+        commentId: decodeURIComponent(req.params.commentId),
+        change: {
+          ...(body.body !== undefined ? { body: String(body.body) } : {}),
+          ...(body.status !== undefined ? { status: String(body.status || "") } : {}),
+          ...(body.resolved !== undefined ? { resolved: Boolean(body.resolved) } : {}),
+          ...(body.reviewerId !== undefined ? { reviewerId: body.reviewerId ? String(body.reviewerId) : null } : {})
+        },
+        canManage: found.access.manage,
+        via: "api",
+        meta: requestMeta(req)
+      }));
+    }
+  );
 
   function publicShare(share: ShareRow) {
     return {
