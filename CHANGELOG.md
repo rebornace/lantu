@@ -16,6 +16,7 @@
 - 账号级 Token：在头像菜单 →「账号 Token」创建，代表一个账号而不是某个项目，供跨项目工作的 Agent 和 CLI 使用（新建项目、文件夹、回收站、搜索）。经 API 创建的 Token（项目的或账号的）权限不能超过创建它的 Token；也可以经 v1 API 和 MCP 列出、创建、撤销账号级 Token。Token 的签发与撤销收进了服务层。
 - 文件夹、回收站、搜索和团队资源都进了 v1 API 和 MCP：新建、重命名、移动、删除文件夹（删文件夹不删项目）；查看回收站、恢复项目、彻底删除；跨项目搜索（项目 Token 搜它所属的项目）；读取团队资源。页面的对应路由改用同一批服务，行为不变。
 - 原始文件进入 v1 API 和 MCP：列表、读取记录、上传（字节流、JSON 的 `contentBase64` 或让服务端从 URL 拉取，内网地址仍受 `WEBHOOK_ALLOW_PRIVATE` 控制）、下载（流式，或 `as=base64` 给 Agent 读取，最多 8 MB）和删除。文件存储、去重与删除统一走服务层，页面上传、API 和 MCP 共用同一段逻辑。
+- 项目成员管理进入统一服务层、v1 API 和 MCP：查看项目成员与自己的权限、按用户 id 或账号添加成员、批量添加与移出、修改角色、移除成员（自己离开需要 `write` scope，他人需要 `manage`）、保留项目创建者；页面路由改用 `services/project-members.ts`，新增 `/api/v1/projects/:id/members...` 接口与 6 个 MCP 工具。
 - 组件库与 Code Map 进入统一服务层、v1 API 和 MCP：组件候选列表与真实预览、个人忽略、团队确认、手动与建议分组、分组的拆分、组件到代码映射（自动生成或覆盖 React / Vue Code Connect 文件）、导入解析与 ZIP 导出；页面路由改用 `services/components.ts`，新增 13 个 MCP 工具和 `/api/v1/components...` 接口。读操作需要账号级 Token，改动需要 `write` scope 并继续受团队角色约束（访客只能读和维护个人忽略列表）。
 - 通知进入 v1 API 和 MCP：`GET /api/v1/notifications`、`POST /api/v1/notifications/read` 以及 `list_notifications` / `mark_notifications_read` 工具让 Agent 查看 Token 所属账号的通知并标记已读；读取需要账号级 Token，标记已读还需要 `write` scope。
 - 团队管理进入统一服务层、v1 API 和 MCP：团队的创建与设置、移交所有者、成员与角色、用户组、成员邀请、加入链接与公开预览/接受、加入申请与审批、项目访问矩阵、团队审计都可以经 `/api/v1/teams...` 和 27 个团队 MCP 工具完成。读操作使用账号级 Token 的 `read`，所有改动需要 `team` scope，并继续受调用者当前团队角色约束（管理员只能管理权限更低的成员，最后一位所有者不可移除）；页面原有路由和注册邀请流程保持原有响应与文案不变。

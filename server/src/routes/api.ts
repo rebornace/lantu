@@ -630,6 +630,20 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
           patch: { summary: "修改项目（需 manage 权限）：名称、文件夹、类别、封面、评论验收、画布", parameters: [idParam], requestBody: json({ type: "object", properties: { name: { type: "string" }, folder: { type: "string" }, category: { type: "string", enum: ["mobile", "web"] }, cover: { type: "string" }, approvalEnabled: { type: "boolean", description: "开启后评论可以指定验收人并通过" }, canvas: { type: "object" } } }), responses: { "200": { description: "修改后的项目" }, "400": { description: "封面或画布无效" }, "403": { description: "没有管理权限" }, "404": { description: "项目不存在或 Token 不属于它" } } },
           delete: { summary: "把项目移进回收站（需 manage 权限）；retentionDays 天内可从 /api/v1/trash 恢复", parameters: [idParam], responses: { "200": { description: "已移进回收站" }, "403": { description: "没有管理权限" }, "404": { description: "项目不存在或 Token 不属于它" } } }
         },
+        "/api/v1/projects/{id}/members": {
+          get: { summary: "项目成员与角色，以及当前账号的角色和是否可管理", parameters: [idParam], responses: { "200": { description: "{ members, me }" }, "404": { description: "项目不存在或没有权限" } } },
+          post: { summary: "添加项目成员（需 manage 权限）：已有账号直接加入，须先是团队成员；项目创建者保留 manager", parameters: [idParam], requestBody: json({ type: "object", properties: { userId: { type: "string" }, account: { type: "string", description: "邮箱、手机号或账号；与 userId 二选一" }, role: { type: "string", enum: ["manager", "editor", "viewer"], description: "默认 viewer" } } }), responses: { "201": { description: "成员" }, "400": { description: "对方还不是团队成员" }, "403": { description: "没有管理权限，或不能降低创建者角色" }, "404": { description: "账号还没注册" } } }
+        },
+        "/api/v1/projects/{id}/members/batch": {
+          post: { summary: "批量添加项目成员（需 manage 权限）；跳过创建者与非团队成员", parameters: [idParam], requestBody: json({ type: "object", properties: { userIds: { type: "array", items: { type: "string" } }, role: { type: "string", enum: ["manager", "editor", "viewer"] } } }), responses: { "200": { description: "{ ok, added, skipped, role }" }, "400": { description: "没有选择成员" }, "403": { description: "没有管理权限" } } }
+        },
+        "/api/v1/projects/{id}/members/remove": {
+          post: { summary: "批量移出项目成员（需 manage 权限）；跳过创建者与非成员", parameters: [idParam], requestBody: json({ type: "object", properties: { userIds: { type: "array", items: { type: "string" } } } }), responses: { "200": { description: "{ ok, removed, skipped }" }, "400": { description: "没有选择成员" }, "403": { description: "没有管理权限" } } }
+        },
+        "/api/v1/projects/{id}/members/{userId}": {
+          patch: { summary: "修改项目成员角色（需 manage 权限）；创建者必须保留 manager", parameters: [idParam, userIdParam], requestBody: json({ type: "object", required: ["role"], properties: { role: { type: "string", enum: ["manager", "editor", "viewer"] } } }), responses: { "200": { description: "{ ok, role }" }, "400": { description: "角色无效" }, "403": { description: "没有管理权限或不能降低创建者角色" }, "404": { description: "不是项目成员" } } },
+          delete: { summary: "移出项目成员；移出他人需 manage 权限，自己离开需 write 权限；创建者不可移除", parameters: [idParam, userIdParam], responses: { "200": { description: "{ ok }" }, "403": { description: "权限不足或不能移除创建者" }, "404": { description: "不是项目成员" } } }
+        },
         "/api/v1/folders": {
           get: { summary: "团队的文件夹，各带里面的项目数（账号级 Token）", parameters: [{ name: "teamId", in: "query", schema: { type: "string" }, description: "不填为自己的第一个团队" }], responses: { "200": { description: "团队与文件夹列表" }, "403": { description: "Token 属于某个项目" }, "404": { description: "团队不存在或没有权限" } } },
           post: { summary: "新建文件夹（账号级 Token，需 write 权限）；团队成员及以上", requestBody: json({ type: "object", properties: { name: { type: "string" }, parentId: { type: "string", description: "上级文件夹；不填为顶层" }, teamId: { type: "string", description: "不填为自己的第一个团队" } } }), responses: { "201": { description: "新文件夹" }, "400": { description: "名称为空，或上级文件夹不存在、不属于这个团队、是它自己或它的下级" }, "403": { description: "Token 属于某个项目，或只是团队访客" }, "404": { description: "团队不存在或没有权限" } } }
@@ -870,6 +884,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
 <li><code>GET|DELETE /api/v1/projects/:id/files/:fileId</code>（删除需 manage 权限）、<code>GET …/content?as=base64</code>（需 download 权限）</li>
 <li><code>GET /api/v1/components</code>、<code>GET …/components/preview/:key</code>、<code>POST …/components/feedback|confirm|groups|groups/suggested</code>、<code>DELETE …/components/groups/:key</code>（账号级 Token；改动需 write 权限，团队角色受限）</li>
 <li><code>GET …/components/code-maps</code>、<code>GET …/code-maps/export</code>、<code>PUT|DELETE …/code-maps/:structureHash</code>、<code>POST …/code-maps/import</code>（账号级 Token；改动需 write 权限）</li>
+<li><code>GET|POST /api/v1/projects/:id/members</code>、<code>POST …/members/batch|remove</code>、<code>PATCH|DELETE …/members/:userId</code>（管理需 manage 权限；自己离开需 write 权限）</li>
 <li><code>GET /api/v1/notifications</code>、<code>POST /api/v1/notifications/read</code>（账号级 Token；标记已读需 write 权限）</li>
 <li><code>GET|POST /api/v1/teams</code>（账号级 Token；新建需 team 权限）</li>
 <li><code>GET|PATCH /api/v1/teams/:teamId</code>（修改与移交所有者需 team 权限）</li>
@@ -1023,6 +1038,71 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       meta: requestMeta(req)
     });
     return reply.code(201).send({ project: apiProject(copied.project), copied: copied.copied });
+  });
+
+  /* Project members and roles run through the same service as the page. */
+  app.get<{ Params: { id: string } }>("/api/v1/projects/:id/members", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const result = await ctx.projectMemberService.list(found.token.user_id, found.project.id);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/members", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.projectMemberService.add(found.token.user_id, found.project.id, {
+      userId: body.userId,
+      account: body.account,
+      role: body.role
+    }, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.code(201).send(result.value);
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/members/batch", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.projectMemberService.batchAdd(found.token.user_id, found.project.id, {
+      userIds: body.userIds,
+      role: body.role
+    }, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/members/remove", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.projectMemberService.batchRemove(found.token.user_id, found.project.id, {
+      userIds: body.userIds
+    }, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  app.patch<{ Params: { id: string; userId: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/members/:userId", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.projectMemberService.changeRole(found.token.user_id, found.project.id, req.params.userId, body.role, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
+  });
+
+  /* Leaving on one's own takes write scope; removing someone else takes manage. */
+  app.delete<{ Params: { id: string; userId: string } }>("/api/v1/projects/:id/members/:userId", async (req, reply) => {
+    const token = await resolveToken(req);
+    const selfLeave = Boolean(token && token.user_id === req.params.userId);
+    const found = await projectFor(req, reply, req.params.id, false, selfLeave, !selfLeave);
+    if (!found) return;
+    const result = await ctx.projectMemberService.remove(found.token.user_id, found.project.id, req.params.userId, requestMeta(req));
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send(result.value);
   });
 
   /* Folders, the bin, search and resources belong to the person as a whole. */

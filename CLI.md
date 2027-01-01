@@ -131,6 +131,9 @@ Authorization: Bearer ytk_xxx
 | GET / POST | `/api/v1/projects` | 项目 Token 返回所属项目，账号级 Token 返回可访问项目列表；POST 新建项目（账号级 Token，需 manage 权限） |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | 项目详情；修改名称、文件夹、类别、封面、评论验收、画布（需 manage 权限）；移进回收站（需 manage 权限，30 天内可恢复） |
 | POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |
+| GET / POST | `/api/v1/projects/:id/members` | 项目成员、角色与自己的权限 / 添加项目成员（需 manage 权限） |
+| POST | `/api/v1/projects/:id/members/batch`、`…/members/remove` | 批量添加 / 批量移出项目成员（需 manage 权限） |
+| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | 修改角色（需 manage 权限）/ 移出成员（他人需 manage，自己离开需 write；创建者不可移除） |
 | PUT / DELETE | `/api/v1/projects/:id/star` | 收藏 / 取消收藏 |
 | GET / POST | `/api/v1/folders` | 团队的文件夹（各带项目数）/ 新建文件夹（账号级 Token，需 write 权限） |
 | PATCH / DELETE | `/api/v1/folders/:folderId` | 重命名、移动 / 删除文件夹（账号级 Token，需 write 权限） |

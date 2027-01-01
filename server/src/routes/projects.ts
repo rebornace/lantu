@@ -10,8 +10,6 @@ import { parseProjectCanvas } from "../services/projects";
 import { publicToken } from "../services/tokens";
 import { SliceError } from "../services/slices";
 
-const PROJECT_ROLES = ["manager", "editor", "viewer"];
-
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, designs, components, files, comments, shares, events, slices, renderer, teams } = ctx;
   async function currentUser(req: Parameters<typeof bearerToken>[0]) {
@@ -332,135 +330,56 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
   });
 
   /* Project-level members and roles. Team membership still grants access; these
-     roles describe what each person may do inside this one project. */
+     roles describe what each person may do inside this one project. The rules
+     and audit trail live in the project member service shared with the API and MCP. */
+  function memberFailure(reply: Parameters<typeof fail>[0], result: { failure: { status: number; code: string; message: string } }) {
+    return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+  }
+
   app.get<{ Params: { id: string } }>("/api/projects/:id/members", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const mine = await projects.projectMemberRole(project.id, user.id);
-    if (!mine && project.creator) {
-      await projects.addProjectMember(project.id, project.creator, "manager", project.creator, project.created_at);
-    }
-    const members = await projects.projectMembers(project.id);
-    return reply.send({
-      members,
-      me: {
-        role: (await projects.projectMemberRole(project.id, user.id))?.role || null,
-        canManage: await canManageProject(user.id, project)
-      }
-    });
+    const result = await ctx.projectMemberService.list(user ? user.id : "", req.params.id);
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/members", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "manage");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-
     const body = (req.body || {}) as { userId?: string; account?: string; role?: string };
-    const role = PROJECT_ROLES.indexOf(String(body.role || "viewer")) > -1 ? String(body.role) : "viewer";
-    const target = body.userId ? await ctx.users.byId(String(body.userId)) : await ctx.users.byAccount(normalizeAccount(body.account));
-    if (!target) return fail(reply, 404, "这个账号还没有注册", "not_found");
-    if (!(await ctx.teams.memberRole(project.team_id, target.id))) {
-      return fail(reply, 400, "请先让对方加入团队，再添加为项目成员", "not_team_member");
-    }
-    if (target.id === project.creator && role !== "manager") {
-      return fail(reply, 403, "项目创建者需要保留可管理权限", "creator_protected");
-    }
-    await projects.addProjectMember(project.id, target.id, role, user.id, now());
-    await events.record(user.id, "project.member.added", { project: project.id, userId: target.id, role }, now(), project.id, requestMeta(req));
-    return reply.code(201).send({ member: { userId: target.id, name: target.name, account: target.account, role } });
+    const result = await ctx.projectMemberService.add(user ? user.id : "", req.params.id, body, requestMeta(req));
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.code(201).send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/members/batch", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "manage");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
     const body = (req.body || {}) as { userIds?: string[]; role?: string };
-    const role = PROJECT_ROLES.indexOf(String(body.role || "viewer")) > -1 ? String(body.role) : "viewer";
-    const ids = Array.isArray(body.userIds) ? body.userIds.map(String).slice(0, 200) : [];
-    if (!ids.length) return fail(reply, 400, "请选择要添加的成员", "empty_selection");
-    let added = 0;
-    let skipped = 0;
-    for (const id of ids) {
-      if (id === project.creator) {
-        skipped += 1;
-        continue;
-      }
-      const target = await ctx.users.byId(id);
-      if (!target || !(await ctx.teams.memberRole(project.team_id, target.id))) {
-        skipped += 1;
-        continue;
-      }
-      await projects.addProjectMember(project.id, target.id, role, user.id, now());
-      added += 1;
-    }
-    await events.record(user.id, "project.member.batch", { project: project.id, added, role }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, added, skipped, role });
+    const result = await ctx.projectMemberService.batchAdd(user ? user.id : "", req.params.id, body, requestMeta(req));
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.post<{ Params: { id: string } }>("/api/projects/:id/members/remove", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "manage");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
     const body = (req.body || {}) as { userIds?: string[] };
-    const ids = Array.isArray(body.userIds) ? body.userIds.map(String).slice(0, 200) : [];
-    if (!ids.length) return fail(reply, 400, "请选择要移出的成员", "empty_selection");
-    let removed = 0;
-    let skipped = 0;
-    for (const id of ids) {
-      if (project.creator === id) {
-        skipped += 1;
-        continue;
-      }
-      if (!(await projects.projectMemberRole(project.id, id))) {
-        skipped += 1;
-        continue;
-      }
-      await projects.removeProjectMember(project.id, id);
-      removed += 1;
-    }
-    await events.record(user.id, "project.member.batch_removed", { project: project.id, removed }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, removed, skipped });
+    const result = await ctx.projectMemberService.batchRemove(user ? user.id : "", req.params.id, body, requestMeta(req));
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.patch<{ Params: { id: string; userId: string } }>("/api/projects/:id/members/:userId", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "manage");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const role = String(((req.body || {}) as { role?: string }).role || "");
-    if (PROJECT_ROLES.indexOf(role) === -1) return fail(reply, 400, "角色只能是 manager、editor 或 viewer", "bad_role");
-    if (!(await projects.projectMemberRole(project.id, req.params.userId))) return fail(reply, 404, "这个人不是项目成员", "not_found");
-    if (project.creator === req.params.userId && role !== "manager") {
-      return fail(reply, 403, "项目创建者需要保留可管理权限", "creator_protected");
-    }
-    await projects.setProjectMemberRole(project.id, req.params.userId, role);
-    await events.record(user.id, "project.member.role", { project: project.id, userId: req.params.userId, role }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true, role });
+    const role = ((req.body || {}) as { role?: string }).role;
+    const result = await ctx.projectMemberService.changeRole(user ? user.id : "", req.params.id, req.params.userId, role, requestMeta(req));
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.delete<{ Params: { id: string; userId: string } }>("/api/projects/:id/members/:userId", async (req, reply) => {
     const user = await currentUser(req);
-    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
-    const found = await projectFor(user.id, req.params.id, "read");
-    if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    const self = user.id === req.params.userId;
-    if (!self && !(await canManageProject(user.id, project))) return fail(reply, 403, "只有项目管理员可以移除成员", "forbidden");
-    if (project.creator === req.params.userId) return fail(reply, 403, "不能移除项目创建者", "creator_protected");
-    if (!(await projects.projectMemberRole(project.id, req.params.userId))) return fail(reply, 404, "这个人不是项目成员", "not_found");
-    await projects.removeProjectMember(project.id, req.params.userId);
-    await events.record(user.id, self ? "project.member.left" : "project.member.removed", { project: project.id, userId: req.params.userId }, now(), project.id, requestMeta(req));
-    return reply.send({ ok: true });
+    const result = await ctx.projectMemberService.remove(user ? user.id : "", req.params.id, req.params.userId, requestMeta(req));
+    if (!result.ok) return memberFailure(reply, result);
+    return reply.send(result.value);
   });
 
   app.put<{ Params: { id: string } }>("/api/projects/:id", async (req, reply) => {

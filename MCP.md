@@ -78,6 +78,12 @@ Authorization: Bearer ytk_xxx
 | `delete_project` | manage | 把项目移进回收站，30 天内可以恢复 |
 | `copy_project` | 写 | 把项目复制为模板：设计稿和默认的原始文件；评论、版本、分享、Token、Webhook 不带走 |
 | `star_project` / `unstar_project` | 读 | 收藏 / 取消收藏项目（只影响 Token 所属账号） |
+| `list_project_members` | 读 | 项目成员、角色，以及当前账号的角色和是否可管理项目 |
+| `add_project_member` | manage | 按用户 id 或账号添加项目成员（manager / editor / viewer），对方须先是团队成员 |
+| `add_project_members` | manage | 批量添加项目成员；创建者与非团队成员会被跳过 |
+| `update_project_member_role` | manage | 修改项目成员角色；项目创建者必须保留 manager |
+| `remove_project_member` | manage / 写 | 移除项目成员；移出他人需要 manage，自己离开需要 write；创建者不可移除 |
+| `remove_project_members` | manage | 批量移出项目成员；创建者与非成员会被跳过 |
 | `list_folders` | 读 | 团队的文件夹，各带里面的项目数（需要账号级 Token） |
 | `create_folder` | 写 | 新建文件夹，可以建在另一个文件夹里（需要账号级 Token） |
 | `update_folder` | 写 | 重命名或移动文件夹（需要账号级 Token） |
@@ -169,6 +175,8 @@ Authorization: Bearer ytk_xxx
 优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具需要 `write` scope，管理类操作需要 `manage`/`team` scope；具体权限还受 Token 所属账号的项目/团队角色约束。
 
 一个项目通常这样开始：`create_project` 新建（可以放进 `create_folder` 建的文件夹），`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；找东西用 `search`。`delete_project` 只是移进回收站：`list_trash` 看到，`restore_project` 恢复，`purge_project` 才是彻底删除，30 天后也会自动清掉。
+
+项目成员的角色（manager / editor / viewer）只决定该成员在这个项目里能做什么；团队所有者和管理员始终可以管理项目，项目创建者始终是 manager。项目成员管理走与页面相同的服务：查看成员需要读权限，增删改成员需要 `manage` scope，自己退出项目需要 `write` scope。
 
 账号级 Token：不绑定某个项目、代表一个账号的 Token。OAuth 授权生成的就是；也可以在头像菜单 →「账号 Token」里创建，或用带 manage 权限的账号级 Token 调 `create_account_token`（权限不能超过创建它的 Token）。新建项目、管理团队这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
 

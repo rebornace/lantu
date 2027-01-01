@@ -78,6 +78,12 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `delete_project` | manage | Move a project to the trash, where it can be restored for 30 days |
 | `copy_project` | write | Copy a project as a template: its designs and, by default, the original files; comments, versions, shares, tokens and webhooks stay behind |
 | `star_project` / `unstar_project` | read | Add a project to, or remove it from, the token owner's favourites |
+| `list_project_members` | read | Project members and roles, plus the token owner's role and whether they can manage the project |
+| `add_project_member` | manage | Add a team member to a project by user id or account (manager / editor / viewer); they must be in the team already |
+| `add_project_members` | manage | Add several project members at once; the creator and non-team-members are skipped |
+| `update_project_member_role` | manage | Change a project member's role; the creator must stay manager |
+| `remove_project_member` | manage / write | Remove a project member; removing someone else takes manage and leaving yourself takes write; the creator cannot be removed |
+| `remove_project_members` | manage | Remove several project members at once; the creator and non-members are skipped |
 | `list_folders` | read | The team's folders, each with how many projects sit in it (needs an account-level token) |
 | `create_folder` | write | Make a folder, at the top level or inside another (needs an account-level token) |
 | `update_folder` | write | Rename or move a folder (needs an account-level token) |
@@ -169,6 +175,8 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools require the `write` scope, and management operations require `manage`/`team`; effective permissions are also bounded by the token owner's project/team roles.
 
 A project usually starts like this: `create_project` makes it (in a folder from `create_folder`, if wanted), `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `search` finds things. `delete_project` only moves it to the trash: `list_trash` shows it, `restore_project` brings it back, and only `purge_project` removes it for good — as time does after 30 days.
+
+A project member's role (manager / editor / viewer) decides only what they may do inside that project; team owners and admins can always manage it, and its creator always stays manager. Project members run through the same service as the page: listing takes read access, adding, changing or removing members takes the `manage` scope, and leaving a project yourself takes `write`.
 
 Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues; it can also be made under the avatar menu → **Account tokens**, or with `create_account_token` from an account-level token with manage scope (never with more scopes than the one that made it). What does not belong to a single project, such as making one or managing a team, takes that token; with it `list_projects` shows every project the account can open.
 

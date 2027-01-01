@@ -131,6 +131,9 @@ Authorization: Bearer ytk_xxx
 | GET / POST | `/api/v1/projects` | Project token: its project; account-level token: accessible project list; POST creates a project (account-level token with manage scope) |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | Project details; change name, folder, category, cover, comment approval or canvas (manage scope); move to the trash (manage scope, restorable for 30 days) |
 | POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |
+| GET / POST | `/api/v1/projects/:id/members` | Project members, roles and your own permissions / add a project member (manage scope) |
+| POST | `/api/v1/projects/:id/members/batch`, `…/members/remove` | Add / remove several project members (manage scope) |
+| PATCH / DELETE | `/api/v1/projects/:id/members/:userId` | Change a role (manage scope) / remove a member (manage for others, write to leave; the creator cannot be removed) |
 | PUT / DELETE | `/api/v1/projects/:id/star` | Star / unstar |
 | GET / POST | `/api/v1/folders` | The team's folders with project counts / create a folder (account-level token with write scope) |
 | PATCH / DELETE | `/api/v1/folders/:folderId` | Rename, move / delete a folder (account-level token with write scope) |

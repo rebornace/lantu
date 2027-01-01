@@ -715,6 +715,53 @@ function remoteTool(token) {
       v1: { list: v1Inbox.status, mark: v1InboxMark.status }
     };
 
+    /* Project members through the tools: list with roles, add by id and by account, batch add and remove, change
+       a role, leave on one's own with a write-scoped token, refuse a write-only token adding someone, keep the
+       creator protected; the same v1 routes answer the same. */
+    const secondAgentMade = await request("POST", "/api/me/tokens", secondSession, { name: "第二位成员写令牌", scopes: ["read", "write"] });
+    const secondWriteToken = secondAgentMade.json && secondAgentMade.json.token;
+    const membersBefore = await person("list_project_members", { projectId: "mcp-proj" });
+    const memberAdd = await person("add_project_member", { projectId: "mcp-proj", userId: secondId, role: "viewer" });
+    const memberRole = await person("update_project_member_role", { projectId: "mcp-proj", userId: secondId, role: "editor" });
+    const memberBatchAdd = await person("add_project_members", { projectId: "mcp-proj", userIds: [secondId, "user_missing"], role: "editor" });
+    const memberAddByAccount = await person("add_project_member", { projectId: "mcp-proj", account: "third@example.com", role: "viewer" });
+    const memberBadRole = await person("update_project_member_role", { projectId: "mcp-proj", userId: secondId, role: "owner" });
+    const memberWriteTokenDenied = await as(writeToken)("add_project_member", { projectId: "mcp-proj", userId: secondId, role: "editor" });
+    const memberReadOnlyList = await as(apiToken)("list_project_members", { projectId: "mcp-proj" });
+    const memberCreatorRemove = await person("remove_project_member", { projectId: "mcp-proj", userId: ownerId });
+    const memberLeave = await as(secondWriteToken)("remove_project_member", { projectId: "mcp-proj", userId: secondId });
+    const membersAfterLeave = await person("list_project_members", { projectId: "mcp-proj" });
+    const memberBatchRemove = await person("remove_project_members", { projectId: "mcp-proj", userIds: [third.json.user.id, "user_missing"] });
+    const membersAfterBatchRemove = await person("list_project_members", { projectId: "mcp-proj" });
+    const memberReadd = await person("add_project_member", { projectId: "mcp-proj", account: "second@example.com", role: "editor" });
+    const memberReaddThird = await person("add_project_member", { projectId: "mcp-proj", account: "third@example.com", role: "editor" });
+    const v1Members = await request("GET", "/api/v1/projects/mcp-proj/members", apiToken);
+    const v1MemberDenied = await request("POST", "/api/v1/projects/mcp-proj/members", apiToken, { userId: secondId, role: "editor" });
+    const v1MemberBadRole = await request("PATCH", "/api/v1/projects/mcp-proj/members/" + secondId, manageToken, { role: "boss" });
+    const v1MemberLeave = await request("DELETE", "/api/v1/projects/mcp-proj/members/" + secondId, secondWriteToken);
+    const v1MemberRejoin = await request("POST", "/api/v1/projects/mcp-proj/members", manageToken, { account: "second@example.com", role: "editor" });
+
+    results.projectMembers = {
+      list: membersBefore.isError ? membersBefore.text : "",
+      add: memberAdd.isError ? memberAdd.text : "",
+      role: memberRole.isError ? memberRole.text : "",
+      batchAdd: memberBatchAdd.isError ? memberBatchAdd.text : "",
+      addByAccount: memberAddByAccount.isError ? memberAddByAccount.text : "",
+      badRole: memberBadRole.text,
+      writeTokenDenied: memberWriteTokenDenied.text,
+      readOnlyList: memberReadOnlyList.isError ? memberReadOnlyList.text : "",
+      creatorRemove: memberCreatorRemove.text,
+      leave: memberLeave.isError ? memberLeave.text : "",
+      batchRemove: memberBatchRemove.isError ? memberBatchRemove.text : "",
+      v1: {
+        members: v1Members.status,
+        denied: v1MemberDenied.status,
+        badRole: v1MemberBadRole.status,
+        leave: v1MemberLeave.status,
+        rejoin: v1MemberRejoin.status
+      }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -732,6 +779,8 @@ function remoteTool(token) {
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
         "list_account_tokens", "create_account_token", "revoke_account_token",
         "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources",
+        "list_project_members", "add_project_member", "add_project_members", "update_project_member_role",
+        "remove_project_member", "remove_project_members",
         "list_notifications", "mark_notifications_read",
         "list_teams", "create_team", "get_team", "update_team", "transfer_team_owner",
         "list_team_members", "invite_team_member", "update_team_member_role", "remove_team_member", "set_team_member_groups",
@@ -940,6 +989,27 @@ function remoteTool(token) {
         !teamAuditKinds.isError && teamAuditKinds.data.events.length >= 1 && teamAuditKinds.data.events.every((item) => item.kind === "team.created") &&
         !transferred.isError && transferred.data.ownerId === secondId &&
         !afterTransfer.isError && afterTransfer.data.team.role === "owner" && afterTransfer.data.team.ownerId === secondId,
+      projectMemberTools: !membersBefore.isError && membersBefore.data.me &&
+        membersBefore.data.me.role === "manager" && membersBefore.data.me.canManage === true &&
+        membersBefore.data.members.some((item) => item.userId === secondId && item.role === "editor") &&
+        !memberAdd.isError && memberAdd.data.member.role === "viewer" &&
+        !memberRole.isError && memberRole.data.role === "editor" &&
+        !memberBatchAdd.isError && memberBatchAdd.data.added === 1 && memberBatchAdd.data.skipped === 1 &&
+        !memberAddByAccount.isError && memberAddByAccount.data.member.account === "third@example.com" && memberAddByAccount.data.member.role === "viewer" &&
+        memberBadRole.isError && memberBadRole.text.includes("角色只能是") &&
+        memberWriteTokenDenied.isError && memberWriteTokenDenied.text.includes("项目管理权限") &&
+        !memberReadOnlyList.isError && memberReadOnlyList.data.members.length >= 2 &&
+        memberCreatorRemove.isError && memberCreatorRemove.text.includes("不能移除项目创建者") &&
+        !memberLeave.isError && memberLeave.data.ok === true &&
+        !membersAfterLeave.isError && !membersAfterLeave.data.members.some((item) => item.userId === secondId) &&
+        !memberBatchRemove.isError && memberBatchRemove.data.removed === 1 && memberBatchRemove.data.skipped === 1 &&
+        !membersAfterBatchRemove.isError && !membersAfterBatchRemove.data.members.some((item) => item.userId === third.json.user.id) &&
+        !memberReadd.isError && memberReadd.data.member.role === "editor" &&
+        !memberReaddThird.isError && memberReaddThird.data.member.role === "editor" &&
+        v1Members.status === 200 && v1MemberDenied.status === 403 && v1MemberDenied.json.error.code === "forbidden" &&
+        v1MemberBadRole.status === 400 && v1MemberBadRole.json.error.code === "bad_role" &&
+        v1MemberLeave.status === 200 && v1MemberRejoin.status === 201 &&
+        v1MemberRejoin.json.member && v1MemberRejoin.json.member.role === "editor",
       notificationsWork: !inbox.isError && Array.isArray(inboxData.notifications) && inboxData.notifications.length > 0 &&
         unreadBefore > 0 && Boolean(noteId) &&
         !markedOne.isError && markedOne.data.changed === 1 && markedOne.data.unread === unreadBefore - 1 &&

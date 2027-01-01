@@ -116,6 +116,91 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
   },
   {
+    name: "list_project_members",
+    title: "List project members",
+    description: "List a project's members with their roles (manager, editor, viewer), and what the token owner may do in it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "add_project_member",
+    title: "Add project member",
+    description: "Add a team member to a project by user id or account with a role (manager, editor or viewer; defaults to viewer). Requires manage scope, and the person must already be in the team. The creator always keeps manager.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        account: { type: "string", description: "Email, phone number or account; give this or userId." },
+        userId: { type: "string", description: "User id; give this or account." },
+        role: { type: "string", enum: ["manager", "editor", "viewer"], description: "Defaults to viewer." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "add_project_members",
+    title: "Add project members",
+    description: "Add several team members to a project at once with one role; the creator and people outside the team are skipped. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        userIds: { type: "array", items: { type: "string" } },
+        role: { type: "string", enum: ["manager", "editor", "viewer"], description: "Defaults to viewer." }
+      },
+      required: ["userIds"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "update_project_member_role",
+    title: "Update project member role",
+    description: "Change a project member's role among manager, editor and viewer. Requires manage scope; the creator must stay manager.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        userId: { type: "string" },
+        role: { type: "string", enum: ["manager", "editor", "viewer"] }
+      },
+      required: ["userId", "role"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "remove_project_member",
+    title: "Remove project member",
+    description: "Remove one member from a project. Removing someone else takes manage scope; leaving the project yourself takes write scope. The creator cannot be removed.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        userId: { type: "string" }
+      },
+      required: ["userId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "remove_project_members",
+    title: "Remove project members",
+    description: "Remove several members from a project at once; the creator and non-members are skipped. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        userIds: { type: "array", items: { type: "string" } }
+      },
+      required: ["userIds"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
     name: "list_designs",
     title: "List designs",
     description: "List design files in a project with their artboard/layer counts and metadata.",
@@ -1444,6 +1529,42 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/star", { method: name === "star_project" ? "PUT" : "DELETE" });
   }
+  if (name === "list_project_members") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/members");
+  }
+  if (name === "add_project_member") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    for (const key of ["account", "userId", "role"]) {
+      if (input[key] !== undefined && input[key] !== null) body[key] = input[key];
+    }
+    if (!body.account && !body.userId) throw new Error("Give account or userId");
+    return api.request(projectPrefix(projectId) + "/members", { method: "POST", body });
+  }
+  if (name === "add_project_members") {
+    const projectId = await resolveProjectId(api, input);
+    if (!Array.isArray(input.userIds)) throw new Error("Missing required array argument: userIds");
+    const body = { userIds: input.userIds };
+    if (input.role !== undefined) body.role = input.role;
+    return api.request(projectPrefix(projectId) + "/members/batch", { method: "POST", body });
+  }
+  if (name === "update_project_member_role") {
+    const projectId = await resolveProjectId(api, input);
+    const userId = requiredText(input.userId, "userId");
+    const role = requiredText(input.role, "role");
+    return api.request(projectPrefix(projectId) + "/members/" + encode(userId), { method: "PATCH", body: { role } });
+  }
+  if (name === "remove_project_member") {
+    const projectId = await resolveProjectId(api, input);
+    const userId = requiredText(input.userId, "userId");
+    return api.request(projectPrefix(projectId) + "/members/" + encode(userId), { method: "DELETE" });
+  }
+  if (name === "remove_project_members") {
+    const projectId = await resolveProjectId(api, input);
+    if (!Array.isArray(input.userIds)) throw new Error("Missing required array argument: userIds");
+    return api.request(projectPrefix(projectId) + "/members/remove", { method: "POST", body: { userIds: input.userIds } });
+  }
   if (name === "list_designs") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId) + "/designs");
@@ -1959,7 +2080,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project takes manage. Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

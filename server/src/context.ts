@@ -24,6 +24,7 @@ import { createFileService, type FileService } from "./services/files";
 import { createTeamService, type TeamService } from "./services/teams";
 import { createNotificationService, type NotificationService } from "./services/notifications";
 import { createComponentService, type ComponentService } from "./services/components";
+import { createProjectMemberService, type ProjectMemberService } from "./services/project-members";
 import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
@@ -59,6 +60,7 @@ export interface Context {
   teamService: TeamService;
   notificationService: NotificationService;
   componentService: ComponentService;
+  projectMemberService: ProjectMemberService;
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
@@ -133,6 +135,7 @@ export async function createContext(): Promise<Context> {
   const tokenService = createTokenService({ tokens, events });
   const slices = createSliceService({ designs, dataDir: config.dataDir, renderer });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
+  const projectMemberService = createProjectMemberService({ projects, teams, users, events });
   return {
     config,
     db,
@@ -163,6 +166,7 @@ export async function createContext(): Promise<Context> {
     teamService,
     notificationService,
     componentService,
+    projectMemberService,
     trashService,
     searchService,
     resourceService,
