@@ -2,7 +2,7 @@
 
 # MCP
 
-蓝兔提供 MCP 接口，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件；写工具需要带 write 权限的项目 API Token。
+蓝兔提供 MCP 接口，让 Claude Desktop、Claude Code、Cursor、Codex、Copilot 等支持 MCP 的 Agent 读取项目、设计稿、交付检查、评论和组件，也能新建、修改、复制和删除项目；写工具需要带 write 权限的 API Token。
 
 蓝兔本身不调用模型，也不需要模型 API Key；模型和订阅由用户自己的 Agent 提供。
 
@@ -73,6 +73,11 @@ Authorization: Bearer ytk_xxx
 | `list_projects` | 读 | 列出 Token 可见的项目 |
 | `get_project` | 读 | 项目基本信息 |
 | `get_project_overview` | 读 | 项目概览：设计稿、最近评论、组件和文件数量 |
+| `create_project` | manage | 新建项目；需要账号级 Token |
+| `update_project` | manage | 修改项目的名称、文件夹、类别、封面、评论验收和画布分组 |
+| `delete_project` | manage | 把项目移进回收站，30 天内可以恢复 |
+| `copy_project` | 写 | 把项目复制为模板：设计稿和默认的原始文件；评论、版本、分享、Token、Webhook 不带走 |
+| `star_project` / `unstar_project` | 读 | 收藏 / 取消收藏项目（只影响 Token 所属账号） |
 | `list_designs` | 读 | 设计稿列表 |
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
@@ -106,6 +111,10 @@ Authorization: Bearer ytk_xxx
 | `assign_reviewer` | 写 | 指定或清除评论的验收人（项目需开启评论验收） |
 
 优先使用 `get_project_overview` 或 `get_design_summary`，需要具体图层时再调用 `get_design` 或 `get_delivery`。写工具需要 `write` scope，管理类操作需要 `manage`/`team` scope；具体权限还受 Token 所属账号的项目/团队角色约束。
+
+一个项目通常这样开始：`create_project` 新建，`import_design` 导入设计稿，再用 `copy_project` 以它为模板开新项目；`delete_project` 只是移进回收站，30 天内可以在页面的回收站里恢复。
+
+账号级 Token：不绑定某个项目、代表一个账号的 Token，OAuth 授权生成的就是。新建项目这类不属于单个项目的操作只能用它；`list_projects` 用它能看到账号能打开的全部项目。
 
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 

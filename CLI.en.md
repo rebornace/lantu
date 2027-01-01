@@ -126,8 +126,10 @@ Authorization: Bearer ytk_xxx
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/token` | Current token metadata; a project token includes its project |
-| GET | `/api/v1/projects` | Project token: its project; user OAuth token: accessible project list |
-| GET | `/api/v1/projects/:id` | Project details |
+| GET / POST | `/api/v1/projects` | Project token: its project; account-level token: accessible project list; POST creates a project (account-level token with manage scope) |
+| GET / PATCH / DELETE | `/api/v1/projects/:id` | Project details; change name, folder, category, cover, comment approval or canvas (manage scope); move to the trash (manage scope, restorable for 30 days) |
+| POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |
+| PUT / DELETE | `/api/v1/projects/:id/star` | Star / unstar |
 | GET | `/api/v1/projects/:id/designs` | Design list |
 | POST | `/api/v1/projects/:id/designs` | Import/overwrite a design (requires write permission) |
 | GET | `/api/v1/projects/:id/designs/:designId` | Full design JSON |
@@ -141,6 +143,8 @@ Authorization: Bearer ytk_xxx
 | GET / POST | `/api/v1/projects/:id/comments` | List comments / create a comment (POST requires write permission) |
 | GET | `/api/v1/projects/:id/files` | Original file list |
 | GET | `/api/v1/projects/:id/files/:fileId/content` | Download an original file (requires download permission) |
+
+These are the usual routes; every route and parameter is in `/api/v1/openapi.json` on the server.
 
 ## 6. CI example
 

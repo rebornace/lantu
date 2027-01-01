@@ -17,6 +17,7 @@ import { createSliceService } from "./services/slices";
 import { createRenderer } from "./services/renderer";
 import { createWebhookService } from "./services/webhooks";
 import { createCommentService, type CommentService } from "./services/comments";
+import { createProjectService, type ProjectService } from "./services/projects";
 import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
 
 export interface Context {
@@ -42,6 +43,7 @@ export interface Context {
   oauthClients: ReturnType<typeof oauthClientsRepo>;
   webhook: ReturnType<typeof createWebhookService>;
   commentService: CommentService;
+  projectService: ProjectService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -96,6 +98,10 @@ export async function createContext(): Promise<Context> {
   });
   const comments = commentsRepo(db);
   const commentService = createCommentService({ comments, users, events, teams, projects, notifier, webhook });
+  const files = filesRepo(db);
+  const projectService = createProjectService({
+    projects, teams, designs, files, events, teamFor: (userId) => auth.teamFor(userId)
+  });
   return {
     config,
     db,
@@ -106,7 +112,7 @@ export async function createContext(): Promise<Context> {
     sessions,
     teams,
     projects,
-    files: filesRepo(db),
+    files,
     designs,
     components,
     comments,
@@ -119,6 +125,7 @@ export async function createContext(): Promise<Context> {
     oauthClients: oauthClientsRepo(db),
     webhook,
     commentService,
+    projectService,
     slices: createSliceService({ designs, dataDir: config.dataDir, renderer }),
     renderer,
     notifier,

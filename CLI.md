@@ -126,8 +126,10 @@ Authorization: Bearer ytk_xxx
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/token` | 当前 Token 元数据；项目 Token 返回所属项目 |
-| GET | `/api/v1/projects` | 项目 Token 返回所属项目；用户 OAuth Token 返回可访问项目列表 |
-| GET | `/api/v1/projects/:id` | 项目详情 |
+| GET / POST | `/api/v1/projects` | 项目 Token 返回所属项目，账号级 Token 返回可访问项目列表；POST 新建项目（账号级 Token，需 manage 权限） |
+| GET / PATCH / DELETE | `/api/v1/projects/:id` | 项目详情；修改名称、文件夹、类别、封面、评论验收、画布（需 manage 权限）；移进回收站（需 manage 权限，30 天内可恢复） |
+| POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |
+| PUT / DELETE | `/api/v1/projects/:id/star` | 收藏 / 取消收藏 |
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
 | GET | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON |
@@ -141,6 +143,8 @@ Authorization: Bearer ytk_xxx
 | GET / POST | `/api/v1/projects/:id/comments` | 评论列表 / 创建评论（POST 需要 write 权限） |
 | GET | `/api/v1/projects/:id/files` | 原始文件列表 |
 | GET | `/api/v1/projects/:id/files/:fileId/content` | 下载原始文件（需 download 权限） |
+
+上面是常用接口；完整的接口和参数见服务上的 `/api/v1/openapi.json`。
 
 ## 6. CI 示例
 

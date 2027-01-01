@@ -29,6 +29,93 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "create_project",
+    title: "Create project",
+    description: "Create a new project; the token's owner becomes its manager. Needs an account-level token with manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        folder: { type: "string", description: "Folder id; leave out for no folder." },
+        category: { type: "string", enum: ["mobile", "web"] },
+        cover: { type: "string", description: "One of phone, web, system, brand, flow, doc, folder; or a PNG, JPEG or WebP data URL." },
+        canvas: { type: "object", description: "Canvas groups, which group each design belongs to, elements and the prototype." },
+        teamId: { type: "string", description: "The team to create it in; leave out for the owner's own team." }
+      },
+      required: ["name"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "update_project",
+    title: "Update project",
+    description: "Change a project's name, folder, category, cover, comment approval or canvas. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        name: { type: "string" },
+        folder: { type: "string" },
+        category: { type: "string", enum: ["mobile", "web"] },
+        cover: { type: "string", description: "One of the cover presets, or a PNG, JPEG or WebP data URL; an empty string clears it." },
+        approvalEnabled: { type: "boolean", description: "With it on, a comment can name a reviewer and be approved." },
+        canvas: { type: "object", description: "Replaces the whole canvas: groups, design groups, elements and prototype." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "delete_project",
+    title: "Delete project",
+    description: "Move a project to the trash, where it can be restored for 30 days. Requires manage scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+  },
+  {
+    name: "copy_project",
+    title: "Copy project",
+    description: "Copy a project as a template: its designs and, by default, the original files. Comments, versions, shares, tokens and webhooks stay behind. Requires write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        name: { type: "string", description: "Name of the copy; defaults to the source name plus 副本." },
+        includeFiles: { type: "boolean" },
+        includeMembers: { type: "boolean", description: "Off by default: only the copier is a member of the copy." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "star_project",
+    title: "Star project",
+    description: "Add a project to the token owner's favourites.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "unstar_project",
+    title: "Unstar project",
+    description: "Remove a project from the token owner's favourites.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
     name: "list_designs",
     title: "List designs",
     description: "List design files in a project with their artboard/layer counts and metadata.",
@@ -559,6 +646,37 @@ async function callTool(api, name, args) {
   if (name === "get_project") {
     const projectId = await resolveProjectId(api, input);
     return api.request(projectPrefix(projectId));
+  }
+  if (name === "create_project") {
+    const body = { name: requiredText(input.name, "name") };
+    for (const key of ["folder", "category", "cover", "canvas", "teamId"]) {
+      if (input[key] !== undefined && input[key] !== null) body[key] = input[key];
+    }
+    return api.request("/api/v1/projects", { method: "POST", body });
+  }
+  if (name === "update_project") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    for (const key of ["name", "folder", "category", "cover", "approvalEnabled", "canvas"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(projectPrefix(projectId), { method: "PATCH", body });
+  }
+  if (name === "delete_project") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId), { method: "DELETE" });
+  }
+  if (name === "copy_project") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {};
+    for (const key of ["name", "includeFiles", "includeMembers"]) {
+      if (input[key] !== undefined) body[key] = input[key];
+    }
+    return api.request(projectPrefix(projectId) + "/copy", { method: "POST", body });
+  }
+  if (name === "star_project" || name === "unstar_project") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/star", { method: name === "star_project" ? "PUT" : "DELETE" });
   }
   if (name === "list_designs") {
     const projectId = await resolveProjectId(api, input);

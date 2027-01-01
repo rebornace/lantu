@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import { bearerToken, fail, publicComment, publicFile, publicOrigin, requestMeta } from "../http";
+import { bearerToken, fail, publicComment, publicFile, publicOrigin, publicProjectCanvas, requestMeta } from "../http";
 import { now, uid } from "../db";
 import { buildZip, type ZipEntry } from "../services/zip";
 import { SliceError } from "../services/slices";
@@ -9,6 +9,8 @@ import { mineComponentCandidates } from "../services/component-miner";
 import { hasScope, parseScopes, PROJECT_SCOPES, newToken, normalizeScopes, scopeString, tokenHash } from "../services/access-tokens";
 import { hashPassword } from "../services/auth";
 import { WebhookError } from "../services/webhooks";
+import { COVER_PRESETS, parseProjectCanvas } from "../services/projects";
+import { TRASH_RETENTION_DAYS } from "../services/project-purge";
 import type { AccessTokenRow, ProjectRow, ShareRow } from "../types";
 import type { Context } from "../context";
 
@@ -456,6 +458,49 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
     return { token, project, access };
   }
 
+  /* Some things belong to a person rather than to one project: making projects, the bin, search. A token made
+     for one project cannot do them. */
+  async function personToken(
+    req: Parameters<typeof bearerToken>[0],
+    reply: Parameters<typeof fail>[0],
+    scope: "read" | "write" | "manage" | "team" = "read"
+  ) {
+    const token = await resolveToken(req);
+    if (!token) {
+      fail(reply, 401, "API Token 无效或已过期", "unauthorized");
+      return null;
+    }
+    if (token.project_id) {
+      fail(reply, 403, "这个 Token 属于某个项目，做这件事需要账号级的 Token", "project_token");
+      return null;
+    }
+    if (!hasScope(token, scope)) {
+      fail(reply, 403, "这个 Token 没有" + ({ read: "读取", write: "写入", manage: "项目管理", team: "团队管理" } as const)[scope] + "权限", "forbidden");
+      return null;
+    }
+    await tokens.touch(token.id, now());
+    return token;
+  }
+
+  /* A project as the API shows it: what it is called, where it sits, and its canvas (the groups its designs
+     are sorted into). The cover is a name when it is one of the presets and "custom" for an uploaded picture,
+     which can be large. */
+  function apiProject(row: ProjectRow) {
+    return {
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      folder: row.folder,
+      teamId: row.team_id,
+      category: row.category || "mobile",
+      cover: COVER_PRESETS.includes(row.cover) ? row.cover : "custom",
+      approvalEnabled: row.approval_enabled === 1,
+      canvas: publicProjectCanvas(row.canvas_json),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    };
+  }
+
   async function importDesignFor(
     project: ProjectRow,
     token: AccessTokenRow,
@@ -559,12 +604,16 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   );
 
   app.get("/api/v1/openapi.json", async (_req, reply) => {
+    /* path parameters of the routes below, named once */
+    const idParam = { name: "id", in: "path", required: true, schema: { type: "string" } };
+    const designIdParam = { name: "designId", in: "path", required: true, schema: { type: "string" } };
+    const json = (schema: Record<string, unknown>) => ({ required: true, content: { "application/json": { schema } } });
     return reply.header("cache-control", "public, max-age=300").send({
       openapi: "3.0.3",
       info: {
         title: "蓝兔 API",
         version: "1.0.0",
-        description: "项目级 API Token；读取项目/设计稿/评论/文件，按需创建切图任务并下载；write Token 可导入/覆盖设计稿。"
+        description: "API Token 带权限范围（read / download / write / manage / team）。项目级 Token 只管一个项目；账号级 Token 还能列出和新建项目、管理文件夹、查看回收站与搜索。write 可导入/覆盖设计稿，manage 可改项目设置、分享、Token 与 Webhook。"
       },
       servers: [{ url: "/" }],
       security: [{ bearerAuth: [] }],
@@ -575,51 +624,63 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       },
       paths: {
         "/api/v1/token": { get: { summary: "当前 Token 与项目", responses: { "200": { description: "Token 元数据与项目" }, "401": { description: "Token 无效" } } } },
-        "/api/v1/projects": { get: { summary: "Token 所属项目", responses: { "200": { description: "项目" }, "401": { description: "Token 无效" } } } },
-        "/api/v1/projects/{id}": { get: { summary: "项目详情", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "项目" } } } },
-        "/api/v1/projects/{id}/components": { get: { summary: "项目已确认组件清单（名称、尺寸、token、变体、来源）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "组件清单" } } } },
-        "/api/v1/projects/{id}/designs": {
-          post: { summary: "导入/覆盖设计稿（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", description: "id、name、format、parserVersion、artboards；覆盖时自动归档旧版本" } } } }, responses: { "201": { description: "已保存" }, "400": { description: "设计稿格式无效" }, "403": { description: "没有写入权限" } } },
-          get: { summary: "设计稿列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "设计稿元数据" } } }
+        "/api/v1/projects": {
+          get: { summary: "项目列表：项目级 Token 只有它所属的那一个，账号级 Token 是能打开的全部", responses: { "200": { description: "项目列表" }, "401": { description: "Token 无效" } } },
+          post: { summary: "新建项目（账号级 Token，需 manage 权限）；Token 所属账号成为项目管理员", requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string", description: "文件夹 id；all 或不填为未分类" }, category: { type: "string", enum: ["mobile", "web"] }, cover: { type: "string", description: "预设 phone / web / system / brand / flow / doc / folder，或 PNG、JPEG、WebP 的 data URL" }, canvas: { type: "object", description: "画布分组、设计稿归属、元素与交互原型" }, teamId: { type: "string", description: "建在那个团队；不填为自己的团队" } } }), responses: { "201": { description: "新项目" }, "400": { description: "名称为空、封面或画布无效" }, "403": { description: "Token 属于某个项目、没有管理权限，或不能在那个团队建项目" } } }
         },
-        "/api/v1/projects/{id}/designs/{designId}": { get: { summary: "完整设计稿 JSON", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "设计稿" } } } },
-        "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
-        "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
-        "/api/v1/projects/{id}/designs/{designId}/slices": { post: { summary: "创建切图任务", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { boardIndex: { type: "integer" }, mode: { type: "string", enum: ["board", "auto", "manual", "marked"], description: "marked 使用标注页标记的切图及各自倍率" }, renderMode: { type: "string", enum: ["auto", "plate", "full"], description: "auto 有底板就裁底板，没有就走 Headless；full 强制浏览器重绘" }, boxes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" }, scales: { type: "array", items: { type: "number" } } } } }, scales: { type: "array", items: { type: "number" } } } } } } }, responses: { "200": { description: "全部命中缓存，直接返回 manifest" }, "202": { description: "任务已创建，轮询 job" }, "422": { description: "画板没有可用底板图片" }, "501": { description: "需要 Headless 渲染但没有可用浏览器" } } } },
+        "/api/v1/projects/{id}": {
+          get: { summary: "项目详情：名称、所在文件夹与团队、评论验收是否开启、画布分组", parameters: [idParam], responses: { "200": { description: "项目" }, "404": { description: "项目不存在或 Token 不属于它" } } },
+          patch: { summary: "修改项目（需 manage 权限）：名称、文件夹、类别、封面、评论验收、画布", parameters: [idParam], requestBody: json({ type: "object", properties: { name: { type: "string" }, folder: { type: "string" }, category: { type: "string", enum: ["mobile", "web"] }, cover: { type: "string" }, approvalEnabled: { type: "boolean", description: "开启后评论可以指定验收人并通过" }, canvas: { type: "object" } } }), responses: { "200": { description: "修改后的项目" }, "400": { description: "封面或画布无效" }, "403": { description: "没有管理权限" }, "404": { description: "项目不存在或 Token 不属于它" } } },
+          delete: { summary: "把项目移进回收站（需 manage 权限）；retentionDays 天内可从 /api/v1/trash 恢复", parameters: [idParam], responses: { "200": { description: "已移进回收站" }, "403": { description: "没有管理权限" }, "404": { description: "项目不存在或 Token 不属于它" } } }
+        },
+        "/api/v1/projects/{id}/copy": { post: { summary: "复制项目为模板（需 write 权限）：复制设计稿，默认连原始文件；评论、版本、分享、Token、Webhook 与收藏不带走", parameters: [idParam], requestBody: json({ type: "object", properties: { name: { type: "string", description: "不填为「原名 副本」" }, includeFiles: { type: "boolean" }, includeMembers: { type: "boolean", description: "默认不带入成员，只有复制者" } } }), responses: { "201": { description: "新项目与复制的设计稿、文件数" }, "403": { description: "没有写入权限" }, "404": { description: "项目不存在或 Token 不属于它" } } } },
+        "/api/v1/projects/{id}/star": {
+          put: { summary: "收藏项目（只影响 Token 所属账号的收藏）", parameters: [idParam], responses: { "200": { description: "已收藏" } } },
+          delete: { summary: "取消收藏", parameters: [idParam], responses: { "200": { description: "已取消" } } }
+        },
+        "/api/v1/projects/{id}/components": { get: { summary: "项目已确认组件清单（名称、尺寸、token、变体、来源）", parameters: [idParam], responses: { "200": { description: "组件清单" } } } },
+        "/api/v1/projects/{id}/designs": {
+          post: { summary: "导入/覆盖设计稿（需 write 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", description: "id、name、format、parserVersion、artboards；覆盖时自动归档旧版本" } } } }, responses: { "201": { description: "已保存" }, "400": { description: "设计稿格式无效" }, "403": { description: "没有写入权限" } } },
+          get: { summary: "设计稿列表", parameters: [idParam], responses: { "200": { description: "设计稿元数据" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}": { get: { summary: "完整设计稿 JSON", parameters: [idParam, designIdParam], responses: { "200": { description: "设计稿" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [idParam, designIdParam], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [idParam, designIdParam, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/slices": { post: { summary: "创建切图任务", parameters: [idParam, designIdParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { boardIndex: { type: "integer" }, mode: { type: "string", enum: ["board", "auto", "manual", "marked"], description: "marked 使用标注页标记的切图及各自倍率" }, renderMode: { type: "string", enum: ["auto", "plate", "full"], description: "auto 有底板就裁底板，没有就走 Headless；full 强制浏览器重绘" }, boxes: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" }, scales: { type: "array", items: { type: "number" } } } } }, scales: { type: "array", items: { type: "number" } } } } } } }, responses: { "200": { description: "全部命中缓存，直接返回 manifest" }, "202": { description: "任务已创建，轮询 job" }, "422": { description: "画板没有可用底板图片" }, "501": { description: "需要 Headless 渲染但没有可用浏览器" } } } },
         "/api/v1/slice-jobs/{jobId}": { get: { summary: "查询切图任务", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "任务状态与 manifest" } } } },
         "/api/v1/slice-jobs/{jobId}/download": { get: { summary: "下载切图 ZIP（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "slices.zip" }, "403": { description: "没有下载权限" }, "409": { description: "任务未完成" } } } },
         "/api/v1/slice-jobs/{jobId}/slices/{sliceId}": { get: { summary: "下载单张切图（需 download 权限）", parameters: [{ name: "jobId", in: "path", required: true, schema: { type: "string" } }, { name: "sliceId", in: "path", required: true, schema: { type: "string" } }, { name: "scale", in: "query", schema: { type: "number" } }], responses: { "200": { description: "PNG" }, "403": { description: "没有下载权限" } } } },
-        "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件数、字节数、上限" } } } },
+        "/api/v1/projects/{id}/slice-cache": { get: { summary: "切图缓存用量", parameters: [idParam], responses: { "200": { description: "文件数、字节数、上限" } } } },
         "/api/v1/projects/{id}/comments": {
-          get: { summary: "评论：全部，或只看某个状态、某张设计稿上的；最早的在前面", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "status", in: "query", schema: { type: "string", enum: ["open", "resolved", "approved"] } }, { name: "designId", in: "query", schema: { type: "string" } }], responses: { "200": { description: "评论列表，带状态、验收人和作者名" }, "400": { description: "status 无效" } } },
-          post: { summary: "创建评论（需 write 权限）；项目成员会收到通知，Webhook 收到 comment.created", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["body"], properties: { body: { type: "string" }, designId: { type: "string" }, parentId: { type: "string", description: "回复的评论" }, boardIndex: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, mentions: { type: "array", items: { type: "string" }, description: "要 @ 的成员名字或账号" }, reviewerId: { type: "string", description: "验收人的用户 id；项目需开启评论验收" } } } } } }, responses: { "201": { description: "已创建" }, "400": { description: "内容为空、回复的评论不存在、验收未开启或验收人不在项目里" }, "403": { description: "没有写入权限" }, "404": { description: "设计稿不存在" } } }
+          get: { summary: "评论：全部，或只看某个状态、某张设计稿上的；最早的在前面", parameters: [idParam, { name: "status", in: "query", schema: { type: "string", enum: ["open", "resolved", "approved"] } }, { name: "designId", in: "query", schema: { type: "string" } }], responses: { "200": { description: "评论列表，带状态、验收人和作者名" }, "400": { description: "status 无效" } } },
+          post: { summary: "创建评论（需 write 权限）；项目成员会收到通知，Webhook 收到 comment.created", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["body"], properties: { body: { type: "string" }, designId: { type: "string" }, parentId: { type: "string", description: "回复的评论" }, boardIndex: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, mentions: { type: "array", items: { type: "string" }, description: "要 @ 的成员名字或账号" }, reviewerId: { type: "string", description: "验收人的用户 id；项目需开启评论验收" } } } } } }, responses: { "201": { description: "已创建" }, "400": { description: "内容为空、回复的评论不存在、验收未开启或验收人不在项目里" }, "403": { description: "没有写入权限" }, "404": { description: "设计稿不存在" } } }
         },
         "/api/v1/projects/{id}/comments/{commentId}": {
-          get: { summary: "读取一条评论", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论" }, "404": { description: "评论不存在" } } },
-          patch: { summary: "修改评论（需 write 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { body: { type: "string", description: "只能改自己写的评论" }, status: { type: "string", enum: ["open", "resolved", "approved"] }, resolved: { type: "boolean", description: "status 的简写：true 为 resolved，false 为 open" }, reviewerId: { type: "string", description: "指定验收人，空字符串清除；项目需开启评论验收" } } } } } }, responses: { "200": { description: "修改后的评论" }, "400": { description: "没有要修改的内容、状态无效、评论验收未开启、验收人不在项目里" }, "403": { description: "没有写入权限；只能修改自己的评论；只有指定验收人或项目管理员可以通过" }, "404": { description: "评论不存在" } } }
+          get: { summary: "读取一条评论", parameters: [idParam, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "评论" }, "404": { description: "评论不存在" } } },
+          patch: { summary: "修改评论（需 write 权限）", parameters: [idParam, { name: "commentId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { body: { type: "string", description: "只能改自己写的评论" }, status: { type: "string", enum: ["open", "resolved", "approved"] }, resolved: { type: "boolean", description: "status 的简写：true 为 resolved，false 为 open" }, reviewerId: { type: "string", description: "指定验收人，空字符串清除；项目需开启评论验收" } } } } } }, responses: { "200": { description: "修改后的评论" }, "400": { description: "没有要修改的内容、状态无效、评论验收未开启、验收人不在项目里" }, "403": { description: "没有写入权限；只能修改自己的评论；只有指定验收人或项目管理员可以通过" }, "404": { description: "评论不存在" } } }
         },
-        "/api/v1/projects/{id}/designs/{designId}/versions": { get: { summary: "设计稿的历史版本", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "版本列表" } } } },
-        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}": { get: { summary: "读取一个历史版本", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "版本的元数据和完整设计稿" }, "404": { description: "版本不存在" } } } },
-        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}/restore": { post: { summary: "恢复一个历史版本（需 write 权限；当前版本先归档）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "designId", in: "path", required: true, schema: { type: "string" } }, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "恢复后的设计稿" }, "403": { description: "没有写入权限" }, "404": { description: "版本不存在" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/versions": { get: { summary: "设计稿的历史版本", parameters: [idParam, designIdParam], responses: { "200": { description: "版本列表" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}": { get: { summary: "读取一个历史版本", parameters: [idParam, designIdParam, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "版本的元数据和完整设计稿" }, "404": { description: "版本不存在" } } } },
+        "/api/v1/projects/{id}/designs/{designId}/versions/{versionNo}/restore": { post: { summary: "恢复一个历史版本（需 write 权限；当前版本先归档）", parameters: [idParam, designIdParam, { name: "versionNo", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "恢复后的设计稿" }, "403": { description: "没有写入权限" }, "404": { description: "版本不存在" } } } },
         "/api/v1/projects/{id}/share": {
-          get: { summary: "项目分享设置（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "分享设置；没有分享时为空" } } },
-          post: { summary: "创建或修改项目分享链接（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { expiresInDays: { type: "integer" }, allowDownload: { type: "boolean" }, allowVersions: { type: "boolean" }, watermark: { type: "boolean" }, password: { type: "string" } } } } } }, responses: { "200": { description: "分享设置" }, "403": { description: "没有管理权限" } } },
-          delete: { summary: "删除项目分享链接（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已删除" } } }
+          get: { summary: "项目分享设置（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "分享设置；没有分享时为空" } } },
+          post: { summary: "创建或修改项目分享链接（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { expiresInDays: { type: "integer" }, allowDownload: { type: "boolean" }, allowVersions: { type: "boolean" }, watermark: { type: "boolean" }, password: { type: "string" } } } } } }, responses: { "200": { description: "分享设置" }, "403": { description: "没有管理权限" } } },
+          delete: { summary: "删除项目分享链接（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "已删除" } } }
         },
         "/api/v1/projects/{id}/tokens": {
-          get: { summary: "项目的 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Token 列表，不带令牌本身" } } },
-          post: { summary: "创建项目 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } }, expiresInDays: { type: "integer" } } } } } }, responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "没有管理权限" } } }
+          get: { summary: "项目的 API Token（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "Token 列表，不带令牌本身" } } },
+          post: { summary: "创建项目 API Token（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { name: { type: "string" }, scopes: { type: "array", items: { type: "string", enum: ["read", "download", "write", "manage"] } }, expiresInDays: { type: "integer" } } } } } }, responses: { "201": { description: "record 和 token；token 只在这一刻出现" }, "403": { description: "没有管理权限" } } }
         },
-        "/api/v1/projects/{id}/tokens/{tokenId}": { delete: { summary: "撤销项目 API Token（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "tokenId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
+        "/api/v1/projects/{id}/tokens/{tokenId}": { delete: { summary: "撤销项目 API Token（需 manage 权限）", parameters: [idParam, { name: "tokenId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已撤销" }, "404": { description: "Token 不存在" } } } },
         "/api/v1/projects/{id}/webhook": {
-          get: { summary: "项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Webhook 设置，不带密钥" } } },
-          put: { summary: "创建或修改项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" }, secret: { type: "string" }, events: { type: "array", items: { type: "string" } }, format: { type: "string", enum: ["generic", "feishu", "wecom", "dingtalk"] }, enabled: { type: "boolean" }, notifyFailures: { type: "boolean" } } } } } }, responses: { "200": { description: "Webhook 设置" }, "400": { description: "地址或格式无效" }, "403": { description: "没有管理权限" } } },
-          delete: { summary: "删除项目 Webhook（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "已删除" } } }
+          get: { summary: "项目 Webhook（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "Webhook 设置，不带密钥" } } },
+          put: { summary: "创建或修改项目 Webhook（需 manage 权限）", parameters: [idParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { url: { type: "string" }, secret: { type: "string" }, events: { type: "array", items: { type: "string" } }, format: { type: "string", enum: ["generic", "feishu", "wecom", "dingtalk"] }, enabled: { type: "boolean" }, notifyFailures: { type: "boolean" } } } } } }, responses: { "200": { description: "Webhook 设置" }, "400": { description: "地址或格式无效" }, "403": { description: "没有管理权限" } } },
+          delete: { summary: "删除项目 Webhook（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "已删除" } } }
         },
-        "/api/v1/projects/{id}/webhook/deliveries": { get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } } },
-        "/api/v1/projects/{id}/webhook/test": { post: { summary: "发送一条 Webhook 测试（需 manage 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "投递结果" }, "409": { description: "没有配置 Webhook" } } } },
-        "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件列表" } } } },
-        "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
+        "/api/v1/projects/{id}/webhook/deliveries": { get: { summary: "Webhook 投递记录（需 manage 权限）", parameters: [idParam, { name: "limit", in: "query", schema: { type: "integer" } }, { name: "event", in: "query", schema: { type: "string" } }, { name: "ok", in: "query", schema: { type: "string", description: "1 或 0" } }], responses: { "200": { description: "投递记录" } } } },
+        "/api/v1/projects/{id}/webhook/test": { post: { summary: "发送一条 Webhook 测试（需 manage 权限）", parameters: [idParam], responses: { "200": { description: "投递结果" }, "409": { description: "没有配置 Webhook" } } } },
+        "/api/v1/projects/{id}/files": { get: { summary: "原始文件列表", parameters: [idParam], responses: { "200": { description: "文件列表" } } } },
+        "/api/v1/projects/{id}/files/{fileId}/content": { get: { summary: "下载原始文件（需 download 权限）", parameters: [idParam, { name: "fileId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "文件内容" }, "403": { description: "没有下载权限" } } } }
       }
     });
   });
@@ -683,29 +744,95 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
       await tokens.touch(token.id, now());
       await auditTokenUse(req, token, row);
       return reply.header("cache-control", "no-store").send({
-        projects: [{ id: row.id, name: row.name, type: row.type, folder: row.folder, updatedAt: row.updated_at }]
+        projects: [{ id: row.id, name: row.name, type: row.type, folder: row.folder, teamId: row.team_id, createdAt: row.created_at, updatedAt: row.updated_at }]
       });
     }
     const rows = await projects.listLiteForUser(token.user_id);
     await tokens.touch(token.id, now());
     return reply.header("cache-control", "no-store").send({
-      projects: rows.map((row) => ({ id: row.id, name: row.name, type: row.type, folder: row.folder, teamId: row.team_id }))
+      projects: rows.map((row) => ({ id: row.id, name: row.name, type: row.type, folder: row.folder, teamId: row.team_id, createdAt: row.created_at, updatedAt: row.updated_at }))
     });
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    return reply.header("cache-control", "no-store").send({
-      project: {
-        id: found.project.id,
-        name: found.project.name,
-        type: found.project.type,
-        folder: found.project.folder,
-        createdAt: found.project.created_at,
-        updatedAt: found.project.updated_at
+    return reply.header("cache-control", "no-store").send({ project: apiProject(found.project) });
+  });
+
+  /* Making, changing, copying and removing a project run through the same service as the page. */
+  app.post<{ Body: Record<string, unknown> }>("/api/v1/projects", async (req, reply) => {
+    const token = await personToken(req, reply, "manage");
+    if (!token) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const text = (value: unknown) => value === undefined || value === null ? undefined : String(value);
+    if (!String(text(body.name) || "").trim()) return fail(reply, 400, "项目名称不能为空", "bad_name");
+    let canvasJson: string | undefined;
+    if (body.canvas !== undefined) {
+      try {
+        canvasJson = parseProjectCanvas(body.canvas);
+      } catch (error) {
+        return fail(reply, 400, (error as Error).message, "bad_canvas");
       }
+    }
+    const result = await ctx.projectService.create({
+      actor: token.user_id,
+      name: text(body.name),
+      folder: text(body.folder),
+      cover: text(body.cover),
+      category: text(body.category),
+      canvasJson,
+      teamId: text(body.teamId)
     });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    await auditTokenUse(req, token, result.value);
+    return reply.code(201).send({ project: apiProject(result.value) });
+  });
+
+  app.patch<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    const result = await ctx.projectService.change({ project: found.project, patch: (req.body || {}) as Record<string, unknown> });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.send({ project: apiProject(result.value) });
+  });
+
+  /* To the bin, not gone: it can be restored from /api/v1/trash for a while. */
+  app.delete<{ Params: { id: string } }>("/api/v1/projects/:id", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, false, true);
+    if (!found) return;
+    await ctx.projectService.remove({ actor: found.token.user_id, project: found.project, meta: requestMeta(req) });
+    return reply.send({ ok: true, retentionDays: TRASH_RETENTION_DAYS });
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/v1/projects/:id/copy", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id, false, true);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const copied = await ctx.projectService.copy({
+      actor: { id: found.token.user_id },
+      source: found.project,
+      name: typeof body.name === "string" ? body.name : undefined,
+      includeFiles: body.includeFiles === undefined ? undefined : Boolean(body.includeFiles),
+      includeMembers: body.includeMembers === undefined ? undefined : Boolean(body.includeMembers),
+      meta: requestMeta(req)
+    });
+    return reply.code(201).send({ project: apiProject(copied.project), copied: copied.copied });
+  });
+
+  /* Personal favourites: only the token owner's list changes. */
+  app.put<{ Params: { id: string } }>("/api/v1/projects/:id/star", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    await projects.star(found.project.id, found.token.user_id, now());
+    return reply.send({ starred: true });
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/v1/projects/:id/star", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    await projects.unstar(found.project.id, found.token.user_id);
+    return reply.send({ starred: false });
   });
 
   app.get<{ Params: { id: string } }>("/api/v1/projects/:id/components", async (req, reply) => {

@@ -2,7 +2,7 @@
 
 # MCP
 
-Lantu provides an MCP interface so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components; write tools require a project API token with write permission.
+Lantu provides an MCP interface so MCP-capable agents such as Claude Desktop, Claude Code, Cursor, Codex, and Copilot can read projects, designs, delivery checks, comments, and components, and can create, change, copy and delete projects; write tools require an API token with write permission.
 
 Lantu itself does not call a model or need a model API key; the model and subscription come from the user's own agent.
 
@@ -73,6 +73,11 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `list_projects` | read | List projects visible to the token |
 | `get_project` | read | Basic project information |
 | `get_project_overview` | read | Project overview: designs, recent comments, component and file counts |
+| `create_project` | manage | Create a project; needs an account-level token |
+| `update_project` | manage | Change a project's name, folder, category, cover, comment approval and canvas groups |
+| `delete_project` | manage | Move a project to the trash, where it can be restored for 30 days |
+| `copy_project` | write | Copy a project as a template: its designs and, by default, the original files; comments, versions, shares, tokens and webhooks stay behind |
+| `star_project` / `unstar_project` | read | Add a project to, or remove it from, the token owner's favourites |
 | `list_designs` | read | Design list |
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
@@ -106,6 +111,10 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `assign_reviewer` | write | Name or clear the reviewer of a comment (comment approval has to be on) |
 
 Prefer `get_project_overview` or `get_design_summary` first, then call `get_design` or `get_delivery` when layer details are needed. Write tools require the `write` scope, and management operations require `manage`/`team`; effective permissions are also bounded by the token owner's project/team roles.
+
+A project usually starts like this: `create_project` makes it, `import_design` brings designs in, and `copy_project` starts a new one from it as a template; `delete_project` only moves it to the trash, where the page can restore it for 30 days.
+
+Account-level token: one that stands for an account rather than for one project, which is what an OAuth login issues. What does not belong to a single project, such as making one, takes that token; with it `list_projects` shows every project the account can open.
 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 

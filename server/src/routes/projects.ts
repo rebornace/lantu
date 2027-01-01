@@ -4,12 +4,13 @@ import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
 import { now, uid } from "../db";
-import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, publicProjectCanvas, requestMeta } from "../http";
+import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile, publicProject, requestMeta } from "../http";
 import type { Context } from "../context";
 import type { AccessTokenRow, ProjectRow } from "../types";
 import { normalizeAccount } from "../services/auth";
 import { PROJECT_SCOPES, normalizeScopes, newToken, parseScopes, scopeString, tokenHash } from "../services/access-tokens";
 import { WebhookError } from "../services/webhooks";
+import { parseProjectCanvas } from "../services/projects";
 import { collectTeamResources } from "../services/team-resources";
 import { COMPONENT_MINER_VERSION, mineComponentCandidates } from "../services/component-miner";
 import { SliceError } from "../services/slices";
@@ -247,188 +248,6 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       .header("content-disposition", (inlineSafe ? "inline" : "attachment") + "; filename*=UTF-8''" + encodeURIComponent(row.name))
       .header("cache-control", "private, max-age=60")
       .send(storage.createReadStream(row.storage_key));
-  }
-
-  function parseProjectCanvas(raw: unknown): string {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("画布分组格式不正确");
-    const value = raw as { groups?: unknown; designGroups?: unknown; elements?: unknown; prototype?: unknown };
-    if (!Array.isArray(value.groups) || !value.designGroups || typeof value.designGroups !== "object" || Array.isArray(value.designGroups)) {
-      throw new Error("画布分组格式不正确");
-    }
-    if (value.groups.length > 200) throw new Error("画布分组最多 200 个");
-    const ids = new Set<string>();
-    const groups = value.groups.map((item: any) => {
-      const id = String(item && item.id || "").trim().slice(0, 80);
-      const name = String(item && item.name || "").trim().slice(0, 80);
-      const parentId = String(item && item.parentId || "").trim().slice(0, 80);
-      if (!id || !name || ids.has(id)) throw new Error("画布分组 id 或名称无效");
-      ids.add(id);
-      return { id, name, parentId };
-    });
-    const byId = new Map(groups.map((group) => [group.id, group]));
-    for (const group of groups) {
-      if (group.parentId && !ids.has(group.parentId)) throw new Error("画布父分组不存在");
-      const seen = new Set<string>();
-      let cursor = group;
-      while (cursor.parentId) {
-        if (seen.has(cursor.id)) throw new Error("画布分组不能循环嵌套");
-        seen.add(cursor.id);
-        cursor = byId.get(cursor.parentId)!;
-      }
-    }
-    const entries = Object.entries(value.designGroups as Record<string, unknown>);
-    if (entries.length > 1000) throw new Error("画布设计稿归属最多 1000 条");
-    const designGroups: Record<string, string> = {};
-    for (const [designId, groupId] of entries) {
-      const key = String(designId || "").trim().slice(0, 120);
-      const target = String(groupId || "").trim().slice(0, 80);
-      if (!key || (target && !ids.has(target))) throw new Error("画布设计稿分组无效");
-      if (key) designGroups[key] = target;
-    }
-    const rawElements = value.elements === undefined ? [] : value.elements;
-    if (!Array.isArray(rawElements)) throw new Error("画布元素格式不正确");
-    if (rawElements.length > 1000) throw new Error("画布元素最多 1000 个");
-    const elementIds = new Set<string>();
-    const elements = rawElements.map((item: any) => {
-      const id = String(item && item.id || "").trim().slice(0, 80);
-      const type = String(item && item.type || "");
-      const groupId = String(item && item.groupId || "").trim().slice(0, 80);
-      if (!id || elementIds.has(id) || ["text", "link", "connector"].indexOf(type) < 0 || !groupId) {
-        throw new Error("画布元素 id、类型或分组无效");
-      }
-      elementIds.add(id);
-      const x = Number(item.x); const y = Number(item.y);
-      const width = Number(item.width); const height = Number(item.height);
-      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0 || Math.abs(x) > 100000 || Math.abs(y) > 100000 || width > 100000 || height > 100000) {
-        throw new Error("画布元素坐标或尺寸无效");
-      }
-      const text = String(item.text || "").slice(0, 2000);
-      let url = String(item.url || "").slice(0, 2000);
-      if (type === "link") {
-        try {
-          const parsed = new URL(url);
-          if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("bad");
-        } catch (error) { throw new Error("画布链接只允许 http/https"); }
-      } else {
-        url = "";
-      }
-      const color = /^#[0-9a-f]{6}$/i.test(String(item.color || "")) ? String(item.color).toUpperCase() : "#2878FF";
-      const strokeWidth = Number(item.strokeWidth);
-      const sourceBoardKey = type === "connector" ? String(item.sourceBoardKey || "").trim().slice(0, 180) : "";
-      const targetBoardKey = type === "connector" ? String(item.targetBoardKey || "").trim().slice(0, 180) : "";
-      if (type === "connector" && (!sourceBoardKey || !targetBoardKey || sourceBoardKey === targetBoardKey)) {
-        throw new Error("画布连线端点无效");
-      }
-      return Object.assign({ id, type, groupId, x, y, width, height, text, url, points: [], color, strokeWidth: Number.isFinite(strokeWidth) ? Math.max(1, Math.min(50, strokeWidth)) : 4 }, type === "connector" ? { sourceBoardKey, targetBoardKey } : {});
-    });
-    const rawPrototype = value.prototype === undefined ? {} : value.prototype;
-    if (!rawPrototype || typeof rawPrototype !== "object" || Array.isArray(rawPrototype)) throw new Error("交互原型格式不正确");
-    const prototypeValue = rawPrototype as { startBoardKey?: unknown; hotspots?: unknown; scroll?: unknown; device?: unknown };
-    const startBoardKey = String(prototypeValue.startBoardKey || "").trim().slice(0, 180);
-    const rawHotspots = prototypeValue.hotspots === undefined ? [] : prototypeValue.hotspots;
-    if (!Array.isArray(rawHotspots)) throw new Error("交互原型热区格式不正确");
-    if (rawHotspots.length > 500) throw new Error("交互原型热区最多 500 个");
-    const hotspotIds = new Set<string>();
-    const hotspots = rawHotspots.map((item: any) => {
-      const id = String(item && item.id || "").trim().slice(0, 80);
-      const boardKey = String(item && item.boardKey || "").trim().slice(0, 180);
-      const targetBoardKey = String(item && item.targetBoardKey || "").trim().slice(0, 180);
-      const action = String(item && item.action || "");
-      /* "return" is the Lanhu-style back-to-source target: it needs a source board but no target board */
-      const isReturn = targetBoardKey === "return";
-      if (!id || hotspotIds.has(id) || !boardKey || !targetBoardKey || (!isReturn && boardKey === targetBoardKey) || action !== "navigate") {
-        throw new Error("交互原型热区 id、端点或动作无效");
-      }
-      hotspotIds.add(id);
-      const rawType = String(item && item.type || (isReturn ? "return" : "link"));
-      /* type and target must agree: a "return" hotspot targets the sentinel, a "link" hotspot targets a board */
-      if (rawType !== (isReturn ? "return" : "link")) throw new Error("交互原型热区类型无效");
-      const type = rawType;
-      const coordinates = [item.x, item.y, item.width, item.height];
-      if (!coordinates.every(value => typeof value === "number" && Number.isFinite(value))) throw new Error("交互原型热区坐标无效");
-      const [x, y, width, height] = coordinates as number[];
-      if (x < 0 || y < 0 || x > 1 || y > 1 || width <= 0 || height <= 0 || x + width > 1.000001 || y + height > 1.000001) {
-        throw new Error("交互原型热区坐标越界");
-      }
-      return { id, boardKey, targetBoardKey, x, y, width, height, action, type };
-    });
-    /* Per-board fixed (sticky) areas, keyed by stable board key, in design pixels */
-    const rawScroll = prototypeValue.scroll === undefined ? {} : prototypeValue.scroll;
-    if (!rawScroll || typeof rawScroll !== "object" || Array.isArray(rawScroll)) throw new Error("交互原型固定区域格式不正确");
-    const scrollSource = rawScroll as Record<string, unknown>;
-    const scrollKeys = Object.keys(scrollSource);
-    if (scrollKeys.length > 1000) throw new Error("交互原型固定区域最多 1000 项");
-    const scroll: Record<string, { top: number; bottom: number }> = {};
-    for (const key of scrollKeys) {
-      const boardKey = key.trim().slice(0, 180);
-      const entry = scrollSource[boardKey] as any;
-      if (!boardKey || !entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("交互原型固定区域格式不正确");
-      const offset = (n: unknown, label: string) => {
-        if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 5000) throw new Error("交互原型固定区域" + label + "无效");
-        return n;
-      };
-      scroll[boardKey] = { top: offset(entry.top, "顶部高度"), bottom: offset(entry.bottom, "底部高度") };
-    }
-    /* Demo device: auto | iphone | android | pad | custom; custom carries a size and a background */
-    const rawDevice = prototypeValue.device === undefined ? {} : prototypeValue.device;
-    if (!rawDevice || typeof rawDevice !== "object" || Array.isArray(rawDevice)) throw new Error("交互原型设备格式不正确");
-    const deviceValue = rawDevice as { type?: unknown; name?: unknown; width?: unknown; height?: unknown; background?: unknown; statusBar?: unknown };
-    const deviceType = deviceValue.type === undefined ? "auto" : String(deviceValue.type);
-    if (["auto", "iphone", "android", "pad", "custom"].indexOf(deviceType) < 0) throw new Error("交互原型设备类型无效");
-    const deviceSize = (n: unknown, label: string) => {
-      if (n === undefined || n === null || n === 0) return 0;
-      if (typeof n !== "number" || !Number.isFinite(n) || n < 100 || n > 5000) throw new Error("交互原型设备" + label + "无效");
-      return Math.round(n);
-    };
-    const deviceBackground = deviceValue.background === undefined ? "#ffffff" : String(deviceValue.background).trim();
-    if (!/^#[0-9a-fA-F]{3,8}$/.test(deviceBackground)) throw new Error("交互原型设备背景色无效");
-    const device = {
-      type: deviceType,
-      name: String(deviceValue.name || "").trim().slice(0, 60),
-      width: deviceSize(deviceValue.width, "宽度"),
-      height: deviceSize(deviceValue.height, "高度"),
-      background: deviceBackground,
-      statusBar: deviceValue.statusBar === undefined ? true : deviceValue.statusBar === true
-    };
-    return JSON.stringify({ groups, designGroups, elements, prototype: { startBoardKey, hotspots, scroll, device } });
-  }
-
-  async function ensureProject(userId: string, payload: { id?: string; name?: string; type?: string; folder?: string; cover?: string; category?: string; teamId?: string; canvasJson?: string }) {
-    const id = String(payload.id || "").slice(0, 80) || uid("proj");
-    const existing = await ctx.teams.ownedProject(userId, id);
-    if (existing) {
-      await projects.update(id, {
-        name: payload.name || existing.name,
-        type: payload.type || existing.type,
-        folder: payload.folder || existing.folder,
-        cover: payload.cover || existing.cover,
-        category: payload.category || existing.category || "mobile",
-        canvas_json: payload.canvasJson || existing.canvas_json,
-        approval_enabled: existing.approval_enabled,
-        updated_at: now()
-      });
-      return (await projects.byId(id)) as ProjectRow;
-    }
-    const team = payload.teamId ? await ctx.teams.byId(String(payload.teamId)) : null;
-    const teamId = team ? team.id : (await auth.teamFor(userId)).id;
-    const createdAt = now();
-    const project = await projects.create({
-      id,
-      team_id: teamId,
-      name: String(payload.name || "未命名项目").slice(0, 120),
-      type: String(payload.type || "project"),
-      folder: String(payload.folder || "all"),
-      cover: String(payload.cover || "phone"),
-      canvas_json: payload.canvasJson || '{"groups":[],"designGroups":{}}',
-      category: String(payload.category || "mobile"),
-      approval_enabled: 0,
-      creator: userId,
-      created_at: createdAt,
-      updated_at: createdAt
-    });
-    await projects.addProjectMember(project.id, userId, "manager", userId, createdAt);
-    await events.record(userId, "project.created", { id, name: project.name }, now(), id);
-    return project;
   }
 
   app.get("/api/projects", async (req, reply) => {
@@ -1012,7 +831,8 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (body.teamId && !(await ctx.teams.memberRole(String(body.teamId), user.id))) {
       return fail(reply, 403, "不能在其他团队创建项目", "forbidden");
     }
-    const project = await ensureProject(user.id, {
+    const result = await ctx.projectService.ensure({
+      actor: user.id,
       id: body.id ? String(body.id) : undefined,
       name: body.name ? String(body.name) : undefined,
       type: body.type ? String(body.type) : undefined,
@@ -1022,165 +842,28 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       teamId: body.teamId ? String(body.teamId) : undefined,
       canvasJson
     });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    const project = result.value;
     return reply.code(201).send({ project: publicProject(project, user.id, await projects.fileStats(project.id), false) });
   });
 
-  /* Copy a project as a template: content and (by default) original files only.
-     Comments, versions, shares, tokens, webhooks, favourites and approval state
-     are intentionally left behind; they are collaboration history, not content. */
   app.post<{ Params: { id: string } }>("/api/projects/:id/copy", async (req, reply) => {
     const user = await currentUser(req);
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "write");
     if (found.status) return projectFailure(reply, found.status);
-    const source = found.project;
     const body = (req.body || {}) as { name?: string; includeFiles?: boolean; includeMembers?: boolean };
-    const name = String(body.name || source.name + " 副本").trim().slice(0, 120) || "项目副本";
-    const includeFiles = body.includeFiles !== false;
-    const includeMembers = body.includeMembers === true;
-    const createdAt = now();
-    let projectId = uid("proj");
-    while (await projects.byId(projectId)) projectId = uid("proj");
-    const project = await projects.create({
-      id: projectId,
-      team_id: source.team_id,
-      name,
-      type: source.type,
-      folder: source.folder,
-      cover: source.cover,
-      canvas_json: source.canvas_json,
-      category: source.category || "mobile",
-      approval_enabled: 0,
-      creator: user.id,
-      created_at: createdAt,
-      updated_at: createdAt
+    const copied = await ctx.projectService.copy({
+      actor: user,
+      source: found.project,
+      name: body.name,
+      includeFiles: body.includeFiles,
+      includeMembers: body.includeMembers,
+      meta: requestMeta(req)
     });
-    const fileIdMap: Record<string, string> = {};
-    const designIdMap: Record<string, string> = {};
-    const boardKeyMap: Record<string, string> = {};
-    const sourceCanvas = publicProjectCanvas(source.canvas_json);
-    let fileCount = 0;
-    let designCount = 0;
-    try {
-      await projects.addProjectMember(project.id, user.id, "manager", user.id, createdAt);
-      /* Membership is access, not content: a copied project starts with only the
-         person who made it unless they explicitly ask to bring teammates along. */
-      if (includeMembers) {
-        const copiedMembers = await projects.projectMembers(source.id);
-        for (const member of copiedMembers) {
-          if (member.userId === user.id) continue;
-          if (!(await ctx.teams.memberRole(project.team_id, member.userId))) continue;
-          await projects.addProjectMember(project.id, member.userId, member.role, user.id, createdAt);
-        }
-      }
-
-      if (includeFiles) {
-        const sourceFiles = await files.listByProject(source.id);
-        for (const row of sourceFiles) {
-          const id = uid("file");
-          fileIdMap[row.id] = id;
-          await files.create({
-            id,
-            project_id: project.id,
-            user_id: user.id,
-            name: row.name,
-            ext: row.ext,
-            kind: row.kind,
-            size: row.size,
-            sha256: row.sha256,
-            storage_key: row.storage_key,
-            boards: row.boards,
-            meta: row.meta,
-            created_at: createdAt
-          });
-          fileCount += 1;
-        }
-      }
-
-      const sourceDesigns = await designs.listMeta(source.id);
-      for (const meta of sourceDesigns) {
-        const payload = await designs.load(source.id, meta.id) as Record<string, unknown> | null;
-        if (!payload) continue;
-        const clone = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
-        const newId = uid("design");
-        designIdMap[meta.id] = newId;
-        clone.id = newId;
-        clone.projectId = project.id;
-        if (Object.prototype.hasOwnProperty.call(clone, "fileId")) {
-          const nextFileId = fileIdMap[String(clone.fileId)];
-          if (includeFiles && nextFileId) clone.fileId = nextFileId;
-          else delete clone.fileId;
-        }
-        const artboards = Array.isArray(clone.artboards) ? clone.artboards as Array<Record<string, unknown>> : [];
-        artboards.forEach((board, index) => {
-          if (board && typeof board === "object") board.id = newId + "-a" + index;
-          boardKeyMap[meta.id + ":" + index] = newId + ":" + index;
-        });
-        const layers = artboards.reduce((sum, board) => {
-          const list = Array.isArray(board.layers) ? board.layers : [];
-          return sum + list.length;
-        }, 0);
-        await designs.save(project.id, null, {
-          id: newId,
-          name: meta.name,
-          format: meta.format,
-          parserVersion: meta.parserVersion,
-          artboards: artboards.length,
-          layers,
-          body: clone
-        }, createdAt);
-        designCount += 1;
-      }
-      const copiedDesignGroups: Record<string, string> = {};
-      Object.keys(sourceCanvas.designGroups).forEach(function (sourceDesignId) {
-        const copiedDesignId = designIdMap[sourceDesignId];
-        if (copiedDesignId) copiedDesignGroups[copiedDesignId] = sourceCanvas.designGroups[sourceDesignId];
-      });
-      const copiedElements = (sourceCanvas.elements || []).map((element: any) => element.type === "connector"
-        ? Object.assign({}, element, {
-            sourceBoardKey: boardKeyMap[element.sourceBoardKey] || element.sourceBoardKey,
-            targetBoardKey: boardKeyMap[element.targetBoardKey] || element.targetBoardKey
-          })
-        : element
-      );
-      const sourceScroll = sourceCanvas.prototype.scroll || {};
-      const copiedScroll: Record<string, { top: number; bottom: number }> = {};
-      for (const key of Object.keys(sourceScroll)) {
-        const mappedKey = boardKeyMap[key] || key;
-        copiedScroll[mappedKey] = sourceScroll[key];
-      }
-      const copiedPrototype = {
-        startBoardKey: boardKeyMap[sourceCanvas.prototype.startBoardKey] || sourceCanvas.prototype.startBoardKey,
-        hotspots: (sourceCanvas.prototype.hotspots || []).map((hotspot: any) => Object.assign({}, hotspot, {
-          boardKey: boardKeyMap[hotspot.boardKey] || hotspot.boardKey,
-          /* "return" is a sentinel, not a board key: boardKeyMap never has it, so the fallback keeps it */
-          targetBoardKey: boardKeyMap[hotspot.targetBoardKey] || hotspot.targetBoardKey
-        })),
-        scroll: copiedScroll,
-        device: sourceCanvas.prototype.device || { type: "auto", name: "", width: 0, height: 0, background: "#ffffff" }
-      };
-      await projects.update(project.id, {
-        canvas_json: JSON.stringify({ groups: sourceCanvas.groups, designGroups: copiedDesignGroups, elements: copiedElements, prototype: copiedPrototype }),
-        updated_at: createdAt
-      });
-    } catch (error) {
-      /* Never leave a half-copied project behind; blobs are shared with the
-         source, so removing this project's rows is enough. */
-      try { await projects.purge(project.id); } catch (cleanupError) { /* ignore */ }
-      throw error;
-    }
-
-    await events.record(user.id, "project.copied", {
-      source: source.id,
-      id: project.id,
-      name: project.name,
-      designs: designCount,
-      files: fileCount
-    }, now(), project.id, requestMeta(req));
-    const fresh = (await projects.byId(project.id)) as ProjectRow;
     return reply.code(201).send({
-      project: publicProject(fresh, user.id, await projects.fileStats(project.id), false),
-      copied: { designs: designCount, files: fileCount }
+      project: publicProject(copied.project, user.id, await projects.fileStats(copied.project.id), false),
+      copied: copied.copied
     });
   });
 
@@ -1190,38 +873,10 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const found = await projectFor(user.id, req.params.id, "manage");
     if (found.status) return projectFailure(reply, found.status);
     const project = found.project;
-    const body = (req.body || {}) as Record<string, unknown>;
-    let cover = project.cover;
-    if (body.cover !== undefined) {
-      const raw = String(body.cover || "");
-      const preset = ["phone", "web", "system", "brand", "flow", "doc", "folder"].includes(raw);
-      const inline = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw);
-      if (raw && !preset && !inline) return fail(reply, 400, "项目封面必须是预设或 PNG/JPEG/WebP 图片", "bad_cover");
-      if (raw.length > 300_000) return fail(reply, 400, "项目封面图片太大", "cover_too_large");
-      cover = raw;
-    }
-    const approvalEnabled = body.approvalEnabled === undefined
-      ? project.approval_enabled
-      : body.approvalEnabled ? 1 : 0;
-    let canvasJson = project.canvas_json;
-    try {
-      if (body.canvas !== undefined) canvasJson = parseProjectCanvas(body.canvas);
-    } catch (error) {
-      return fail(reply, 400, (error as Error).message, "bad_canvas");
-    }
-    await projects.update(project.id, {
-      name: String(body.name || project.name),
-      type: String(body.type || project.type),
-      folder: String(body.folder || project.folder),
-      cover,
-      canvas_json: canvasJson,
-      category: String(body.category || project.category || "mobile"),
-      approval_enabled: approvalEnabled,
-      updated_at: now()
-    });
-    const fresh = (await projects.byId(project.id)) as ProjectRow;
+    const result = await ctx.projectService.change({ project, patch: (req.body || {}) as Record<string, unknown> });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     return reply.send({
-      project: publicProject(fresh, user.id, await projects.fileStats(project.id), await projects.isStarred(project.id, user.id))
+      project: publicProject(result.value, user.id, await projects.fileStats(project.id), await projects.isStarred(project.id, user.id))
     });
   });
 
@@ -1412,9 +1067,7 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
     const found = await projectFor(user.id, req.params.id, "manage");
     if (found.status) return projectFailure(reply, found.status);
-    const project = found.project;
-    await projects.softDelete(project.id, now(), user.id);
-    await events.record(user.id, "project.deleted", { id: project.id, name: project.name }, now(), project.id, requestMeta(req));
+    await ctx.projectService.remove({ actor: user.id, project: found.project, meta: requestMeta(req) });
     return reply.send({ ok: true });
   });
 

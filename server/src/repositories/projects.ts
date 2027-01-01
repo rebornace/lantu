@@ -389,7 +389,7 @@ export function projectsRepo(db: Db) {
         .selectAll("projects")
         .execute();
     },
-    /* Search only needs names and ids; the full row may carry a large cover. */
+    /* Everything but the cover, which may be large: what search and the API's lists run on. */
     listLiteForUser(userId: string) {
       return db
         .selectFrom("projects")
@@ -406,7 +406,7 @@ export function projectsRepo(db: Db) {
           ])
         )
         .orderBy("projects.updated_at", "desc")
-        .select(["projects.id", "projects.name", "projects.type", "projects.folder", "projects.team_id"])
+        .select(["projects.id", "projects.name", "projects.type", "projects.folder", "projects.team_id", "projects.created_at", "projects.updated_at"])
         .execute();
     },
     /* One project the user may open, with the team role and project role that

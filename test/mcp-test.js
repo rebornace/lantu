@@ -379,6 +379,95 @@ function remoteTool(token) {
     const v1BadStatus = await request("GET", "/api/v1/projects/mcp-proj/comments?status=archived", apiToken);
     const v1EditTheirs = await request("PATCH", "/api/v1/projects/mcp-proj/comments/" + encodeURIComponent(theirsId || ""), writeToken, { body: "想改别人的话" });
 
+    /* A token that stands for the person, with the scopes asked for: making a project is not something a
+       token made for one project can do. The consent flow again, with the owner agreeing. */
+    async function personTokenWith(scopes) {
+      const wanted = scopes.split(" ");
+      const registered = await request("POST", "/oauth/register", "", {
+        client_name: "MCP Test Client (manage)",
+        redirect_uris: ["http://127.0.0.1:19999/callback"]
+      });
+      const personVerifier = crypto.randomBytes(32).toString("base64url");
+      const form = {
+        response_type: "code",
+        client_id: (registered.json && registered.json.client_id) || "",
+        redirect_uri: "http://127.0.0.1:19999/callback",
+        code_challenge: crypto.createHash("sha256").update(personVerifier).digest("base64url"),
+        code_challenge_method: "S256",
+        state: "person-state",
+        scope: scopes
+      };
+      const query = new URLSearchParams(form).toString();
+      await rawRequest("GET", "/oauth/authorize?" + query, { cookie: "yt_session=" + session });
+      const agreed = await rawRequest("POST", "/oauth/authorize/approve", {
+        cookie: "yt_session=" + session,
+        "content-type": "application/json"
+      }, Object.assign({}, form, { scopes: wanted }));
+      const personCode = agreed.json && agreed.json.redirect ? new URL(agreed.json.redirect).searchParams.get("code") : "";
+      const exchanged = await rawRequest("POST", "/oauth/token", {
+        "content-type": "application/x-www-form-urlencoded"
+      }, new URLSearchParams({
+        grant_type: "authorization_code",
+        code: personCode || "",
+        client_id: form.client_id,
+        redirect_uri: form.redirect_uri,
+        code_verifier: personVerifier
+      }).toString());
+      return exchanged.json && exchanged.json.access_token;
+    }
+
+    /* The life of a project through the tools: made, read, changed, copied, starred and removed; and what is
+       refused — a token made for one project cannot make a project, a read-only or write-only token cannot change
+       or remove one, a project without a name. What the tools made is in the page's list and audit as if the
+       page had made it. */
+    const personToken = await personTokenWith("read write manage");
+    const person = as(personToken);
+    const projectMade = await person("create_project", { name: "Agent 新建的项目", category: "web", cover: "web" });
+    const madeId = projectMade.data && projectMade.data.project && projectMade.data.project.id;
+    const projectRead = await person("get_project", { projectId: madeId });
+    const projectChanged = await person("update_project", { projectId: madeId, name: "Agent 改过的项目", folder: "app", approvalEnabled: true });
+    const projectCopied = await person("copy_project", { projectId: "mcp-proj", name: "Agent 复制的项目" });
+    const copyId = projectCopied.data && projectCopied.data.project && projectCopied.data.project.id;
+    const copyDesigns = await person("list_designs", { projectId: copyId });
+    const starred = await person("star_project", { projectId: madeId });
+    const unstarred = await person("unstar_project", { projectId: madeId });
+    const projectRemoved = await person("delete_project", { projectId: copyId });
+    const goneAfter = await person("get_project", { projectId: copyId });
+    const projectTokenMakes = await as(manageToken)("create_project", { name: "不该成功" });
+    const readerChanges = await as(apiToken)("update_project", { name: "不该成功" });
+    const writerRemoves = await as(writeToken)("delete_project", {});
+    const nameless = await person("create_project", {});
+    const v1PersonList = await request("GET", "/api/v1/projects", personToken);
+    const v1ProjectTokenMakes = await request("POST", "/api/v1/projects", manageToken, { name: "不该成功" });
+    const v1ProjectTokenChanges = await request("PATCH", "/api/v1/projects/mcp-proj", manageToken, { name: "项目管理员改的名字" });
+    const v1ReaderChanges = await request("PATCH", "/api/v1/projects/mcp-proj", apiToken, { name: "不该成功" });
+    const v1WriterRemoves = await request("DELETE", "/api/v1/projects/mcp-proj", writeToken);
+    const v1BadCover = await request("POST", "/api/v1/projects", personToken, { name: "坏封面", cover: "https://example.com/a.png" });
+    const v1Nameless = await request("POST", "/api/v1/projects", personToken, { name: "  " });
+    await request("PATCH", "/api/projects/mcp-proj", session, { name: "MCP 项目" });
+    const pageList = await request("GET", "/api/projects", session);
+    const pageAudit = await request("GET", "/api/teams/" + owner.json.team.id + "/audit?limit=200", session);
+
+    results.projectLife = {
+      made: { isError: projectMade.isError, text: projectMade.isError ? projectMade.text : "" },
+      changed: projectChanged.isError ? projectChanged.text : "",
+      copied: projectCopied.isError ? projectCopied.text : "",
+      removed: projectRemoved.isError ? projectRemoved.text : "",
+      projectTokenMakes: projectTokenMakes.text,
+      readerChanges: readerChanges.text,
+      writerRemoves: writerRemoves.text,
+      nameless: nameless.text,
+      v1: {
+        personList: v1PersonList.status,
+        projectTokenMakes: v1ProjectTokenMakes.status,
+        projectTokenChanges: v1ProjectTokenChanges.status,
+        readerChanges: v1ReaderChanges.status,
+        writerRemoves: v1WriterRemoves.status,
+        badCover: v1BadCover.status,
+        nameless: v1Nameless.status
+      }
+    };
+
     results.commentLife = {
       made: { isError: made.isError, text: made.isError ? made.text : "", status: mine && mine.status },
       editTheirs: editTheirs.text,
@@ -392,7 +481,7 @@ function remoteTool(token) {
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
         init.result.protocolVersion === "2024-11-05",
-      toolList: ["list_projects", "get_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
+      toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer"]
         .every((name) => toolNames.includes(name)),
       listProjects: projects && projects.projects && projects.projects[0] && projects.projects[0].id === "mcp-proj",
@@ -478,7 +567,39 @@ function remoteTool(token) {
         Boolean(reviewerTold.json) &&
         reviewerTold.json.notifications.some((item) => item.kind === "comment.mentioned" && item.payload.commentId === mineId) &&
         !reviewerTold.json.notifications.some((item) => item.kind === "comment.created" && item.payload && item.payload.commentId === mineId) &&
-        reviewerTold.json.notifications.some((item) => item.kind === "comment.review" && item.payload.commentId === mineId)
+        reviewerTold.json.notifications.some((item) => item.kind === "comment.review" && item.payload.commentId === mineId),
+      projectMade: !projectMade.isError && Boolean(madeId) && madeId !== "mcp-proj" &&
+        projectMade.data.project.name === "Agent 新建的项目" && projectMade.data.project.category === "web" &&
+        projectMade.data.project.cover === "web" && projectMade.data.project.teamId === owner.json.team.id &&
+        projectMade.data.project.approvalEnabled === false,
+      projectRead: !projectRead.isError && projectRead.data.project.id === madeId && projectRead.data.project.name === "Agent 新建的项目" &&
+        Array.isArray(projectRead.data.project.canvas.groups),
+      projectChanged: !projectChanged.isError && projectChanged.data.project.name === "Agent 改过的项目" &&
+        projectChanged.data.project.folder === "app" && projectChanged.data.project.approvalEnabled === true &&
+        projectChanged.data.project.category === "web",
+      projectCopied: !projectCopied.isError && Boolean(copyId) && copyId !== "mcp-proj" &&
+        projectCopied.data.project.name === "Agent 复制的项目" && projectCopied.data.copied.designs === 2 &&
+        copyDesigns.data && copyDesigns.data.designs.length === 2,
+      projectStarred: !starred.isError && starred.data.starred === true && !unstarred.isError && unstarred.data.starred === false,
+      projectRemoved: !projectRemoved.isError && projectRemoved.data.ok === true && projectRemoved.data.retentionDays === 30 &&
+        goneAfter.isError && goneAfter.text.includes("项目不存在"),
+      onlyAPersonMakes: projectTokenMakes.isError && projectTokenMakes.text.includes("账号级") &&
+        v1ProjectTokenMakes.status === 403 && v1ProjectTokenMakes.json.error.code === "project_token",
+      projectKeptFromOthers: readerChanges.isError && readerChanges.text.includes("管理权限") &&
+        writerRemoves.isError && writerRemoves.text.includes("管理权限") &&
+        v1ReaderChanges.status === 403 && v1WriterRemoves.status === 403 &&
+        v1ProjectTokenChanges.status === 200 && v1ProjectTokenChanges.json.project.name === "项目管理员改的名字",
+      namelessRefused: nameless.isError && nameless.text.includes("name") &&
+        v1Nameless.status === 400 && v1Nameless.json.error.code === "bad_name" &&
+        v1BadCover.status === 400 && v1BadCover.json.error.code === "bad_cover",
+      projectListedForAPerson: v1PersonList.status === 200 &&
+        v1PersonList.json.projects.some((item) => item.id === madeId && item.teamId === owner.json.team.id) &&
+        v1PersonList.json.projects.some((item) => item.id === "mcp-proj"),
+      projectToolsToldThePage: pageList.json.projects.some((item) => item.id === madeId && item.name === "Agent 改过的项目" && item.approvalEnabled === true) &&
+        !pageList.json.projects.some((item) => item.id === copyId) &&
+        Boolean(pageAudit.json) && pageAudit.json.events.some((item) => item.kind === "project.created" && item.projectId === madeId) &&
+        pageAudit.json.events.some((item) => item.kind === "project.copied" && item.projectId === copyId && item.payload.source === "mcp-proj") &&
+        pageAudit.json.events.some((item) => item.kind === "project.deleted" && item.projectId === copyId)
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);
   } catch (error) {
