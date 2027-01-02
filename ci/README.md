@@ -133,7 +133,29 @@ https://jenkins.example.com/generic-webhook-trigger/invoke?token=<token>
 
 Pipeline 会执行 `lantu pull`，检查 manifest，并归档 `design-export/**`。
 
-## 4. 安全建议
+## 4. 实现验证（GitHub Action）
+
+`ci/verify-implementation.yml` 演示了「构建/预览 → 截图 → 蓝兔对比设计稿 → 失败则阻断」的闭环。复制到前端仓库的 `.github/workflows/lantu-verify.yml`，准备：
+
+| Secret | 值 |
+|---|---|
+| `LANTU_BASE` | `https://design.example.com` |
+| `LANTU_TOKEN` | 只读项目 Token（`ytk_...`） |
+| `LANTU_PROJECT` | 项目 id |
+| `LANTU_DESIGN` | 设计稿 id |
+
+工作流会安装 Playwright Chromium，对 `preview_url`（`workflow_dispatch` 输入）截图，然后调用 `POST /api/v1/projects/:id/designs/:designId/verify` 上传截图；阈值默认 `0.02`，并检查宽高比。`check.ok` 为假时任务失败；无论成功失败都会上传 `implementation.png` 与 `lantu-verify.json` 作为 artifact。也可以通过 `board` 输入指定画板，用仓库变量 `VIEWPORT` 调整视口（默认 `390,844`）。
+
+需要同步设计 token 时，用账号级 Token 在 CI 中导出：
+
+```bash
+curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
+  "$LANTU_BASE/api/v1/resources/export?format=css&download=1" -o lantu-tokens.css
+```
+
+`format` 可选 `dtcg`、`css`、`tailwind` 或 `json`；不加 `download=1` 时返回包含 `content`、`fileName`、`totals` 等字段的 JSON。
+
+## 5. 安全建议
 
 - CI Token 用只读/下载权限，不要给 `write`；
 - `GITHUB_TOKEN` 只放在 relay，不要放进 Lantu；
@@ -142,7 +164,7 @@ Pipeline 会执行 `lantu pull`，检查 manifest，并归档 `design-export/**`
 - 定期轮换 Token / relay secret；
 - 不要把 `design-export` 里的评论/标注内容提交到公开仓库。
 
-## 5. 本地测试
+## 6. 本地测试
 
 ```bash
 node test/ci-relay-test.js

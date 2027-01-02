@@ -291,6 +291,74 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "get_design_context",
+    title: "Get design context",
+    description: "Read a compact, budgeted brief of one design for an agent: boards, text with styles, real tokens, comments, optional prototype and layers. Trims the biggest sections to fit maxTokens and reports truncated/counts. Deterministic; no model is called.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        maxTokens: { type: "integer", minimum: 256, maximum: 32000, description: "Approximate token budget; default 4000." },
+        resources: { type: "string", description: "Comma-separated sections: boards,text,tokens,comments,prototype,layers. Default boards,text,tokens,comments." },
+        boardIndex: { type: "integer", minimum: 0, description: "Only this board's boards, text, comments and layers." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_design_changes",
+    title: "Get design changes",
+    description: "Semantic diff of a design between two versions or a version and the current design: board metadata, layer field changes, added/removed layers and design token changes. Defaults to the latest archived version versus the current design.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        from: { type: "string", description: "Version number or current; leave out for the latest archived version." },
+        to: { type: "string", description: "Version number or current; default current." },
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Maximum detail items per list; default 100." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "render_design",
+    title: "Render design board",
+    description: "Render one design board to PNG for visual checks: returns base64 (up to 8 MB) with its contentPath and dimensions. Works from the board's preview image without Chromium; vector-only boards need a server renderer. Needs read scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        boardIndex: { type: "integer", minimum: 0, description: "Artboard index; default 0." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "compare_screenshot",
+    title: "Compare implementation screenshot",
+    description: "Compare an implementation screenshot with a design board and return mismatch ratio, difference box, busiest diff regions and whether the aspect ratio matched. Give screenshotBase64 (up to 8 MB) or screenshotUrl. The check passes only when both the mismatch threshold and aspect ratio match. Read-only; no model is called.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        boardIndex: { type: "integer", minimum: 0, description: "Artboard index; default 0." },
+        screenshotBase64: { type: "string", description: "Implementation screenshot bytes in base64 (data URL prefix allowed); give this or screenshotUrl." },
+        screenshotUrl: { type: "string", description: "URL for the server to fetch the screenshot from; private addresses follow WEBHOOK_ALLOW_PRIVATE." },
+        threshold: { type: "number", minimum: 0, maximum: 1, description: "Allowed ratio of differing pixels; default 0.02." },
+        tolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel colour tolerance; default 24." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: "list_comments",
     title: "List comments",
     description: "List comments in a project: all of them, or only those with a status (open, resolved, approved) or on one design, and at most the newest N.",
@@ -617,6 +685,31 @@ const TOOLS = [
       type: "object",
       properties: {
         teamId: { type: "string", description: "Leave out for every team." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "export_design_tokens",
+    title: "Export design tokens",
+    description: "Export the account's real design tokens as W3C Design Tokens (dtcg), CSS variables, a Tailwind theme extension or plain JSON. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        format: { type: "string", enum: ["dtcg", "css", "tailwind", "json"], description: "Output format; default dtcg." },
+        teamId: { type: "string", description: "Only this team's projects; leave out for all accessible projects." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_component_usage",
+    title: "Get component usage and coverage",
+    description: "Team component library coverage against code maps: confirmed components, mapped/unmapped counts, orphan code maps, and each confirmed component's usage across designs and projects. Needs an account-level token.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." }
       }
     },
     annotations: { readOnlyHint: true }
@@ -1724,6 +1817,43 @@ async function callTool(api, name, args) {
     const payload = await api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/delivery");
     return payload.delivery;
   }
+  if (name === "get_design_context") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams();
+    for (const key of ["maxTokens", "resources", "boardIndex"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/context" + (query ? "?" + query : ""));
+  }
+  if (name === "get_design_changes") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams();
+    for (const key of ["from", "to", "limit"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/changes" + (query ? "?" + query : ""));
+  }
+  if (name === "render_design") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams({ as: "base64" });
+    if (input.boardIndex !== undefined && input.boardIndex !== null) params.set("boardIndex", String(input.boardIndex));
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/render?" + params.toString());
+  }
+  if (name === "compare_screenshot") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const body = {};
+    for (const key of ["boardIndex", "screenshotBase64", "screenshotUrl", "threshold", "tolerance"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") body[key] = input[key];
+    }
+    const payload = await api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/verify", { method: "POST", body });
+    return payload.check;
+  }
   if (name === "list_comments") {
     const projectId = await resolveProjectId(api, input);
     const limit = Math.max(1, Math.min(500, Number(input.limit) || 100));
@@ -1867,6 +1997,19 @@ async function callTool(api, name, args) {
     if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
     const text = query.toString();
     return api.request("/api/v1/resources" + (text ? "?" + text : ""));
+  }
+  if (name === "export_design_tokens") {
+    const query = new URLSearchParams();
+    if (input.format !== undefined) query.set("format", String(input.format));
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/resources/export" + (text ? "?" + text : ""));
+  }
+  if (name === "get_component_usage") {
+    const query = new URLSearchParams();
+    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    const text = query.toString();
+    return api.request("/api/v1/components/usage" + (text ? "?" + text : ""));
   }
   if (name === "list_account_tokens") return api.request("/api/v1/tokens");
   if (name === "create_account_token") {
@@ -2229,7 +2372,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_delivery, get_design; search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verify an implementation against a board, export_design_tokens turns real tokens into DTCG/CSS/Tailwind/JSON and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

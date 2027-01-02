@@ -623,6 +623,134 @@ export function createComponentService(deps: {
     return { ok: true, value: { ok: true, key } };
   }
 
+  /* Coverage of the team's component library against its code maps, and where each confirmed component is used. */
+  async function usage(userId: string, rawTeamId = ""): Promise<ComponentResult<Record<string, unknown>>> {
+    if (!userId) return refused(401, "unauthorized", "需要先登录");
+    const listResult = await list(userId, rawTeamId);
+    if (!listResult.ok) return listResult;
+    const value = listResult.value as Record<string, any>;
+    const mapsResult = await listCodeMaps(userId, rawTeamId);
+    if (!mapsResult.ok) return mapsResult;
+    const maps = mapsResult.value.maps;
+    const candidates: any[] = Array.isArray(value.candidates) ? value.candidates : [];
+    const byCandidateKey = new Map<string, PublicCodeMap>();
+    const byHash = new Map<string, PublicCodeMap>();
+    for (const map of maps) {
+      if (!byHash.has(map.structureHash)) byHash.set(map.structureHash, map);
+      if (map.candidateKey && !byCandidateKey.has(map.candidateKey)) byCandidateKey.set(map.candidateKey, map);
+    }
+    const mapOf = (candidate: any): PublicCodeMap | null =>
+      (candidate.key && byCandidateKey.get(candidate.key)) ||
+      (candidate.structureHash && byHash.get(candidate.structureHash)) ||
+      null;
+    const candidateByKey = new Map<string, any>();
+    for (const candidate of candidates) candidateByKey.set(candidate.key, candidate);
+    const groupByKey = new Map<string, any>();
+    const groups = (Array.isArray(value.groups) ? value.groups : []).map((group: any) => {
+      const keys: string[] = Array.isArray(group.members) ? group.members.map(String) : [];
+      keys.forEach((key) => groupByKey.set(key, group));
+      const members = keys.map((key) => candidateByKey.get(key)).filter(Boolean);
+      const confirmedMembers = members.filter((candidate) => candidate.confirmed);
+      const mappedMembers = confirmedMembers.filter((candidate) => Boolean(mapOf(candidate)));
+      return {
+        key: String(group.key || ""),
+        name: String(group.name || ""),
+        source: String(group.source || "manual"),
+        keys,
+        members: members.length,
+        confirmed: confirmedMembers.length,
+        mapped: mappedMembers.length,
+        unmapped: confirmedMembers.length - mappedMembers.length
+      };
+    });
+    const confirmed = candidates.filter((candidate) => candidate.confirmed);
+    const summarize = (candidate: any) => {
+      const map = mapOf(candidate);
+      const group = groupByKey.get(candidate.key);
+      const sourceList: any[] = Array.isArray(candidate.sources) ? candidate.sources : [];
+      return {
+        key: candidate.key,
+        name: candidate.name,
+        confidence: candidate.confidence,
+        structureHash: candidate.structureHash,
+        size: candidate.size || null,
+        occurrences: Number(candidate.occurrences || 0),
+        uniqueProjects: Number(candidate.uniqueProjects || 0),
+        uniqueDesigns: Number(candidate.uniqueDesigns || 0),
+        sourceCount: sourceList.length,
+        sources: sourceList.slice(0, 20).map((source) => ({
+          projectId: source.projectId,
+          projectName: source.projectName,
+          designId: source.designId,
+          designName: source.designName,
+          boardIndex: source.boardIndex,
+          boardName: source.boardName,
+          layerIndex: source.layerIndex,
+          layerName: source.layerName,
+          x: source.x,
+          y: source.y,
+          w: source.w,
+          h: source.h
+        })),
+        tokens: {
+          colors: (candidate.tokens && candidate.tokens.colors || []).slice(0, 12),
+          fonts: (candidate.tokens && candidate.tokens.fonts || []).slice(0, 6),
+          radii: (candidate.tokens && candidate.tokens.radii || []).slice(0, 6),
+          shadows: (candidate.tokens && candidate.tokens.shadows || []).slice(0, 4)
+        },
+        confirmed: Boolean(candidate.confirmed),
+        mapped: Boolean(map),
+        group: group ? { key: String(group.key || ""), name: String(group.name || ""), source: String(group.source || "manual") } : null,
+        codeMap: map ? {
+          componentName: map.componentName,
+          targets: Object.keys(map.targets || {}),
+          figmaUrl: map.figmaUrl || null,
+          updatedAt: map.updatedAt
+        } : null
+      };
+    };
+    const mappedCandidates = confirmed.filter((candidate) => Boolean(mapOf(candidate)));
+    const mappedCount = mappedCandidates.length;
+    const unmappedConfirmed = confirmed.filter((candidate) => !mapOf(candidate));
+    const confirmedKeys = new Set(confirmed.map((candidate) => candidate.key));
+    const confirmedHashes = new Set(confirmed.map((candidate) => candidate.structureHash).filter(Boolean));
+    const orphanCodeMaps = maps
+      .filter((map) => !(map.candidateKey && confirmedKeys.has(map.candidateKey)) && !confirmedHashes.has(map.structureHash))
+      .map((map) => ({ structureHash: map.structureHash, componentName: map.componentName, candidateKey: map.candidateKey }));
+    const components = confirmed
+      .map(summarize)
+      .sort((a, b) => b.occurrences - a.occurrences || String(a.name).localeCompare(String(b.name), "zh-CN"));
+    const totalOccurrences = confirmed.reduce((sum, candidate) => sum + Number(candidate.occurrences || 0), 0);
+    const mappedOccurrences = mappedCandidates.reduce((sum, candidate) => sum + Number(candidate.occurrences || 0), 0);
+    return {
+      ok: true,
+      value: {
+        generatedAt: now(),
+        shared: Boolean(value.shared),
+        canEdit: Boolean(value.canEdit),
+        projects: value.projects || [],
+        stats: value.stats || null,
+        summary: {
+          candidates: candidates.length,
+          confirmed: confirmed.length,
+          mapped: mappedCount,
+          unmapped: unmappedConfirmed.length,
+          coverage: confirmed.length ? Math.round((mappedCount / confirmed.length) * 10000) / 10000 : 0,
+          occurrences: totalOccurrences,
+          mappedOccurrences,
+          occurrenceCoverage: totalOccurrences ? Math.round((mappedOccurrences / totalOccurrences) * 10000) / 10000 : 0,
+          groups: groups.length,
+          codeMaps: maps.length,
+          orphanCodeMaps: orphanCodeMaps.length
+        },
+        components,
+        groups,
+        unmapped: unmappedConfirmed.map(summarize),
+        orphanCodeMaps
+      }
+    };
+  }
+
   return {
     list,
     preview,
@@ -635,7 +763,8 @@ export function createComponentService(deps: {
     saveCodeMap,
     deleteCodeMap,
     importCodeConnect,
-    deleteGroup
+    deleteGroup,
+    usage
   };
 }
 

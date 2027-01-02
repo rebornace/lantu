@@ -5,6 +5,7 @@ import { now } from "../../db";
 import { hasScope } from "../../services/access-tokens";
 import { SliceError } from "../../services/slices";
 import { BASE64_MAX_BYTES } from "../../services/files";
+import { VISUAL_MAX_IMAGE_BYTES } from "../../services/visual-check";
 import type { Context } from "../../context";
 import type { ProjectRow } from "../../types";
 import type { ApiShared } from "./shared";
@@ -40,6 +41,75 @@ export function apiDesignRoutes(app: FastifyInstance, ctx: Context, shared: ApiS
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     return reply.header("cache-control", "no-store").send(result.value);
   });
+
+  app.get<{ Params: { id: string; designId: string }; Querystring: { maxTokens?: string; resources?: string; boardIndex?: string } }>("/api/v1/projects/:id/designs/:designId/context", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const result = await ctx.agentContextService.designContext(found.project, req.params.designId, {
+      maxTokens: req.query.maxTokens,
+      resources: req.query.resources,
+      boardIndex: req.query.boardIndex
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { id: string; designId: string }; Querystring: { from?: string; to?: string; limit?: string } }>("/api/v1/projects/:id/designs/:designId/changes", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const result = await ctx.agentContextService.designChanges(found.project, req.params.designId, {
+      from: req.query.from,
+      to: req.query.to,
+      limit: req.query.limit
+    });
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.get<{ Params: { id: string; designId: string }; Querystring: { boardIndex?: string; as?: string } }>("/api/v1/projects/:id/designs/:designId/render", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const result = await ctx.visualCheckService.renderBoard(found.project, req.params.designId, req.query.boardIndex);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    if (req.query.as === "base64") {
+      if (result.value.bytes.length > BASE64_MAX_BYTES) {
+        return fail(reply, 413, "渲染图片太大，不能作为 base64 返回，请直接下载", "too_large_for_base64");
+      }
+      return reply.header("cache-control", "no-store").send({
+        mime: "image/png",
+        boardIndex: result.value.boardIndex,
+        boardName: result.value.boardName,
+        width: result.value.width,
+        height: result.value.height,
+        contentPath: "/api/v1/projects/" + encodeURIComponent(found.project.id) + "/designs/" + encodeURIComponent(decodeURIComponent(req.params.designId)) + "/render?boardIndex=" + result.value.boardIndex,
+        contentBase64: result.value.bytes.toString("base64")
+      });
+    }
+    return reply
+      .header("content-type", "image/png")
+      .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent(result.value.boardName || "design") + ".png")
+      .header("cache-control", "private, max-age=300")
+      .send(result.value.bytes);
+  });
+
+  app.post<{ Params: { id: string; designId: string }; Body: Record<string, unknown> }>(
+    "/api/v1/projects/:id/designs/:designId/verify",
+    { bodyLimit: Math.ceil(VISUAL_MAX_IMAGE_BYTES * 1.4) + 262144 },
+    async (req, reply) => {
+      const found = await projectFor(req, reply, req.params.id);
+      if (!found) return;
+      const body = (req.body || {}) as Record<string, unknown>;
+      const result = await ctx.visualCheckService.compare(found.project, req.params.designId, {
+        boardIndex: body.boardIndex,
+        screenshotBase64: body.screenshotBase64,
+        screenshotUrl: body.screenshotUrl,
+        threshold: body.threshold,
+        tolerance: body.tolerance
+      });
+      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+      return reply.header("cache-control", "no-store").send({ check: result.value });
+    }
+  );
 
   app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);

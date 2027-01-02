@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { bearerToken, fail, requestMeta } from "../../http";
 import { TEAM_RANK } from "../../services/folders";
 import { TRASH_RETENTION_DAYS } from "../../services/project-purge";
+import { formatDesignTokens } from "../../services/token-formats";
 import type { Context } from "../../context";
 import type { ApiShared } from "./shared";
 
@@ -155,6 +156,22 @@ export function apiWorkspaceRoutes(app: FastifyInstance, ctx: Context, shared: A
     const token = await personToken(req, reply);
     if (!token) return;
     return reply.send(await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim()));
+  });
+
+  app.get<{ Querystring: { teamId?: string; format?: string; download?: string } }>("/api/v1/resources/export", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const resources = await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim());
+    const result = formatDesignTokens(resources.tokens, req.query.format || "dtcg", resources.projects, resources.generatedAt);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    if (String(req.query.download || "") === "1") {
+      return reply
+        .header("content-type", result.value.mime + "; charset=utf-8")
+        .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(result.value.fileName))
+        .header("cache-control", "no-store")
+        .send(result.value.content);
+    }
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   /* A person's inbox, for an agent that watches comments, reviews and join requests. */

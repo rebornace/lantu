@@ -138,6 +138,12 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `get_design_summary` | read | Design summary: boards, delivery checklist, comment and component counts |
 | `get_design` | read | Full design JSON (may be large) |
 | `get_delivery` | read | Full delivery data (may be large) |
+| `get_design_context` | read | A compact, budgeted brief of one design for an agent: boards, text styles, real tokens, comments and prototype; returns `estimatedTokens`, `truncated` and full counts |
+| `get_design_changes` | read | Semantic design diff: board metadata, layer field changes, text styles and design token changes; defaults to the latest archived version versus the current design |
+| `render_design` | read | Render a design board to PNG (up to 8 MB, with `contentPath` and dimensions); works from the preview image without Chromium |
+| `compare_screenshot` | read | Implementation verification: compare an implementation screenshot (base64 or URL, up to 8 MB) with a board and return mismatch ratio, difference box, busiest regions and aspect-ratio match; `ok` requires both the threshold and aspect ratio to pass |
+| `export_design_tokens` | read | Export the account's real design tokens as DTCG / CSS variables / Tailwind theme / JSON, returning file name, MIME type and content (needs an account-level token) |
+| `get_component_usage` | read | Component library coverage: confirmed components with usage sources and groups, mapped/unmapped counts, occurrence-weighted coverage and orphan code maps (needs an account-level token) |
 | `list_comments` | read | Project comments: all of them, or only those with a status (open / resolved / approved) or on one design; at most the newest N |
 | `get_components` | read | Confirmed component list |
 | `list_files` | read | Original file list |
@@ -194,6 +200,13 @@ Team tools all need an account-level token. Ordinary reads (team list, details, 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
 
 When a tool fails, the first text block is the error message and the second is JSON with `error`, `code` and `status` (for example `forbidden`, `not_found`, `project_token`, `bad_role`), so an agent can tell a missing permission from bad arguments or a missing target.
+
+### Suggested agent workflow
+
+- Start with `get_design_context` (with a `maxTokens` budget) for a compact brief; call `get_design` / `get_delivery` only when specific details are needed.
+- After a design changes, read only the semantic delta with `get_design_changes` (text, colours, layers, tokens) instead of reloading the whole payload.
+- To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly.
+- For design-system sync, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind / JSON) and check coverage with `get_component_usage`.
 
 ## Security notes
 

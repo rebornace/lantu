@@ -84,6 +84,14 @@ export function apiComponentRoutes(app: FastifyInstance, ctx: Context, shared: A
     return reply.send(result.value);
   });
 
+  app.get<{ Querystring: { teamId?: string } }>("/api/v1/components/usage", async (req, reply) => {
+    const token = await personToken(req, reply);
+    if (!token) return;
+    const result = await ctx.componentService.usage(token.user_id, String(req.query.teamId || "").trim());
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
   app.get<{ Querystring: { teamId?: string; q?: string; limit?: string; offset?: string } }>("/api/v1/components/code-maps", async (req, reply) => {
     const token = await personToken(req, reply);
     if (!token) return;

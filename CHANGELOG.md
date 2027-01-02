@@ -25,6 +25,9 @@
 - 设计稿、项目 API Token 与项目 Webhook 的页面路由收进服务层（`services/designs.ts`、`services/project-tokens.ts`、`services/project-webhooks.ts`），页面、v1 API、插件与 MCP 共用校验、通知、Webhook 与审计；项目审计要求 `manage` scope 且为项目管理员，团队管理类读取要求 `team` scope 且为管理员，自己退出项目接受 `write` 或 `manage` scope。
 - `list_component_library` 与 `GET /api/v1/components` 增加分页与过滤：默认每页 50 个候选（最多 200），`q` 按名称或 key 过滤，返回 `total`、`limit`、`offset`、`hasMore`。
 - 蓝湖与 Figma 的外部导入明确保留在页面侧，凭证不经过 MCP，文档已说明边界。
+- Agent Context 与语义 Diff：新增 `GET /api/v1/projects/:id/designs/:designId/context` 与 `…/changes` 及 MCP 工具 `get_design_context`、`get_design_changes`；上下文按 `maxTokens` 预算裁剪画板/文字/真实 token/评论/原型（考虑中日韩字符密度，`boardIndex` 同时限定 token 与计数），diff 输出画板、图层字段、文字样式和 token 的增删改。
+- 实现验证闭环：新增画板渲染与截图对比接口 `GET …/designs/:designId/render`、`POST …/designs/:designId/verify` 及 MCP 工具 `render_design`、`compare_screenshot`；无需 Chromium 即可从设计稿预览图渲染基线，返回差异比例、差异包围盒、高差异区域和宽高比检查；截图 URL 复用 SSRF 防护并按 8 MB 流式截断，验证接口单独放宽请求体上限并限流，`ci/verify-implementation.yml` 提供 GitHub Action 示例。
+- 设计系统 ↔ 代码：新增 `GET /api/v1/resources/export`（DTCG / CSS 变量 / Tailwind 主题 / JSON，支持 `download=1`）与 `GET /api/v1/components/usage`（组件覆盖率、使用来源、分组、未映射组件、按使用次数加权覆盖率与未关联 Code Map），并新增 MCP 工具 `export_design_tokens`、`get_component_usage`。
 - 拆分 v1 API 路由：`server/src/routes/api.ts` 只保留注册，按领域拆为 `routes/api/` 下的共享访问层、项目、设计稿/切图、评论、文件、项目设置、组件库、团队、工作区、账号、插件、文档与 MCP 模块。
 - MCP 工具失败时除错误消息外，第二段文本返回 `{ error, code, status }` JSON 便于 Agent 判断权限、参数或目标问题；`list_projects` 与 `list_component_code_maps` 增加分页（默认 100/50，最大 500/200）与 `total`、`hasMore`，代码映射支持 `q` 过滤。
 - 组件库页面改为每次显示 60 组并支持「显示更多」，筛选条件变化时自动回到第一页，避免候选很多时一次渲染全部卡片。

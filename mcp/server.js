@@ -55,7 +55,7 @@ async function request(pathname, options) {
     method,
     headers,
     body,
-    signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined
+    signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(120000) : undefined
   });
   const text = await response.text();
   let payload = null;

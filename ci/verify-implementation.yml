@@ -1,0 +1,118 @@
+# Copy this file to .github/workflows/lantu-verify.yml in the frontend repo.
+#
+# Captures a screenshot of the running implementation and asks Lantu to compare
+# it with a design board. The preview app should already be reachable at
+# PREVIEW_URL (dev server started in an earlier step, or a deployed preview).
+#
+# Repository secrets:
+#   LANTU_BASE       e.g. https://design.example.com
+#   LANTU_TOKEN      project token with read scope (ytk_...)
+#   LANTU_PROJECT    project id
+#   LANTU_DESIGN     design id
+#   PREVIEW_URL      page to screenshot (optional if passed as an input)
+#
+# Optional repository variable:
+#   VIEWPORT         browser viewport size, default 390,844 (mobile design)
+
+name: Lantu visual verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      design:
+        description: Lantu design id (defaults to the LANTU_DESIGN secret)
+        required: false
+        default: ""
+      preview_url:
+        description: Implementation page URL
+        required: true
+      board:
+        description: Design board index
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium --with-deps
+
+      - name: Screenshot implementation
+        env:
+          PREVIEW_URL: ${{ inputs.preview_url || secrets.PREVIEW_URL }}
+          VIEWPORT: ${{ vars.VIEWPORT || '390,844' }}
+        run: |
+          npx playwright screenshot --viewport-size="$VIEWPORT" --wait-for-timeout=1000 "$PREVIEW_URL" implementation.png
+
+      - name: Compare with the design in Lantu
+        env:
+          LANTU_BASE: ${{ secrets.LANTU_BASE }}
+          LANTU_TOKEN: ${{ secrets.LANTU_TOKEN }}
+          LANTU_PROJECT: ${{ secrets.LANTU_PROJECT }}
+          LANTU_DESIGN: ${{ inputs.design || secrets.LANTU_DESIGN }}
+          BOARD: ${{ inputs.board }}
+        run: |
+          node - <<'NODE'
+          const fs = require("fs");
+          const base = String(process.env.LANTU_BASE || "").replace(/\/+$/, "");
+          const project = process.env.LANTU_PROJECT;
+          const design = process.env.LANTU_DESIGN;
+          const board = Number(process.env.BOARD || 0);
+          if (!base || !process.env.LANTU_TOKEN || !project || !design) {
+            console.error("Set LANTU_BASE, LANTU_TOKEN, LANTU_PROJECT and LANTU_DESIGN (secret or input).");
+            process.exit(2);
+          }
+          (async () => {
+            const screenshotBase64 = fs.readFileSync("implementation.png").toString("base64");
+            const response = await fetch(
+              `${base}/api/v1/projects/${encodeURIComponent(project)}/designs/${encodeURIComponent(design)}/verify`,
+              {
+                method: "POST",
+                headers: {
+                  authorization: `Bearer ${process.env.LANTU_TOKEN}`,
+                  "content-type": "application/json"
+                },
+                body: JSON.stringify({ boardIndex: board, screenshotBase64, threshold: 0.02 })
+              }
+            );
+            const payload = await response.json().catch(() => null);
+            if (!response.ok) {
+              console.error(payload && payload.error ? payload.error : `HTTP ${response.status}`);
+              process.exit(1);
+            }
+            const check = payload.check;
+            fs.writeFileSync("lantu-verify.json", JSON.stringify(check, null, 2));
+            console.log(JSON.stringify({
+              ok: check.ok,
+              diffRatio: check.diffRatio,
+              aspectMatched: check.dimensions && check.dimensions.aspectMatched,
+              differenceBox: check.differenceBox,
+              regions: (check.regions || []).slice(0, 5)
+            }, null, 2));
+            if (!check.ok) process.exit(1);
+          })().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Upload verification result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantu-visual-check
+          path: |
+            implementation.png
+            lantu-verify.json

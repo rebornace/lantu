@@ -164,6 +164,7 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
+| GET | `/api/v1/resources/export` | 导出设计 token（`format=dtcg|css|tailwind|json`，`download=1` 直接下载文件；账号级 Token） |
 | GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token；`teamId` 过滤团队，`q` 按名称或 key 过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore`） |
 | GET | `/api/v1/components/preview/:key` | 组件候选真实像素预览 PNG；`as=base64` 返回 JSON |
 | POST | `/api/v1/components/feedback` | 忽略 / 恢复组件候选（只影响本人；需 write 权限） |
@@ -171,6 +172,7 @@ Authorization: Bearer ytk_xxx
 | POST / DELETE | `/api/v1/components/groups`、`/api/v1/components/groups/:key` | 创建组件分组 / 拆分分组（需 write 权限） |
 | POST | `/api/v1/components/groups/suggested` | 把同名同尺寸建议保存为团队分组（需 write 权限） |
 | GET | `/api/v1/components/code-maps` | 组件代码映射列表（账号级 Token）；`q` 按组件名或结构哈希过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore` |
+| GET | `/api/v1/components/usage` | 组件覆盖率：已确认组件、使用来源与分组、已映射/未映射、按使用次数加权覆盖率与未关联 Code Map（账号级 Token） |
 | GET | `/api/v1/components/code-maps/export` | 导出 Code Connect 文件与映射清单 ZIP |
 | PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | 创建或更新 / 删除组件代码映射（需 write 权限） |
 | POST | `/api/v1/components/code-maps/import` | 解析 Code Connect 文件，不保存（需 write 权限） |
@@ -196,6 +198,10 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/projects/:id/designs` | 设计稿列表 |
 | POST | `/api/v1/projects/:id/designs` | 导入/覆盖设计稿（需 write 权限） |
 | GET / DELETE | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON / 删除设计稿（需 write 权限，历史版本一并删除） |
+| GET | `/api/v1/projects/:id/designs/:designId/context` | Agent 精简设计上下文（`maxTokens`、`resources`、`boardIndex`） |
+| GET | `/api/v1/projects/:id/designs/:designId/changes` | 设计稿语义 diff（`from`、`to`、`limit`） |
+| GET | `/api/v1/projects/:id/designs/:designId/render` | 画板渲染为 PNG；`as=base64` 返回 JSON |
+| POST | `/api/v1/projects/:id/designs/:designId/verify` | 实现截图与设计稿画板对比验证（返回差异比例、区域与宽高比检查） |
 | GET | `/api/v1/projects/:id/audit` | 项目访问审计（需 manage 权限且为项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |

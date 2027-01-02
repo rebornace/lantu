@@ -76,6 +76,7 @@ export function apiDocsRoutes(app: FastifyInstance) {
         "/api/v1/trash/{id}": { delete: { summary: "彻底删除回收站里的项目，文件一并删除，不可恢复（账号级 Token，需 manage 权限）", parameters: [idParam], responses: { "200": { description: "已删除，带删掉的文件数" }, "404": { description: "回收站里没有这个项目" } } } },
         "/api/v1/search": { get: { summary: "搜索：项目名，设计稿的名、画板、图层、文字和颜色，结果带命中的行；项目 Token 只搜它所属的项目，账号级 Token 搜能打开的全部项目", parameters: [{ name: "q", in: "query", required: true, schema: { type: "string" } }, { name: "projectId", in: "query", schema: { type: "string" }, description: "只搜这个项目" }, { name: "teamId", in: "query", schema: { type: "string" }, description: "账号级 Token：只搜这个团队" }, { name: "starred", in: "query", schema: { type: "string" }, description: "账号级 Token：1 时只搜收藏的项目" }, { name: "limit", in: "query", schema: { type: "integer" }, description: "设计稿每页条数，默认 20，最大 50" }, { name: "offset", in: "query", schema: { type: "integer" } }, { name: "projectLimit", in: "query", schema: { type: "integer" }, description: "账号级 Token：默认 8，最大 50" }, { name: "projectOffset", in: "query", schema: { type: "integer" } }], responses: { "200": { description: "设计稿的命中带命中的行与 designHasMore；账号级 Token 另有项目的命中与分页" }, "404": { description: "项目 Token 指定了别的项目" } } } },
         "/api/v1/resources": { get: { summary: "团队资源：跨项目汇总的真实颜色、字体、圆角、阴影与来源（账号级 Token）；按设计和修订缓存", parameters: [{ name: "teamId", in: "query", schema: { type: "string" } }], responses: { "200": { description: "tokens、项目与生成时间，带 cached" }, "403": { description: "Token 属于某个项目" } } } },
+        "/api/v1/resources/export": { get: { summary: "导出设计 token（账号级 Token）：DTCG / CSS 变量 / Tailwind 主题 / JSON", parameters: [query("teamId"), { name: "format", in: "query", schema: { type: "string", enum: ["dtcg", "css", "tailwind", "json"] }, description: "默认 dtcg" }, { name: "download", in: "query", schema: { type: "string", enum: ["1"] }, description: "1 时直接下载导出文件，否则返回包含 content 等元数据的 JSON" }], responses: { "200": { description: "{ format, fileName, mime, content, generatedAt, projects, totals }，或 download=1 时的文件内容" }, "400": { description: "format 无效" }, "403": { description: "Token 属于某个项目" } } } },
         "/api/v1/projects/{id}/copy": { post: { summary: "复制项目为模板（需 write 权限）：复制设计稿，默认连原始文件；评论、版本、分享、Token、Webhook 与收藏不带走", parameters: [idParam], requestBody: json({ type: "object", properties: { name: { type: "string", description: "不填为「原名 副本」" }, includeFiles: { type: "boolean" }, includeMembers: { type: "boolean", description: "默认不带入成员，只有复制者" } } }), responses: { "201": { description: "新项目与复制的设计稿、文件数" }, "403": { description: "没有写入权限" }, "404": { description: "项目不存在或 Token 不属于它" } } } },
         "/api/v1/projects/{id}/star": {
           put: { summary: "收藏项目（只影响 Token 所属账号的收藏）", parameters: [idParam], responses: { "200": { description: "已收藏" } } },
@@ -92,6 +93,18 @@ export function apiDocsRoutes(app: FastifyInstance) {
         },
         "/api/v1/projects/{id}/audit": {
           get: { summary: "项目访问审计（需 manage 权限且为项目管理员）：谁打开、下载、分享、修改过；可按 actor、kind、from、to 过滤", parameters: [idParam, query("actor"), query("kind"), query("from"), query("to"), query("limit", "默认 50，最大 500"), query("offset")], responses: { "200": { description: "事件、可选的成员、总数与分页" }, "403": { description: "不是项目管理员或没有 manage 权限" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}/context": {
+          get: { summary: "给 Agent 的精简设计上下文：按 token 预算裁剪的画板、文字、真实 token、评论与原型（只读）", parameters: [idParam, designIdParam, query("maxTokens", "预算，默认 4000，最小 256，最大 32000"), query("resources", "逗号分隔：boards,text,tokens,comments,prototype,layers；默认不含 prototype/layers"), query("boardIndex", "只看某张画板")], responses: { "200": { description: "{ context, maxTokens, estimatedTokens, truncated, availableResources }" }, "404": { description: "设计稿不存在" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}/changes": {
+          get: { summary: "设计稿语义 diff：画板、图层字段、文字样式与设计 token 的增删改，默认对比最新历史版本与当前版本", parameters: [idParam, designIdParam, query("from", "版本号或 current；不填为最新历史版本"), query("to", "版本号或 current；不填为 current"), query("limit", "每类明细上限，默认 100，最大 500")], responses: { "200": { description: "{ design, from, to, changed, summary, details, truncated }" }, "404": { description: "设计稿或版本不存在，或没有历史版本" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}/render": {
+          get: { summary: "把设计稿的一张画板渲染成 PNG（有底板时直接裁底板，无需 Chromium）；as=base64 返回 JSON", parameters: [idParam, designIdParam, query("boardIndex", "默认 0"), { name: "as", in: "query", schema: { type: "string", enum: ["base64"] } }], responses: { "200": { description: "PNG 或 base64 JSON（含 contentPath，最大 8 MB）" }, "400": { description: "画板不存在" }, "422": { description: "无法渲染（没有底板、没有有效尺寸等）" }, "501": { description: "纯矢量画板需要 Headless 渲染但没有可用浏览器" }, "504": { description: "渲染超时" } } }
+        },
+        "/api/v1/projects/{id}/designs/{designId}/verify": {
+          post: { summary: "实现验证：把实现截图与设计稿画板做像素对比，返回差异比例、差异区域、包围盒和宽高比是否一致（只读）；ok 需要差异比例达标且宽高比一致", parameters: [idParam, designIdParam], requestBody: json({ type: "object", properties: { boardIndex: { type: "integer" }, screenshotBase64: { type: "string", description: "截图的 base64（可带 data URL 前缀），最大 8 MB；与 screenshotUrl 二选一" }, screenshotUrl: { type: "string", description: "让服务端抓取截图地址（最多 8 MB），内网地址受 WEBHOOK_ALLOW_PRIVATE 控制，只跟随同源跳转" }, threshold: { type: "number", description: "允许的差异像素比例，默认 0.02" }, tolerance: { type: "number", description: "单通道色差容忍度 0–255，默认 24" } } }), responses: { "200": { description: "{ check: { algorithm, ok, diffRatio, matchRatio, diffPixels, totalPixels, dimensions, baseline, differenceBox, regions } }" }, "400": { description: "截图无效或参数无效" }, "413": { description: "截图超过 8 MB 或像素过大" }, "422": { description: "设计稿无法渲染" } } }
         },
         "/api/v1/projects/{id}/designs/{designId}/delivery": { get: { summary: "交付用标注 JSON（含交付检查 checklist：颜色/字体/切图/标注缺口）", parameters: [idParam, designIdParam], responses: { "200": { description: "画板、图层、文字、颜色、评论、文件清单与交付检查结果" } } } },
         "/api/v1/projects/{id}/designs/{designId}/package": { get: { summary: "交付 ZIP", parameters: [idParam, designIdParam, { name: "files", in: "query", schema: { type: "string" }, description: "1 时打包原始文件，需要 download 权限" }, { name: "assets", in: "query", schema: { type: "string" }, description: "1 时打包 data URL 图层图片" }], responses: { "200": { description: "delivery.zip" }, "403": { description: "没有下载权限" } } } },
@@ -199,6 +212,9 @@ export function apiDocsRoutes(app: FastifyInstance) {
         "/api/v1/components/groups/{key}": {
           delete: { summary: "拆分（删除）团队组件分组（需 write 权限）", parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }, query("teamId")], responses: { "200": { description: "{ ok, key }" }, "400": { description: "分组 key 无效" }, "403": { description: "没有组件库编辑权限或没有 write 权限" } } }
         },
+        "/api/v1/components/usage": {
+          get: { summary: "组件库覆盖率与使用情况：已确认组件、使用来源与分组、已映射/未映射、按使用次数加权的覆盖率、未关联的 Code Map（账号级 Token）", parameters: [query("teamId")], responses: { "200": { description: "{ summary, components, groups, unmapped, orphanCodeMaps, projects, stats }" }, "403": { description: "Token 属于某个项目" } } }
+        },
         "/api/v1/components/code-maps": {
           get: { summary: "组件到代码的映射（含生成的 Code Connect 文件；账号级 Token）；分页返回（默认 50，最大 200）", parameters: [query("teamId"), query("q", "按组件名或结构哈希不区分大小写过滤"), query("limit", "每页映射数，默认 50，最大 200"), query("offset", "跳过的映射数，默认 0")], responses: { "200": { description: "{ maps, canEdit, shared, total, limit, offset, hasMore }" }, "403": { description: "Token 属于某个项目" } } }
         },
@@ -297,6 +313,11 @@ export function apiDocsRoutes(app: FastifyInstance) {
 <li><code>POST /api/v1/projects/:id/designs</code>（导入/覆盖设计稿，需 write 权限）</li>
 <li><code>GET|DELETE /api/v1/projects/:id/designs/:designId</code>（删除需 write 权限）</li>
 <li><code>GET /api/v1/projects/:id/audit</code>（项目管理员）</li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/context?maxTokens=4000&amp;resources=boards,text,tokens,comments</code>（Agent 精简上下文）</li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/changes?from=1&amp;to=current</code>（语义 diff）</li>
+<li><code>GET /api/v1/projects/:id/designs/:designId/render?boardIndex=0</code>、<code>POST …/verify</code>（渲染与实现截图对比）</li>
+<li><code>GET /api/v1/resources/export?format=dtcg|css|tailwind|json</code>（导出设计 token）</li>
+<li><code>GET /api/v1/components/usage</code>（组件覆盖率）</li>
 <li><code>GET /api/v1/projects/:id/designs/:designId/delivery</code></li>
 <li><code>GET /api/v1/projects/:id/designs/:designId/package?files=1&amp;assets=1</code>（ZIP）</li>
 <li><code>POST /api/v1/projects/:id/designs/:designId/slices</code>（创建切图任务）</li>

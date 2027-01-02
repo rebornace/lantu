@@ -129,6 +129,13 @@ Node 进程（Fastify API）
 
 组件库只消费已保存的 `designs.payload`，按统一的结构指纹挖掘「组件候选」，不读取原始设计文件，也不声称恢复原始主件—实例关系。候选支持置信度分层、团队确认/合并/拆分、个人忽略和真实位图预览（无 Headless 时回退 SVG）；组件映射按结构哈希关联到代码组件，并支持 Code Connect 文件的导出与导入。相关端点见 [CLI.md](CLI.md) 与 [SERVER.md](SERVER.md) 的组件 API 说明。
 
+### Agent 上下文、实现验证与设计系统同步
+
+- `services/agent-context.ts` 从真实设计稿生成受 token 预算约束的只读上下文（画板、文字、真实 token、评论，可选图层与原型），并对归档版本与当前版本做语义 diff（画板、图层字段、文字样式与 token 的增删改）；输出确定，不调用模型。预算同时考虑 ASCII 与中日韩字符的密度，超出时按比例裁剪数组并在必要时丢弃原型，返回 `estimatedTokens`、`truncated` 与裁剪前的完整计数。
+- `services/visual-check.ts` 复用切图服务把画板渲染为 PNG（有底板时不需要 Chromium），把实现截图与基线做逐像素对比，返回差异比例、差异包围盒、高差异区域与宽高比结果；`ok` 需要差异比例不超过阈值且宽高比一致。截图可以是 base64（最大 8 MB）或 URL：URL 复用 `checkTarget`/`fetchChecked` 的出站防护，私有地址受 `WEBHOOK_ALLOW_PRIVATE` 控制，只跟随同源跳转，流式读取最多 8 MB；`POST /api/v1/projects/:id/designs/:designId/verify` 单独放宽请求体上限以容纳 base64 截图，并限制画板与截图像素数量。
+- `services/token-formats.ts` 把团队真实 token 导出为 DTCG、CSS 变量、Tailwind 主题或 JSON；`services/components.ts` 的使用报告汇总已确认组件、使用来源、分组、代码映射、未映射组件、未关联 Code Map 与按使用次数加权的覆盖率。
+- 以上能力同时通过 v1 API 与 MCP 工具（`get_design_context`、`get_design_changes`、`render_design`、`compare_screenshot`、`export_design_tokens`、`get_component_usage`）暴露；CI 集成示例见 `ci/verify-implementation.yml`。
+
 ### 切图
 
 切图支持底板裁剪和 Headless 浏览器重绘两种方式：有底板时直接裁剪，纯矢量画板可用 `renderMode=full` 重绘；生产镜像默认不包含 Chromium，需要时通过 `WITH_CHROMIUM=1` 构建。细节见 [CLI.md](CLI.md) 的切图说明与 [SERVER.md](SERVER.md)。

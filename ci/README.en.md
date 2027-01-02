@@ -133,7 +133,29 @@ Copy `ci/Jenkinsfile` into the repository and configure:
 
 The pipeline runs `lantu pull`, checks the manifest, and archives `design-export/**`.
 
-## 4. Security tips
+## 4. Visual verification (GitHub Action)
+
+`ci/verify-implementation.yml` demonstrates the loop “build/preview → screenshot → compare with the design in Lantu → block on failure”. Copy it to `.github/workflows/lantu-verify.yml` in the frontend repository and prepare:
+
+| Secret | Value |
+|---|---|
+| `LANTU_BASE` | `https://design.example.com` |
+| `LANTU_TOKEN` | read-only project token (`ytk_...`) |
+| `LANTU_PROJECT` | project id |
+| `LANTU_DESIGN` | design id |
+
+The workflow installs Playwright Chromium, screenshots `preview_url` (a `workflow_dispatch` input), then calls `POST /api/v1/projects/:id/designs/:designId/verify` with the screenshot; the default threshold is `0.02` and the aspect ratio is checked too. The job fails when `check.ok` is false; either way it uploads `implementation.png` and `lantu-verify.json` as artifacts. Use the `board` input to pick a board and the repository variable `VIEWPORT` to change the viewport (default `390,844`).
+
+To sync design tokens in CI, export them with an account-level token:
+
+```bash
+curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
+  "$LANTU_BASE/api/v1/resources/export?format=css&download=1" -o lantu-tokens.css
+```
+
+`format` accepts `dtcg`, `css`, `tailwind` or `json`; without `download=1` the response is JSON with `content`, `fileName`, `totals` and more.
+
+## 5. Security tips
 
 - Use a read-only/download CI token; do not grant `write`;
 - Keep `GITHUB_TOKEN` only in the relay, never in Lantu;
@@ -142,7 +164,7 @@ The pipeline runs `lantu pull`, checks the manifest, and archives `design-export
 - Rotate tokens / relay secrets regularly;
 - Do not commit comments/annotations from `design-export` to public repositories.
 
-## 5. Local tests
+## 6. Local tests
 
 ```bash
 node test/ci-relay-test.js

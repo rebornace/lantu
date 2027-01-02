@@ -33,6 +33,8 @@ import { createTrashService, type TrashService } from "./services/trash";
 import { createSearchService, type SearchService } from "./services/search";
 import { createResourceService, type ResourceService } from "./services/resources";
 import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
+import { createAgentContextService, type AgentContextService } from "./services/agent-context";
+import { createVisualCheckService, type VisualCheckService } from "./services/visual-check";
 
 export interface Context {
   config: Config;
@@ -72,6 +74,8 @@ export interface Context {
   trashService: TrashService;
   searchService: SearchService;
   resourceService: ResourceService;
+  agentContextService: AgentContextService;
+  visualCheckService: VisualCheckService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -146,6 +150,8 @@ export async function createContext(): Promise<Context> {
   const tokenService = createTokenService({ tokens, events });
   const projectTokenService = createProjectTokenService({ tokens, tokenService });
   const slices = createSliceService({ designs, dataDir: config.dataDir, renderer });
+  const agentContextService = createAgentContextService({ designs, comments });
+  const visualCheckService = createVisualCheckService({ designs, slices });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
   const shareService = createShareService({ projects, shares, files, comments, designs, storage, events });
@@ -187,6 +193,8 @@ export async function createContext(): Promise<Context> {
     trashService,
     searchService,
     resourceService,
+    agentContextService,
+    visualCheckService,
     slices,
     renderer,
     notifier,

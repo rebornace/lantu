@@ -138,6 +138,12 @@ Authorization: Bearer ytk_xxx
 | `get_design_summary` | 读 | 设计稿摘要：画板、交付检查、评论和组件数量 |
 | `get_design` | 读 | 完整设计稿 JSON（可能较大） |
 | `get_delivery` | 读 | 完整交付数据（可能较大） |
+| `get_design_context` | 读 | 给 Agent 的精简设计上下文：按 token 预算裁剪的画板、文字样式、真实 token、评论与原型；返回 `estimatedTokens`、`truncated` 和完整计数 |
+| `get_design_changes` | 读 | 设计稿语义 diff：画板、图层字段、文字样式与设计 token 的增删改；默认对比最新历史版本与当前版本 |
+| `render_design` | 读 | 渲染设计稿画板为 PNG（最多 8 MB，带 `contentPath` 与尺寸）；有底板时不需要 Chromium |
+| `compare_screenshot` | 读 | 实现验证：把实现截图（base64 或 URL，最大 8 MB）与设计稿画板做像素对比，返回差异比例、差异包围盒、高差异区域和宽高比是否一致；`ok` 需要差异达标且宽高比一致 |
+| `export_design_tokens` | 读 | 把真实设计 token 导出为 DTCG / CSS 变量 / Tailwind 主题 / JSON，返回文件名、MIME 与内容（需要账号级 Token） |
+| `get_component_usage` | 读 | 组件库覆盖率：已确认组件及其使用来源、分组、已映射/未映射数量、按使用次数加权的覆盖率、未关联 Code Map（需要账号级 Token） |
 | `list_comments` | 读 | 项目评论：全部，或只看某个状态（open / resolved / approved）、某张设计稿上的；最多返回最新的 N 条 |
 | `get_components` | 读 | 已确认组件清单 |
 | `list_files` | 读 | 原始文件列表 |
@@ -194,6 +200,13 @@ Authorization: Bearer ytk_xxx
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
 
 工具失败时，结果里的第一段文本是错误消息，第二段文本是包含 `error`、`code`、`status` 的 JSON（例如 `forbidden`、`not_found`、`project_token`、`bad_role`），便于 Agent 判断是权限不足、参数不对还是目标不存在。
+
+### Agent 工作流建议
+
+- 先调用 `get_design_context`（可控 `maxTokens`）获得精简上下文；需要具体细节再调用 `get_design` / `get_delivery`。
+- 设计稿更新后用 `get_design_changes` 只读取语义变化（文字、颜色、图层、token），避免整包重读。
+- 实现完成后用 `render_design` 取基线，`compare_screenshot` 上传实现截图做像素对比；CI 可直接调用 `POST /api/v1/projects/:id/designs/:designId/verify`。
+- 设计系统同步用 `export_design_tokens` 导出 token（DTCG / CSS / Tailwind / JSON），用 `get_component_usage` 查看组件覆盖率和未映射组件。
 
 ## 安全说明
 
