@@ -10715,6 +10715,7 @@
           '<div class="pj-board-card-actions">' +
             '<button type="button" data-board-open="' + esc(row.id) + '">打开设计</button>' +
             '<button type="button" data-board-check="' + esc(row.id) + '">交付检查</button>' +
+            '<button type="button" data-board-qa="' + esc(row.id) + '">设计 QA</button>' +
             '<button type="button" data-board-copy="' + esc(row.id) + '">复制清单</button>' +
           "</div></article>";
       }).join("");
@@ -10856,6 +10857,43 @@
     summary.innerHTML = chips.join("");
   }
 
+  function renderVerifyDiffLayers(result) {
+    var box = $("pjVerifyLayers");
+    if (!box) return;
+    var layers = result && Array.isArray(result.diffLayers) ? result.diffLayers : [];
+    if (!layers.length) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    var kindLabels = { text: "文本", shape: "形状", image: "图片", vector: "矢量", group: "分组" };
+    var rows = layers.slice(0, 8).map(function (layer) {
+      var path = Array.isArray(layer.path) && layer.path.length ? layer.path.join(" / ") : (layer.name || "");
+      var meta = [];
+      if (layer.box) meta.push("区域 " + layer.box.x + "," + layer.box.y + " · " + layer.box.w + "×" + layer.box.h);
+      meta.push("差异 " + verifyPercent(layer.diffRatio));
+      if (layer.share !== undefined) meta.push("归因 " + verifyPercent(layer.share));
+      if (Array.isArray(layer.tokens)) {
+        var aliases = layer.tokens.filter(function (item) { return item && item.alias; }).map(function (item) { return item.alias; });
+        if (aliases.length) meta.push("Token " + aliases.slice(0, 3).join("、"));
+      }
+      var expected = "";
+      var style = layer.expected || {};
+      if (style.text) expected = "「" + style.text + "」";
+      if (style.color && style.color.hex) expected = (expected ? expected + " · " : "") + "文字 " + style.color.hex + (style.fontSize ? " · " + style.fontSize + "px" : "");
+      else if (style.fill && style.fill.hex) expected = (expected ? expected + " · " : "") + "填充 " + style.fill.hex;
+      return '<div class="pj-verify-layer-row" data-verify-layer="' + esc(String(layer.layerIndex)) + '">' +
+        '<div class="pj-verify-layer-main"><b>' + esc(layer.name || ("图层 " + ((Number(layer.layerIndex) || 0) + 1))) + "</b>" +
+        "<span>" + esc((kindLabels[layer.kind] || layer.kind || "图层") + " · " + path) + "</span>" +
+        (expected ? "<em>" + esc(expected) + "</em>" : "") + "</div>" +
+        '<div class="pj-verify-layer-meta">' + meta.map(function (item) { return "<span>" + esc(item) + "</span>"; }).join("") + "</div>" +
+        "</div>";
+    }).join("");
+    box.hidden = false;
+    box.innerHTML = '<div class="pj-verify-layers-head"><b>差异定位</b><span>按差异像素归因到最具体的图层，区域可用于 render_region 或裁剪查看</span></div>' +
+      '<div class="pj-verify-layer-list">' + rows + "</div>";
+  }
+
   async function loadVerifyImage(imageId, verificationId, kind, expectedId) {
     var image = $(imageId);
     if (!image) return;
@@ -10879,10 +10917,12 @@
     revokeVerifyImages();
     if (!result) {
       box.hidden = true;
+      renderVerifyDiffLayers(null);
       return;
     }
     box.hidden = false;
     renderVerifySummary(result);
+    renderVerifyDiffLayers(result);
     if (result.id) {
       loadVerifyImage("pjVerifyBaseline", result.id, "baseline", result.id);
       loadVerifyImage("pjVerifyShot", result.id, "screenshot", result.id);
@@ -10994,7 +11034,7 @@
 
   function closeVerifyDialog() {
     if ($("pjVerifyDialog")) $("pjVerifyDialog").hidden = true;
-    revokeVerifyImages();
+    showVerifyResult(null);
   }
 
   function readVerifyFile(file) {
@@ -11072,6 +11112,264 @@
         $("pjVerifyRun").textContent = "开始验证";
       }
       verifySetHint("");
+    }
+  }
+
+  /* ------------------------- design QA ------------------------- */
+
+  var QA_CATEGORY_LABEL = { contrast: "对比度", touch: "触控尺寸", overflow: "文字溢出", consistency: "样式一致性" };
+  var qaState = {
+    designId: "",
+    boardIndex: null,
+    category: "",
+    severity: "",
+    result: null,
+    loading: false,
+    error: "",
+    requestSeq: 0
+  };
+
+  function qaOptions() {
+    var list = [];
+    var designs = state.designs || {};
+    Object.keys(designs).forEach(function (designId) {
+      var design = designs[designId];
+      if (!design || !Array.isArray(design.artboards)) return;
+      var designName = design.name || designId;
+      list.push({ designId: designId, designName: designName, boardIndex: null, boardName: "整份设计稿" });
+      design.artboards.forEach(function (board, index) {
+        list.push({
+          designId: designId,
+          designName: designName,
+          boardIndex: index,
+          boardName: (board && board.name) || ("画板 " + (index + 1))
+        });
+      });
+    });
+    return list;
+  }
+
+  function qaSelectionValue(designId, boardIndex) {
+    return designId + "::" + (boardIndex === null || boardIndex === undefined ? "all" : String(boardIndex));
+  }
+
+  function qaDefaultSelection(designId) {
+    if (designId) return { designId: designId, boardIndex: null };
+    if (state.specMode) {
+      var specId = specDesignId();
+      if (specId) return { designId: specId, boardIndex: null };
+    }
+    var board = activeBoard();
+    if (board && board.designId) return { designId: board.designId, boardIndex: null };
+    var options = qaOptions();
+    return options.length ? { designId: options[0].designId, boardIndex: null } : { designId: "", boardIndex: null };
+  }
+
+  function qaQueryOptions() {
+    return {
+      boardIndex: qaState.boardIndex === null ? "" : String(qaState.boardIndex),
+      category: qaState.category || "",
+      severity: qaState.severity || ""
+    };
+  }
+
+  function renderQaPicker() {
+    var select = $("pjQaBoard");
+    if (!select) return;
+    var options = qaOptions();
+    if (!options.length) {
+      select.innerHTML = '<option value="">当前项目还没有设计稿</option>';
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+    var found = options.some(function (option) {
+      return option.designId === qaState.designId && option.boardIndex === qaState.boardIndex;
+    });
+    if (!found) {
+      var wanted = qaDefaultSelection(qaState.designId);
+      qaState.designId = wanted.designId;
+      qaState.boardIndex = wanted.boardIndex;
+    }
+    var groups = [];
+    var order = [];
+    options.forEach(function (option) {
+      if (order.indexOf(option.designId) < 0) order.push(option.designId);
+    });
+    order.forEach(function (designId) {
+      var items = options.filter(function (option) { return option.designId === designId; });
+      var designName = items[0].designName;
+      groups.push('<optgroup label="' + esc(designName) + '">' + items.map(function (option) {
+        var value = qaSelectionValue(option.designId, option.boardIndex);
+        var selected = option.designId === qaState.designId && option.boardIndex === qaState.boardIndex ? " selected" : "";
+        return '<option value="' + esc(value) + '"' + selected + ">" + esc(option.boardName) + "</option>";
+      }).join("") + "</optgroup>");
+    });
+    select.innerHTML = groups.join("");
+  }
+
+  function renderQaSummary(result) {
+    var summary = $("pjQaSummary");
+    if (!summary) return;
+    var totals = result.totals || {};
+    var categories = result.categories || {};
+    summary.innerHTML =
+      '<span class="pj-check-state ' + (result.ok ? "is-ok" : "is-gap") + '">' +
+        (result.ok ? "通过" : "发现 " + (totals.errors || 0) + " 处错误") + "</span>" +
+      '<span class="pj-check-chip is-error">错误 <b>' + (totals.errors || 0) + "</b></span>" +
+      '<span class="pj-check-chip is-warning">提醒 <b>' + (totals.warnings || 0) + "</b></span>" +
+      Object.keys(QA_CATEGORY_LABEL).map(function (key) {
+        var row = categories[key] || {};
+        return '<span class="pj-qa-chip">' + QA_CATEGORY_LABEL[key] + " <b>" + (row.total || 0) + "</b></span>";
+      }).join("");
+  }
+
+  function renderQa() {
+    var summary = $("pjQaSummary");
+    var body = $("pjQaBody");
+    if (!summary || !body) return;
+    if (qaState.loading) {
+      summary.innerHTML = '<span class="pj-qa-state">正在检查…</span>';
+      body.innerHTML = '<div class="pj-qa-empty">正在按规则检查设计稿…</div>';
+      return;
+    }
+    if (qaState.error) {
+      summary.innerHTML = '<span class="pj-check-state is-gap">检查失败</span>';
+      body.innerHTML = '<div class="pj-qa-empty is-error">' + esc(qaState.error) + "</div>";
+      return;
+    }
+    var result = qaState.result;
+    if (!result) {
+      summary.innerHTML = "";
+      body.innerHTML = '<div class="pj-qa-empty">选择设计稿或画板后开始检查。</div>';
+      return;
+    }
+    renderQaSummary(result);
+    if ($("pjQaFoot")) {
+      $("pjQaFoot").textContent = "对比度按 WCAG " + ((result.standard && result.standard.wcag) || "AA") + "；触控目标建议 ≥" +
+        ((result.standard && result.standard.minTouchSize) || 44) + "px（低于 24px 记为错误）；文字溢出为估算提醒。";
+    }
+    var boards = Array.isArray(result.boards) ? result.boards : [];
+    var withIssues = boards.filter(function (board) { return board.issues && board.issues.length; });
+    var html = withIssues.map(function (board) {
+      return '<section class="pj-qa-board"><button type="button" class="pj-qa-board-head" data-qa-board="' + board.index + '">' +
+        "<b>" + esc(board.name) + "</b><span>错误 " + board.errors + " · 提醒 " + board.warnings + "</span><em>定位画板</em></button>" +
+        board.issues.map(function (issue) {
+          var boxText = issue.box ? "x=" + issue.box.x + ", y=" + issue.box.y + ", " + issue.box.w + "×" + issue.box.h : "";
+          var meta = issue.severity === "error" ? "错误" : "提醒";
+          if (boxText) meta += " · " + boxText;
+          return '<div class="pj-qa-line is-' + issue.severity + '" data-qa-issue="' + esc(issue.id) + '">' +
+            "<i>" + esc(QA_CATEGORY_LABEL[issue.category] || issue.category) + "</i>" +
+            '<div class="pj-qa-line-main"><div class="pj-qa-line-title"><b>' + esc(issue.layerName || "整体") + "</b><span>" + esc(meta) + "</span></div>" +
+            "<p>" + esc(issue.message) + "</p>" +
+            (issue.suggestion ? "<small>" + esc(issue.suggestion) + "</small>" : "") +
+            "</div></div>";
+        }).join("") + "</section>";
+    }).join("");
+    if (!html) {
+      html = '<div class="pj-qa-empty">没有发现当前筛选范围内的对比度、触控尺寸、文字溢出或样式一致性问题。</div>';
+    } else if (withIssues.length < boards.length) {
+      html += '<p class="pj-qa-rest">其余 ' + (boards.length - withIssues.length) + " 张画板没有问题。</p>";
+    }
+    body.innerHTML = html;
+  }
+
+  async function loadQa() {
+    qaState.requestSeq += 1;
+    var seq = qaState.requestSeq;
+    if (!qaState.designId) {
+      qaState.result = null;
+      qaState.loading = false;
+      qaState.error = "";
+      renderQa();
+      return;
+    }
+    qaState.loading = true;
+    qaState.error = "";
+    renderQa();
+    try {
+      var payload = await window.YTCloud.designQa(state.pid, qaState.designId, qaQueryOptions());
+      if (seq !== qaState.requestSeq) return;
+      qaState.result = payload || null;
+      qaState.loading = false;
+      renderQa();
+    } catch (error) {
+      if (seq !== qaState.requestSeq) return;
+      qaState.loading = false;
+      qaState.result = null;
+      qaState.error = "读取设计 QA 失败：" + ((error && error.message) || error);
+      renderQa();
+    }
+  }
+
+  function openQaDialog(designId) {
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      toast("连接服务端并登录后才能运行设计 QA");
+      return;
+    }
+    closeMenus();
+    var wanted = qaDefaultSelection(designId);
+    qaState.designId = wanted.designId;
+    qaState.boardIndex = wanted.boardIndex;
+    qaState.category = "";
+    qaState.severity = "";
+    qaState.result = null;
+    qaState.error = "";
+    qaState.loading = false;
+    if ($("pjQaCategory")) $("pjQaCategory").value = "";
+    if ($("pjQaSeverity")) $("pjQaSeverity").value = "";
+    if ($("pjQaFormat")) $("pjQaFormat").value = "markdown";
+    renderQaPicker();
+    renderQa();
+    $("pjQaDialog").hidden = false;
+    loadQa();
+  }
+
+  function closeQaDialog() {
+    if ($("pjQaDialog")) $("pjQaDialog").hidden = true;
+    qaState.requestSeq += 1;
+  }
+
+  async function runQaExport() {
+    if (!qaState.designId || !qaState.result) {
+      toast("还没有可导出的 QA 报告");
+      return;
+    }
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      toast("连接服务端并登录后才能导出 QA 报告");
+      return;
+    }
+    var format = ($("pjQaFormat") && $("pjQaFormat").value) || "markdown";
+    var names = { markdown: "lantu-design-qa.md", csv: "lantu-design-qa.csv", json: "lantu-design-qa.json" };
+    var button = $("pjQaExport");
+    if (button) button.disabled = true;
+    try {
+      var blob = await window.YTCloud.exportDesignQa(state.pid, qaState.designId, format, qaQueryOptions());
+      specTriggerDownload(blob, names[format] || "lantu-design-qa.txt");
+      toast("QA 报告已导出");
+    } catch (error) {
+      toast("导出 QA 报告失败：" + ((error && error.message) || error));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function copyQaMarkdown() {
+    if (!qaState.designId || !qaState.result) {
+      toast("还没有可复制的 QA 报告");
+      return;
+    }
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      toast("连接服务端并登录后才能复制 QA 报告");
+      return;
+    }
+    try {
+      var options = qaQueryOptions();
+      options.format = "markdown";
+      var payload = await window.YTCloud.designQa(state.pid, qaState.designId, options);
+      copyText(String((payload && payload.content) || ""), "QA 报告已复制");
+    } catch (error) {
+      toast("复制 QA 报告失败：" + ((error && error.message) || error));
     }
   }
 
@@ -14919,6 +15217,55 @@
         renderVerifyHistory();
       });
     }
+    if ($("pjQaClose")) $("pjQaClose").addEventListener("click", closeQaDialog);
+    if ($("pjQaDialog")) {
+      $("pjQaDialog").addEventListener("click", function (event) {
+        if (event.target === $("pjQaDialog")) closeQaDialog();
+      });
+    }
+    if ($("pjQaBoard")) {
+      $("pjQaBoard").addEventListener("change", function () {
+        var value = String(this.value || "");
+        var split = value.lastIndexOf("::");
+        if (split <= 0) return;
+        qaState.designId = value.slice(0, split);
+        var tail = value.slice(split + 2);
+        qaState.boardIndex = tail === "all" ? null : Number(tail);
+        if (qaState.boardIndex !== null && !isFinite(qaState.boardIndex)) qaState.boardIndex = null;
+        qaState.result = null;
+        loadQa();
+      });
+    }
+    if ($("pjQaCategory")) {
+      $("pjQaCategory").addEventListener("change", function () {
+        qaState.category = String(this.value || "");
+        loadQa();
+      });
+    }
+    if ($("pjQaSeverity")) {
+      $("pjQaSeverity").addEventListener("change", function () {
+        qaState.severity = String(this.value || "");
+        loadQa();
+      });
+    }
+    if ($("pjQaAgain")) $("pjQaAgain").addEventListener("click", function () { loadQa(); });
+    if ($("pjQaExport")) $("pjQaExport").addEventListener("click", runQaExport);
+    if ($("pjQaCopy")) $("pjQaCopy").addEventListener("click", copyQaMarkdown);
+    if ($("pjQaBody")) {
+      $("pjQaBody").addEventListener("click", function (event) {
+        var head = event.target.closest("[data-qa-board]");
+        if (!head) return;
+        var index = Number(head.getAttribute("data-qa-board")) || 0;
+        var target = boardForDesign(qaState.designId, index);
+        closeQaDialog();
+        if (target) {
+          showBoardAt(target.gi, target.bi);
+          if (state.specMode) renderSpecPanel();
+        } else {
+          toast("当前视图里找不到这张画板");
+        }
+      });
+    }
     if ($("pjResClose")) $("pjResClose").addEventListener("click", closeResourceLibrary);
     if ($("pjResourceDialog")) {
       $("pjResourceDialog").addEventListener("click", function (event) {
@@ -15010,6 +15357,13 @@
           var checkId = check.getAttribute("data-board-check");
           closeDeliveryBoard();
           openDeliveryCheck(checkId);
+          return;
+        }
+        var qa = event.target.closest("[data-board-qa]");
+        if (qa) {
+          var qaId = qa.getAttribute("data-board-qa");
+          closeDeliveryBoard();
+          openQaDialog(qaId);
           return;
         }
         var copy = event.target.closest("[data-board-copy]");
@@ -15643,6 +15997,10 @@
         }
         if (item === "verify") {
           openVerifyDialog();
+          return;
+        }
+        if (item === "qa") {
+          openQaDialog();
           return;
         }
         if (item === "resource") {
@@ -17260,6 +17618,10 @@
           closeVerifyDialog();
           return;
         }
+        if ($("pjQaDialog") && !$("pjQaDialog").hidden) {
+          closeQaDialog();
+          return;
+        }
         if (!$("pjSpMoreMenu").hidden || !$("pjShortcutsPop").hidden || !$("pjSpecSettingsPop").hidden || !$("pjEyedropperPop").hidden) {
           $("pjSpMoreMenu").hidden = true;
           $("pjShortcutsPop").hidden = true;
@@ -17623,6 +17985,14 @@
     }
 
     if ($("pjTokenAliasDialog")) closeTokenAliasDialog();
+    if ($("pjQaDialog")) {
+      closeQaDialog();
+      qaState.designId = "";
+      qaState.boardIndex = null;
+      qaState.result = null;
+      qaState.error = "";
+      qaState.loading = false;
+    }
     if ($("pjVerifyDialog")) {
       closeVerifyDialog();
       state.verify.designId = "";
@@ -17926,6 +18296,7 @@
     closeShare();
     closeTokenAliasDialog();
     closeVerifyDialog();
+    closeQaDialog();
     closeCommentPop();
     closeTreeDrawer();
     document.title = "开始使用 - 蓝兔";

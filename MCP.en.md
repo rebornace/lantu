@@ -73,7 +73,7 @@ MCP also exposes four task prompts (`prompts/list` / `prompts/get`) that clients
 | Prompt | Arguments | Purpose |
 | --- | --- | --- |
 | `review_design_changes` | `projectId`, `designId`, `from`, `to` (optional) | Read the semantic diff and context, review by board and comment when asked |
-| `implement_design` | `designId` (required), `projectId`, `boardIndex`, `target` | Read context/tokens, implement code, then verify pixels with `compare_screenshot` |
+| `implement_design` | `designId` (required), `projectId`, `boardIndex`, `target` | Read context/tokens, run design QA, implement code, then localize diffs and verify pixels with `compare_screenshot` |
 | `sync_design_tokens` | `projectId`, `format`, `prefix`, `fileContent` (optional) | Export tokens, check drift and update the repository file |
 | `triage_comments` | `projectId`, `status`, `designId` (optional) | Group comments by design/board and resolve or approve after confirmation |
 
@@ -153,11 +153,13 @@ See [AGENT.en.md](AGENT.en.md) for full workflow steps, acceptance checks and op
 | `get_delivery` | read | Full delivery data (may be large) |
 | `get_design_context` | read | A compact, budgeted brief of one design for an agent: boards, text styles, real tokens, comments and prototype; returns `estimatedTokens`, `truncated` and full counts |
 | `get_design_changes` | read | Semantic design diff: board metadata, layer field changes, text styles and design token changes; defaults to the latest archived version versus the current design |
+| `check_design_qa` | read | Deterministic design QA: WCAG AA text contrast, touch target size (below 24px error, below 44px warning, configurable `minTouchSize`), estimated text overflow and near-duplicate colours/font sizes/radii; returns layer-level issues grouped by board with boxes, measurements and suggestions, filterable by `boardIndex`/`category`/`severity`, with `format=json\|markdown\|csv` export |
 | `render_design` | read | Render a design board to PNG (up to 8 MB, with `contentPath` and dimensions); works from the preview image without Chromium |
-| `compare_screenshot` | read | Implementation verification: compare an implementation screenshot (base64 or URL, up to 8 MB) with a board, save the baseline, screenshot, highlighted diff image and history record, and return mismatch ratio, difference box, busiest regions and aspect-ratio match; accepts optional `commit`, `branch` and `label`; `ok` requires both the threshold and aspect ratio to pass |
+| `render_region` | read | Crop one design board to a layer (`layerIndex`) or pixel region (`x,y,w,h`), with `scale` 0.25–4 and `padding` 0–64; returns PNG base64, output/source dimensions, crop box and layer metadata, useful for inspecting a `diffLayers.crop` box or QA issue locally |
+| `compare_screenshot` | read | Implementation verification: compare an implementation screenshot (base64 or URL, up to 8 MB) with a board, save the baseline, screenshot, highlighted diff image and history record, and return mismatch ratio, difference box, busiest regions, `diffLayers` attributed to the most specific design layer (layer path/component, crop box, expected style, token hints), `unmatchedDiffPixels` and aspect-ratio match; accepts optional `commit`, `branch` and `label`; `ok` requires both the threshold and aspect ratio to pass |
 | `list_verifications` | read | List a design's verification history newest first, filterable by board and paged, with results, commit metadata and image paths |
 | `get_verification` | read | Read one saved verification record, result and image paths |
-| `get_verification_image` | read | Read one verification image (`baseline`, `screenshot` or `diff`) as base64 PNG, up to 8 MB |
+| `get_verification_image` | read | Read one verification image (`baseline`, `screenshot` or `diff`) as base64 PNG, up to 8 MB; optional `x,y,w,h` (and `scale`) returns only that cropped region with crop metadata |
 | `export_design_tokens` | read | Export real design tokens as DTCG / CSS variables / Tailwind v3 / Tailwind v4 `@theme` / JSON, returning file name, MIME type and content; with `projectId` it exports only that project, applies project aliases and project tokens work, without it an account-level token is needed; `prefix` prepends a common prefix to every name |
 | `list_token_aliases` | read | List a project's token aliases and current token inventory with canonical `tokenKey` values |
 | `set_token_aliases` | write | Create or remove project token aliases: `aliases` maps `tokenKey` to a lowercase alias, or `null`/empty string to remove; aliases are unique per project and cannot collide with generated numbered names |
@@ -224,7 +226,8 @@ When a tool fails, the first text block is the error message and the second is J
 
 - Start with `get_design_context` (with a `maxTokens` budget) for a compact brief; call `get_design` / `get_delivery` only when specific details are needed.
 - After a design changes, read only the semantic delta with `get_design_changes` (text, colours, layers, tokens) instead of reloading the whole payload.
-- To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; it saves history that you can inspect with `list_verifications` and `get_verification_image`. CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly and use `ci/verify-implementation.yml` to comment on pull requests.
+- Before implementing, call `check_design_qa` for contrast, touch-target, text-overflow and style consistency issues; use `render_region` to inspect a layer or pixel region locally.
+- To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; it saves history and localizes mismatches with `diffLayers` (layer name, expected style, token hints and `crop` box). Inspect crops with `render_region` or `get_verification_image`, iterate, and review past runs with `list_verifications`. CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly and use `ci/verify-implementation.yml` to comment on pull requests.
 - For design-system sync, manage project aliases with `list_token_aliases` / `set_token_aliases`, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind v3/v4 / JSON, optional `prefix`), compare a repository file with `check_token_drift`, and check scoped coverage with `get_component_usage`; see `ci/token-drift.yml` for the automatic PR example and `examples/` for frontend integration examples.
 
 ## Security notes

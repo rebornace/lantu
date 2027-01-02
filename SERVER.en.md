@@ -129,6 +129,7 @@ npm run serve
 | GET | `/api/projects/:id/designs/:designId/versions` | Version list (metadata only, newest first) |
 | GET | `/api/projects/:id/designs/:designId/versions/:versionNo` | Full parsed result for one version |
 | POST | `/api/projects/:id/designs/:designId/versions/:versionNo/restore` | Restore a version as current (current content is archived first) |
+| GET | `/api/projects/:id/designs/:designId/qa` | Rule-based design QA (signed-in session route; also exports Markdown/CSV/JSON and shares the v1 service) |
 | GET / PUT / DELETE | `/api/projects/:id/webhook` | Read / save / delete the project webhook (project admin) |
 | POST | `/api/projects/:id/webhook/test` | Send a webhook test message |
 | GET | `/api/projects/:id/webhook/deliveries?limit=20&event=design.saved&ok=0` | Recent webhook deliveries, filterable by event and success/failure (project admin) |
@@ -172,6 +173,8 @@ Large JSON responses from `/api/components`, `/api/resources`, search, etc. are 
 Shared component library writes require team role owner/admin/member; team viewers are read-only but can still export and set personal ignores. Confirmation, merging, splitting, and suggested merging all write to the team audit (`component.confirmed`, `component.unconfirmed`, `component.grouped`, `component.group_split`, `component.groups_suggested`).
 
 Delivery component inventory: `GET /api/v1/projects/:id/components` returns confirmed project components (name, size, tokens, variants, sources); design delivery `GET /api/v1/projects/:id/designs/:designId/delivery` syncs `delivery.components` / `componentsCount`; the `package` ZIP adds `components.json` and `components.md`.
+
+Design QA and verification crops: `GET /api/v1/projects/:id/designs/:designId/qa` (page route `/api/projects/:id/designs/:designId/qa`) runs deterministic checks for WCAG AA text contrast, touch targets (24px minimum, 44px recommended, configurable `minTouchSize`), estimated text overflow and near-duplicate colours/font sizes/radii, filterable by `boardIndex`, `category` and `severity`, with `format=json|markdown|csv` and `download=1`. `GET …/designs/:designId/render` accepts `layerIndex` or `x,y,w,h` (optional `scale`, `padding`) and returns a cropped PNG; `POST …/verify` results now include `diffLayers` (layer/component attribution, crop box, expected style, token hints) and `unmatchedDiffPixels`; `GET …/verifications/:verificationId/images/:kind` accepts the same crop parameters. The same capabilities are exposed through MCP tools `check_design_qa` and `render_region`, and CLI commands `qa` and `render`.
 
 Login and batch import: the sign-in page posts account/phone + password to `POST /api/auth/login`; first-time deployment or accepting an invitation uses `POST /api/auth/register`; team invitations use `POST /api/teams/:id/members`. Lanhu batch import adds `POST /api/lanhu/teams` (cookie → team list) and `POST /api/lanhu/team-projects` (teamId + cookie → design project list); single projects/designs still use `/api/lanhu/project` and `/api/lanhu/design`.
 

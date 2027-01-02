@@ -132,6 +132,7 @@ npm run serve
 | GET | `/api/projects/:id/designs/:designId/versions` | 版本列表（只回元数据，新的在前） |
 | GET | `/api/projects/:id/designs/:designId/versions/:versionNo` | 某个版本的完整解析结果 |
 | POST | `/api/projects/:id/designs/:designId/versions/:versionNo/restore` | 把某个版本恢复为当前（当前内容会先归档） |
+| GET | `/api/projects/:id/designs/:designId/qa` | 规则化设计 QA（登录会话，也可导出 Markdown/CSV/JSON；与 v1 API 共用服务） |
 | GET / PUT / DELETE | `/api/projects/:id/webhook` | 读取 / 保存 / 删除项目 Webhook（项目管理员） |
 | POST | `/api/projects/:id/webhook/test` | 发送 Webhook 测试消息 |
 | GET | `/api/projects/:id/webhook/deliveries?limit=20&event=design.saved&ok=0` | 最近 Webhook 投递记录，可按事件和成功/失败筛选（项目管理员） |
@@ -175,6 +176,8 @@ npm run serve
 组件库共享写操作要求团队角色为 owner/admin/member；team viewer 只读，仍可导出和设置个人忽略。确认、合并、拆分和建议合并都会写入团队审计（`component.confirmed`、`component.unconfirmed`、`component.grouped`、`component.group_split`、`component.groups_suggested`）。
 
 交付组件清单：`GET /api/v1/projects/:id/components` 返回项目已确认组件（名称、尺寸、token、变体、来源）；设计交付 `GET /api/v1/projects/:id/designs/:designId/delivery` 的 `delivery.components` / `componentsCount` 同步；`package` ZIP 增加 `components.json` 和 `components.md`。
+
+设计 QA 与验证裁剪：`GET /api/v1/projects/:id/designs/:designId/qa`（页面路由 `/api/projects/:id/designs/:designId/qa`）按确定性规则检查 WCAG AA 文字对比度、触控目标（最低 24px，建议 44px，`minTouchSize` 可调）、文字溢出估算和近似重复的颜色/字号/圆角，可用 `boardIndex`、`category`、`severity` 过滤，`format=json|markdown|csv` 与 `download=1` 导出；`GET …/designs/:designId/render` 传 `layerIndex` 或 `x,y,w,h`（可选 `scale`、`padding`）返回裁剪 PNG；`POST …/verify` 结果新增 `diffLayers`（图层/组件归因、裁剪框、期望样式、Token 提示）和 `unmatchedDiffPixels`；`GET …/verifications/:verificationId/images/:kind` 支持同样的裁剪参数。这些能力同时由 MCP 工具 `check_design_qa`、`render_region` 与 CLI `qa` / `render` 暴露。
 
 登录与批量导入：登录页账号/手机号 + 密码调用 `POST /api/auth/login`；首次部署或受邀加入调用 `POST /api/auth/register`；团队邀请走 `POST /api/teams/:id/members`。蓝湖批量导入新增 `POST /api/lanhu/teams`（Cookie → 团队列表）和 `POST /api/lanhu/team-projects`（teamId + Cookie → 设计项目列表），单项目/设计图仍走 `/api/lanhu/project` 和 `/api/lanhu/design`。
 

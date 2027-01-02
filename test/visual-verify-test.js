@@ -205,6 +205,22 @@ let browser = null;
     await waitFor("document.getElementById('pjVerifyDialog').hidden");
     check("Escape closes the verification dialog", await ev("document.getElementById('pjVerifyDialog').hidden === true"));
 
+    /* A mismatching screenshot localizes the difference to the design layer in the dialog. */
+    const greenPng = await sharp({ create: { width: 80, height: 60, channels: 4, background: { r: 0, g: 255, b: 0, alpha: 1 } } }).png().toBuffer();
+    const mismatchSaved = await request("POST", "/api/projects/verify-ui-proj/designs/verify-ui-design/verifications", token, {
+      screenshotBase64: greenPng.toString("base64"), label: "mismatch"
+    });
+    await ev("document.getElementById('pjVerifyBtn').click(); true");
+    await waitFor("!document.getElementById('pjVerifyDialog').hidden");
+    await waitFor("document.querySelectorAll('#pjVerifyHistory [data-verify-id]').length === 2");
+    await ev("document.querySelector('#pjVerifyHistory [data-verify-id]').click(); true");
+    await waitFor("!document.getElementById('pjVerifyResult').hidden && !document.getElementById('pjVerifyLayers').hidden && document.querySelectorAll('#pjVerifyLayers [data-verify-layer]').length === 1");
+    results.layers = await ev("({ summary: document.getElementById('pjVerifySummary').textContent, layers: document.getElementById('pjVerifyLayers').textContent, rows: document.querySelectorAll('#pjVerifyLayers [data-verify-layer]').length, layerIndex: document.querySelector('#pjVerifyLayers [data-verify-layer]').getAttribute('data-verify-layer') })");
+    check("mismatching verification localizes diff layers in the dialog", mismatchSaved.status === 200 && results.layers.summary.includes("未通过") && results.layers.layers.includes("差异定位") && results.layers.layers.includes("背景") && results.layers.layers.includes("区域 0,0 · 80×60") && results.layers.rows === 1 && results.layers.layerIndex === "0");
+    await ev("document.getElementById('pjVerifyClose').click(); true");
+    await waitFor("document.getElementById('pjVerifyDialog').hidden");
+    check("closing the dialog clears its layer localization markup", await ev("document.getElementById('pjVerifyLayers').hidden === true"));
+
     await ev("window.YTCloud.exportProjectTokens = async function(pid, format) { window.__tokenExport = { pid: pid, format: format }; return new Blob(['@theme { --color-1: #fff; }'], { type: 'text/css' }); }; true");
     await ev("document.getElementById('pjMoreBtn').click(); true");
     await waitFor("!document.getElementById('pjMoreMenu').hidden");

@@ -62,6 +62,13 @@ node cli/lantu.js export --project <pid> --design <designId> --out ./export
 # export delivery annotation JSON (artboards, layers, text, colors, comments, files, delivery checks)
 node cli/lantu.js delivery --project <pid> --design <designId> --out ./export
 
+# rule-based design QA (contrast, touch targets, text overflow, style consistency); export Markdown / CSV / JSON
+node cli/lantu.js qa --project <pid> --design <designId> [--board 0] [--category contrast,touch] [--format markdown] [--out ./export]
+
+# render a board, or crop a layer/region (PNG)
+node cli/lantu.js render --project <pid> --design <designId> --board 0 --layer 2 --scale 2 --out ./export
+node cli/lantu.js render --project <pid> --design <designId> --box 4,18,10,8 --padding 4 --out ./export
+
 # export a delivery ZIP (design.json + delivery.json + checklist.json + components.json + components.md + manifest.json)
 node cli/lantu.js pack --project <pid> --design <designId> --out ./export
 
@@ -236,11 +243,12 @@ Authorization: Bearer ytk_xxx
 | GET / DELETE | `/api/v1/projects/:id/designs/:designId` | Full design JSON / delete a design (write scope, with its versions) |
 | GET | `/api/v1/projects/:id/designs/:designId/context` | Compact agent design context (`maxTokens`, `resources`, `boardIndex`) |
 | GET | `/api/v1/projects/:id/designs/:designId/changes` | Semantic design diff (`from`, `to`, `limit`) |
-| GET | `/api/v1/projects/:id/designs/:designId/render` | Render a board to PNG; `as=base64` returns JSON |
-| POST | `/api/v1/projects/:id/designs/:designId/verify` | Compare an implementation screenshot with a board and save the record and highlighted diff (returns mismatch ratio, regions and aspect-ratio check) |
+| GET | `/api/v1/projects/:id/designs/:designId/render` | Render a board to PNG; pass `layerIndex` or `x,y,w,h` to crop a layer/region (`scale`, `padding` optional); `as=base64` returns JSON with `crop` and `layer` |
+| GET | `/api/v1/projects/:id/designs/:designId/qa` | Rule-based design QA: contrast, touch targets, text overflow, token/style consistency; filters `boardIndex`, `category`, `severity`, `minTouchSize`; `format=json\|markdown\|csv`, `download=1` |
+| POST | `/api/v1/projects/:id/designs/:designId/verify` | Compare an implementation screenshot with a board and save the record and highlighted diff (returns mismatch ratio, regions, aspect-ratio check, layer-level `diffLayers` and crop boxes) |
 | GET | `/api/v1/projects/:id/designs/:designId/verifications` | Implementation verification history (newest first, filterable by `boardIndex`, paged with `limit`/`offset`) |
 | GET | `/api/v1/projects/:id/verifications/:verificationId` | One verification record, result and image paths |
-| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | Verification image: `baseline`, `screenshot` or `diff`; `as=base64` returns JSON (up to 8 MB) |
+| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | Verification image: `baseline`, `screenshot` or `diff`; `as=base64` returns JSON (up to 8 MB); `x,y,w,h` (optional `scale`) returns a cropped region |
 | GET | `/api/v1/projects/:id/audit` | Project audit (needs manage scope and a project manager role), filterable by `actor`, `kind`, `from`, `to` and paging |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | Delivery annotation JSON, including `checklist` (gaps in colors/fonts/slices/annotations) |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | Delivery ZIP (including `checklist.json`), with optional `files=1` / `assets=1` |

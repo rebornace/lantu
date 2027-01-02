@@ -171,7 +171,7 @@ function textLayer(name, content, color) {
       check(["review_design_changes", "implement_design", "sync_design_tokens", "triage_comments"].every((item) => names.includes(item)), "Templates cover review, implementation, tokens and comment triage");
       const prompt = await rpc("prompts/get", { name: "implement_design", arguments: { designId: "eval-design", boardIndex: 0 } });
       const text = prompt && prompt.messages && prompt.messages[0] && prompt.messages[0].content && prompt.messages[0].content.text || "";
-      check(text.includes("get_design_context") && text.includes("compare_screenshot") && text.includes("eval-design"), "implementation prompt names the tools and target");
+      check(text.includes("get_design_context") && text.includes("compare_screenshot") && text.includes("check_design_qa") && text.includes("render_region") && text.includes("eval-design"), "implementation prompt names the tools and target");
     });
 
     let createdCommentId = "";
@@ -212,9 +212,13 @@ function textLayer(name, content, color) {
       check(Boolean(aliases && (aliases.aliases !== undefined || aliases.tokens !== undefined)), "token alias inventory is readable");
     });
 
-    await runTask("visual_verify", 6, async (check) => {
+    await runTask("visual_verify", 7, async (check) => {
       const rendered = await tool("render_design", { designId: "eval-design", boardIndex: 0 });
       check(rendered && rendered.width === 40 && rendered.height === 30 && String(rendered.contentBase64 || "").length > 100, "render returns a baseline PNG");
+      const qa = await tool("check_design_qa", { designId: "eval-design", boardIndex: 0 });
+      check(qa && qa.ok === false && (qa.issues || []).some((item) => item.category === "touch" && item.layerName === "按钮"), "design QA reports the small button with its layer");
+      const region = await tool("render_region", { designId: "eval-design", boardIndex: 0, layerIndex: 2 });
+      check(region && region.width === 10 && region.height === 8 && region.crop && region.crop.x === 4 && region.crop.y === 18 && region.layer && region.layer.name === "按钮", "region render crops the button layer");
       const compared = await tool("compare_screenshot", {
         designId: "eval-design", boardIndex: 0,
         screenshotBase64: redPng.toString("base64"),
@@ -222,7 +226,7 @@ function textLayer(name, content, color) {
         commit: "eval-commit", branch: "eval-branch", label: "agent-eval"
       });
       check(compared && compared.ok === true && compared.diffRatio <= 0.01, "identical screenshot passes verification");
-      check(Boolean(compared && compared.id), "verification id is saved");
+      check(Boolean(compared && compared.id) && Array.isArray(compared.diffLayers) && compared.diffLayers.length === 0, "verification id is saved with empty diffLayers for a match");
       const history = await tool("list_verifications", { designId: "eval-design", boardIndex: 0, limit: 5 });
       check(history && history.total >= 1 && (history.verifications || []).some((item) => item.id === compared.id), "history includes the new verification");
       const detail = await tool("get_verification", { verificationId: compared.id });

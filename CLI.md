@@ -62,6 +62,13 @@ node cli/lantu.js export --project <pid> --design <designId> --out ./export
 # 导出交付用标注 JSON（画板、图层、文字、颜色、评论、文件、交付检查）
 node cli/lantu.js delivery --project <pid> --design <designId> --out ./export
 
+# 规则化设计 QA（对比度、触控尺寸、文字溢出、样式一致性）；可导出 Markdown / CSV / JSON
+node cli/lantu.js qa --project <pid> --design <designId> [--board 0] [--category contrast,touch] [--format markdown] [--out ./export]
+
+# 渲染画板，或按图层/区域裁剪（PNG）
+node cli/lantu.js render --project <pid> --design <designId> --board 0 --layer 2 --scale 2 --out ./export
+node cli/lantu.js render --project <pid> --design <designId> --box 4,18,10,8 --padding 4 --out ./export
+
 # 导出交付 ZIP（design.json + delivery.json + checklist.json + components.json + components.md + manifest.json）
 node cli/lantu.js pack --project <pid> --design <designId> --out ./export
 
@@ -236,11 +243,12 @@ Authorization: Bearer ytk_xxx
 | GET / DELETE | `/api/v1/projects/:id/designs/:designId` | 完整设计稿 JSON / 删除设计稿（需 write 权限，历史版本一并删除） |
 | GET | `/api/v1/projects/:id/designs/:designId/context` | Agent 精简设计上下文（`maxTokens`、`resources`、`boardIndex`） |
 | GET | `/api/v1/projects/:id/designs/:designId/changes` | 设计稿语义 diff（`from`、`to`、`limit`） |
-| GET | `/api/v1/projects/:id/designs/:designId/render` | 画板渲染为 PNG；`as=base64` 返回 JSON |
-| POST | `/api/v1/projects/:id/designs/:designId/verify` | 实现截图与设计稿画板对比验证，保存验证记录与差异高亮图（返回差异比例、区域与宽高比检查） |
+| GET | `/api/v1/projects/:id/designs/:designId/render` | 画板渲染为 PNG；传 `layerIndex` 或 `x,y,w,h` 可裁剪图层/区域（`scale`、`padding` 可选）；`as=base64` 返回 JSON（含 `crop`、`layer`） |
+| GET | `/api/v1/projects/:id/designs/:designId/qa` | 规则化设计 QA：对比度、触控尺寸、文字溢出、Token/样式一致性；`boardIndex`、`category`、`severity`、`minTouchSize` 过滤，`format=json\|markdown\|csv`、`download=1` 导出 |
+| POST | `/api/v1/projects/:id/designs/:designId/verify` | 实现截图与设计稿画板对比验证，保存验证记录与差异高亮图（返回差异比例、区域、宽高比、图层级 `diffLayers` 与裁剪框） |
 | GET | `/api/v1/projects/:id/designs/:designId/verifications` | 实现验证历史（新的在前，可按 `boardIndex` 过滤，`limit`/`offset` 分页） |
 | GET | `/api/v1/projects/:id/verifications/:verificationId` | 单次验证记录、结果与图片路径 |
-| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | 验证图片：`baseline`、`screenshot` 或 `diff`；`as=base64` 返回 JSON（最大 8 MB） |
+| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | 验证图片：`baseline`、`screenshot` 或 `diff`；`as=base64` 返回 JSON（最大 8 MB）；传 `x,y,w,h`（可选 `scale`）返回裁剪区域 |
 | GET | `/api/v1/projects/:id/audit` | 项目访问审计（需 manage 权限且为项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |

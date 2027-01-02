@@ -1,7 +1,9 @@
 import { Readable } from "node:stream";
+import sharp from "sharp";
 import type { FastifyReply } from "fastify";
 import { now, uid } from "../db";
 import { BASE64_MAX_BYTES } from "./files";
+import { cropPngBytes, parseCropBox, parseCropScale, type CropBox } from "./image-crop";
 import type { designsRepo } from "../repositories/designs";
 import type { VerificationRecordRow, VerificationsRepo, VerificationListFilter } from "../repositories/verifications";
 import type { StorageDriver } from "../storage";
@@ -244,48 +246,130 @@ export function createVerificationService(deps: {
       .send(deps.storage.createReadStream(info.key));
   }
 
-  async function base64(projectId: string, id: string, rawKind: string): Promise<VerificationResult<VerificationImageInfo & { contentBase64: string; path: string }>> {
-    const info = await imageInfo(projectId, id, rawKind);
-    if (!info.ok) return info;
-    const value = info.value;
-    if (value.bytes > BASE64_MAX_BYTES) {
-      return refused(413, "too_large_for_base64", "验证图片太大，不能作为 base64 返回，请直接读取字节");
-    }
+  async function readStoredBytes(key: string, limit = BASE64_MAX_BYTES): Promise<VerificationResult<Buffer>> {
     let source: Readable;
     try {
       if (deps.storage.driver === "s3") {
-        const url = await deps.storage.url(value.key);
+        const url = await deps.storage.url(key);
         const response = await fetch(url as string, { signal: AbortSignal.timeout(60000) });
         if (!response.ok || !response.body) return refused(502, "storage_error", "读取验证图片失败：HTTP " + response.status);
         source = Readable.fromWeb(response.body as never);
       } else {
-        source = deps.storage.createReadStream(value.key);
+        source = deps.storage.createReadStream(key);
       }
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const chunk of source) {
         const buffer = chunk as Buffer;
         size += buffer.length;
-        if (size > BASE64_MAX_BYTES) {
+        if (size > limit) {
           source.destroy();
           return refused(413, "too_large_for_base64", "验证图片太大，不能作为 base64 返回，请直接读取字节");
         }
         chunks.push(buffer);
       }
-      return {
-        ok: true,
-        value: {
-          ...value,
-          path: "/api/v1/projects/" + encodeURIComponent(projectId) + "/verifications/" + encodeURIComponent(id) + "/images/" + encodeURIComponent(value.kind),
-          contentBase64: Buffer.concat(chunks).toString("base64")
-        }
-      };
+      return { ok: true, value: Buffer.concat(chunks) };
     } catch (error) {
       return refused(502, "storage_error", "读取验证图片失败");
     }
   }
 
-  return { verify, list, get, imageInfo, send, base64 };
+  async function base64(
+    projectId: string,
+    id: string,
+    rawKind: string,
+    cropInput: { x?: unknown; y?: unknown; w?: unknown; h?: unknown; scale?: unknown } = {}
+  ): Promise<VerificationResult<VerificationImageInfo & { contentBase64: string; path: string; crop?: { x: number; y: number; w: number; h: number; scale: number }; width?: number; height?: number }>> {
+    const info = await imageInfo(projectId, id, rawKind);
+    if (!info.ok) return info;
+    const value = info.value;
+    const cropParsed = parseCropBox(cropInput);
+    if (!cropParsed.ok) return refused(cropParsed.failure.status, cropParsed.failure.code, cropParsed.failure.message);
+    const scaleParsed = parseCropScale(cropInput.scale);
+    if (!scaleParsed.ok) return refused(scaleParsed.failure.status, scaleParsed.failure.code, scaleParsed.failure.message);
+    const wantsCrop = Boolean(cropParsed.value) || scaleParsed.value !== 1;
+    if (value.bytes > BASE64_MAX_BYTES) {
+      return refused(413, "too_large_for_base64", "验证图片太大，不能作为 base64 返回，请直接读取字节");
+    }
+    const bytes = await readStoredBytes(value.key);
+    if (!bytes.ok) return bytes;
+    const path = "/api/v1/projects/" + encodeURIComponent(projectId) + "/verifications/" + encodeURIComponent(id) + "/images/" + encodeURIComponent(value.kind);
+    if (!wantsCrop) {
+      return {
+        ok: true,
+        value: {
+          ...value,
+          path,
+          contentBase64: bytes.value.toString("base64")
+        }
+      };
+    }
+    let requested: CropBox | null = cropParsed.value;
+    if (!requested) {
+      try {
+        const meta = await sharp(bytes.value).metadata();
+        requested = { x: 0, y: 0, w: Number(meta.width) || 0, h: Number(meta.height) || 0 };
+      } catch (error) {
+        return refused(400, "bad_image", "验证图片无法读取");
+      }
+    }
+    const cropped = await cropPngBytes(bytes.value, requested, { scale: scaleParsed.value, maxBytes: BASE64_MAX_BYTES });
+    if (!cropped.ok) return refused(cropped.failure.status, cropped.failure.code, cropped.failure.message);
+    return {
+      ok: true,
+      value: {
+        ...value,
+        path,
+        width: cropped.value.width,
+        height: cropped.value.height,
+        crop: cropped.value.crop,
+        contentBase64: cropped.value.bytes.toString("base64")
+      }
+    };
+  }
+
+  async function cropped(
+    projectId: string,
+    id: string,
+    rawKind: string,
+    cropInput: { x?: unknown; y?: unknown; w?: unknown; h?: unknown; scale?: unknown } = {}
+  ): Promise<VerificationResult<{ bytes: Buffer; mime: string; fileName: string; width: number; height: number; crop: { x: number; y: number; w: number; h: number; scale: number } }>> {
+    const info = await imageInfo(projectId, id, rawKind);
+    if (!info.ok) return info;
+    const cropParsed = parseCropBox(cropInput);
+    if (!cropParsed.ok) return refused(cropParsed.failure.status, cropParsed.failure.code, cropParsed.failure.message);
+    const scaleParsed = parseCropScale(cropInput.scale);
+    if (!scaleParsed.ok) return refused(scaleParsed.failure.status, scaleParsed.failure.code, scaleParsed.failure.message);
+    if (info.value.bytes > BASE64_MAX_BYTES) {
+      return refused(413, "too_large_for_base64", "验证图片太大，不能裁剪返回，请直接读取原图");
+    }
+    const bytes = await readStoredBytes(info.value.key);
+    if (!bytes.ok) return bytes;
+    let requested: CropBox | null = cropParsed.value;
+    if (!requested) {
+      try {
+        const meta = await sharp(bytes.value).metadata();
+        requested = { x: 0, y: 0, w: Number(meta.width) || 0, h: Number(meta.height) || 0 };
+      } catch (error) {
+        return refused(400, "bad_image", "验证图片无法读取");
+      }
+    }
+    const result = await cropPngBytes(bytes.value, requested, { scale: scaleParsed.value, maxBytes: BASE64_MAX_BYTES });
+    if (!result.ok) return refused(result.failure.status, result.failure.code, result.failure.message);
+    return {
+      ok: true,
+      value: {
+        bytes: result.value.bytes,
+        mime: "image/png",
+        fileName: info.value.kind + "-crop.png",
+        width: result.value.width,
+        height: result.value.height,
+        crop: result.value.crop
+      }
+    };
+  }
+
+  return { verify, list, get, imageInfo, send, base64, cropped };
 }
 
 export type VerificationService = ReturnType<typeof createVerificationService>;

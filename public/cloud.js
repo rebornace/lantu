@@ -1190,6 +1190,30 @@
     return requestBlob("/api/projects/" + encodeURIComponent(pid) + "/verifications/" + encodeURIComponent(verificationId) + "/images/" + encodeURIComponent(kind || "diff"));
   }
 
+  /* Deterministic design QA from the project page: same service and query options as the v1 API. */
+  async function designQa(pid, designId, options) {
+    if (!state.online) throw new Error("连接服务端并登录后才能运行设计 QA");
+    options = options || {};
+    var query = new URLSearchParams();
+    ["boardIndex", "category", "severity", "minTouchSize", "format"].forEach(function (key) {
+      if (options[key] !== undefined && options[key] !== null && options[key] !== "") query.set(key, String(options[key]));
+    });
+    var text = query.toString();
+    return request("/api/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/qa" + (text ? "?" + text : ""));
+  }
+
+  async function exportDesignQa(pid, designId, format, options) {
+    if (!state.online) throw new Error("连接服务端并登录后才能导出设计 QA");
+    options = options || {};
+    var query = new URLSearchParams();
+    ["boardIndex", "category", "severity", "minTouchSize"].forEach(function (key) {
+      if (options[key] !== undefined && options[key] !== null && options[key] !== "") query.set(key, String(options[key]));
+    });
+    query.set("format", format || "markdown");
+    query.set("download", "1");
+    return requestBlob("/api/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/qa?" + query.toString());
+  }
+
   window.YTCloud = {
     status: status,
     probe: probe,
@@ -1244,6 +1268,8 @@
     listVerifications: listVerifications,
     getVerification: getVerification,
     verificationImage: verificationImage,
+    designQa: designQa,
+    exportDesignQa: exportDesignQa,
     exportProjectTokens: exportProjectTokens,
     listTokenAliases: listTokenAliases,
     setTokenAliases: setTokenAliases,

@@ -108,6 +108,8 @@
     "test:postgres": "node --no-warnings test/postgres-test.js",
     "test:redis": "node --no-warnings test/redis-test.js",
     "test:visual-verify": "node --no-warnings test/visual-verify-test.js",
+    "test:design-qa": "node --no-warnings test/design-qa-test.js",
+    "test:design-qa-ui": "node --no-warnings test/design-qa-ui-test.js",
     "test:cli": "node --no-warnings test/cli-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js",
     "release:check": "node server/preflight.js",

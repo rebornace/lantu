@@ -130,13 +130,14 @@ Node 进程（Fastify API）
 
 组件库只消费已保存的 `designs.payload`，按统一的结构指纹挖掘「组件候选」，不读取原始设计文件，也不声称恢复原始主件—实例关系。候选支持置信度分层、团队确认/合并/拆分、个人忽略和真实位图预览（无 Headless 时回退 SVG）；组件映射按结构哈希关联到代码组件，并支持 Code Connect 文件的导出与导入。相关端点见 [CLI.md](CLI.md) 与 [SERVER.md](SERVER.md) 的组件 API 说明。
 
-### Agent 上下文、实现验证与设计系统同步
+### Agent 上下文、实现验证、设计 QA 与设计系统同步
 
 - `services/agent-context.ts` 从真实设计稿生成受 token 预算约束的只读上下文（画板、文字、真实 token、评论，可选图层与原型），并对归档版本与当前版本做语义 diff（画板、图层字段、文字样式与 token 的增删改）；输出确定，不调用模型。预算同时考虑 ASCII 与中日韩字符的密度，超出时按比例裁剪数组并在必要时丢弃原型，返回 `estimatedTokens`、`truncated` 与裁剪前的完整计数。
-- `services/visual-check.ts` 复用切图服务把画板渲染为 PNG（有底板时不需要 Chromium），把实现截图与基线做逐像素对比，同时生成差异高亮图（差异像素红色叠加，差异包围盒与高差异区域画框），返回差异比例、差异包围盒、高差异区域与宽高比结果；`ok` 需要差异比例不超过阈值且宽高比一致。截图可以是 base64（最大 8 MB）或 URL：URL 复用 `checkTarget`/`fetchChecked` 的出站防护，私有地址受 `WEBHOOK_ALLOW_PRIVATE` 控制，只跟随同源跳转，流式读取最多 8 MB；`POST /api/v1/projects/:id/designs/:designId/verify` 单独放宽请求体上限以容纳 base64 截图，并限制画板与截图像素数量。
+- `services/visual-check.ts` 复用切图服务把画板渲染为 PNG（有底板时不需要 Chromium），把实现截图与基线做逐像素对比，同时生成差异高亮图（差异像素红色叠加，差异包围盒与高差异区域画框），返回差异比例、差异包围盒、高差异区域、宽高比，以及按最小/最深图层归因的 `diffLayers`（图层名、路径/组件、裁剪框、差异像素与占比、期望样式和项目 Token 别名提示）和 `unmatchedDiffPixels`；`ok` 需要差异比例不超过阈值且宽高比一致。同一服务还提供 `renderRegion`，按 `layerIndex` 或 `x,y,w,h` 裁剪画板（支持 `scale` 与 `padding`）；验证图库中的 baseline/screenshot/diff 也支持按区域裁剪（`services/image-crop.ts`）。截图可以是 base64（最大 8 MB）或 URL：URL 复用 `checkTarget`/`fetchChecked` 的出站防护，私有地址受 `WEBHOOK_ALLOW_PRIVATE` 控制，只跟随同源跳转，流式读取最多 8 MB；`POST /api/v1/projects/:id/designs/:designId/verify` 单独放宽请求体上限以容纳 base64 截图，并限制画板与截图像素数量。
 - `services/verifications.ts` 把每次验证的基线、实现截图、差异高亮图和结果元数据保存到存储与 `verifications` 表（记录操作人、来源、提交/分支/标签），提供历史列表、详情与图片读取；页面、v1 API 与 MCP 共用同一服务。每个设计稿保留最近 50 条，项目彻底删除或设计稿删除时一并清理对应图片。项目页的「实现验证」对话框通过会话认证的 `/api/projects/:id/.../verifications` 路由调用同一服务，支持上传截图文件或填写 URL，并查看三张图片与历史。
+- `services/design-qa.ts` 提供纯确定性、不调用模型的设计 QA：按 WCAG AA 计算文字与实际背景（自下而上合成纯色图层，图片/渐变/旋转背景跳过不猜）的对比度；识别名称像按钮/图标/输入等交互图层并检查触控目标（低于 24px 为错误，低于 44px 为提醒，阈值可配）；按字号/字重/行高/换行估算文字溢出；在所选范围内查找近似重复的颜色、字号和圆角，并给出合并到更常用值及复用项目 Token 别名的建议。支持按画板、类别、级别、触控阈值过滤，输出 Markdown/CSV/JSON 导出；`services/color-utils.ts` 为 QA 与视觉验证共用颜色解析、合成与对比度计算。
 - `services/token-formats.ts` 把真实 token 导出为 DTCG、CSS 变量、Tailwind v3 配置、Tailwind v4 `@theme` 样式表或 JSON，支持团队级与项目级导出、项目 Token 别名（`services/token-aliases.ts` 按「类别+真实值」维护、项目内唯一）与统一前缀；`services/token-drift.ts` 解析仓库里的 token 文件（同样的五种格式）并按 token 名称与当前项目真实 token（含别名和前缀）对比，输出新增、删除、改值与最新导出内容。`services/components.ts` 的使用报告汇总已确认组件、使用来源、分组、代码映射、未映射组件、未关联 Code Map 与按使用次数加权的覆盖率，并支持按项目/设计稿限定范围。`examples/` 提供 React、Vue、Storybook 与 Token 文件接入示例。
-- 以上能力同时通过 v1 API 与 MCP 工具（`get_design_context`、`get_design_changes`、`render_design`、`compare_screenshot`、`list_verifications`、`get_verification`、`get_verification_image`、`export_design_tokens`、`check_token_drift`、`get_component_usage`）暴露；CI 集成示例见 `ci/verify-implementation.yml`（验证并评论 PR）与 `ci/token-drift.yml`（漂移检测并自动创建 PR）。
+- 以上能力同时通过 v1 API、CLI 与 MCP 工具（`get_design_context`、`get_design_changes`、`check_design_qa`、`render_design`、`render_region`、`compare_screenshot`、`list_verifications`、`get_verification`、`get_verification_image`、`export_design_tokens`、`check_token_drift`、`get_component_usage`）暴露；CI 集成示例见 `ci/verify-implementation.yml`（验证并评论 PR）与 `ci/token-drift.yml`（漂移检测并自动创建 PR）。
 
 ### 切图
 

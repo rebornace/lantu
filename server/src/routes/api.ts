@@ -13,6 +13,7 @@ import { apiDesignRoutes } from "./api/designs";
 import { apiCommentRoutes } from "./api/comments";
 import { apiFileRoutes } from "./api/files";
 import { apiVerificationRoutes } from "./api/verifications";
+import { apiDesignQaRoutes } from "./api/design-qa";
 import { apiDesignTokenRoutes } from "./api/design-tokens";
 import { apiMcpRoutes } from "./api/mcp";
 
@@ -32,6 +33,7 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   apiProjectSettingsRoutes(app, ctx, shared);
   apiDesignRoutes(app, ctx, shared);
   apiVerificationRoutes(app, ctx, shared);
+  apiDesignQaRoutes(app, ctx, shared);
   apiDesignTokenRoutes(app, ctx, shared);
   apiCommentRoutes(app, ctx, shared);
   apiFileRoutes(app, ctx, shared);

@@ -192,6 +192,10 @@ async function main() {
       "  node cli/lantu.js components --project <pid> [--out dir] [--json]",
       "  node cli/lantu.js export --project <pid> --design <designId> [--out dir]",
       "  node cli/lantu.js delivery --project <pid> --design <designId> [--out dir]",
+      "  node cli/lantu.js qa --project <pid> --design <designId> [--board 0] [--category contrast,touch,overflow,consistency]",
+      "      [--severity error|warning] [--min-touch 44] [--format text|json|markdown|csv] [--out dir]",
+      "  node cli/lantu.js render --project <pid> --design <designId> [--board 0] [--layer <index>] [--box x,y,w,h]",
+      "      [--scale 1] [--padding 0] [--out dir]",
       "  node cli/lantu.js pack --project <pid> --design <designId> [--files] [--assets] [--out dir]",
       "  node cli/lantu.js import --project <pid> --file <design.json> [--design <id>] [--name <name>]",
       "  node cli/lantu.js import --project <pid> --dir <designs 目录>",
@@ -670,6 +674,86 @@ async function main() {
     if (payload.delivery && Array.isArray(payload.delivery.components)) {
       console.log("已确认组件：" + payload.delivery.components.length + " 个");
     }
+    return;
+  }
+
+  if (input.command === "qa") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const format = String(input.format || "text").toLowerCase();
+    if (["text", "json", "markdown", "csv"].indexOf(format) < 0) {
+      throw new Error("--format 只能是 text、json、markdown 或 csv");
+    }
+    const query = new URLSearchParams();
+    if (input.board !== undefined && input.board !== "") query.set("boardIndex", String(input.board));
+    if (input.category !== undefined && input.category !== "") query.set("category", String(input.category));
+    if (input.severity !== undefined && input.severity !== "") query.set("severity", String(input.severity));
+    if (input["min-touch"] !== undefined && input["min-touch"] !== "") query.set("minTouchSize", String(input["min-touch"]));
+    if (format !== "text") query.set("format", format);
+    const suffix = query.toString();
+    const endpoint = "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/qa" + (suffix ? "?" + suffix : "");
+    const payload = await request(cfg, endpoint);
+    const report = format === "json" ? payload : null;
+    const content = format === "text" ? "" : (format === "json" ? JSON.stringify(payload, null, 2) + "\n" : String(payload && payload.content || ""));
+    if (format !== "text" && input.out) {
+      const out = ensureOut(input);
+      const extension = format === "markdown" ? "md" : format;
+      const file = path.join(out, "qa", safeName(designId) + "-qa." + extension);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content, "utf8");
+      const totals = report ? report.totals : payload && payload.totals;
+      console.log("已导出 QA 报告 " + file + " · 错误 " + ((totals && totals.errors) || 0) + " · 提醒 " + ((totals && totals.warnings) || 0));
+      return;
+    }
+    if (format !== "text") {
+      process.stdout.write(content);
+      return;
+    }
+    const labels = { contrast: "对比度", touch: "触控尺寸", overflow: "文字溢出", consistency: "样式一致性" };
+    const categories = payload.categories || {};
+    console.log((payload.ok ? "QA 通过" : "QA 发现 " + payload.totals.errors + " 处错误") +
+      " · 提醒 " + payload.totals.warnings + " · 总计 " + payload.totals.issues);
+    console.log("范围：" + payload.totals.boards + " 张画板 · " + payload.totals.layers + " 个图层");
+    console.log("对比度 " + ((categories.contrast && categories.contrast.total) || 0) +
+      " · 触控尺寸 " + ((categories.touch && categories.touch.total) || 0) +
+      " · 文字溢出 " + ((categories.overflow && categories.overflow.total) || 0) +
+      " · 样式一致性 " + ((categories.consistency && categories.consistency.total) || 0));
+    const issues = payload.issues || [];
+    issues.slice(0, 12).forEach((issue) => {
+      console.log((issue.severity === "error" ? "错误" : "提醒") + " · " + (labels[issue.category] || issue.category) +
+        " · " + issue.boardName + " / " + issue.layerName + "：" + issue.message);
+    });
+    if (issues.length > 12) console.log("… 其余 " + (issues.length - 12) + " 条，用 --format markdown 或 --format json 查看全部");
+    return;
+  }
+
+  if (input.command === "render") {
+    const designId = input.design || input.extra[0];
+    if (!designId) throw new Error("请用 --design <designId> 指定设计稿");
+    const query = new URLSearchParams();
+    const board = input.board === undefined ? 0 : Number(input.board);
+    if (!Number.isInteger(board) || board < 0) throw new Error("--board 必须是非负整数");
+    query.set("boardIndex", String(board));
+    if (input.layer !== undefined && input.layer !== "") {
+      query.set("layerIndex", String(input.layer));
+    } else if (input.box !== undefined) {
+      const rawBox = Array.isArray(input.box) ? input.box[input.box.length - 1] : input.box;
+      const box = parseBox(rawBox);
+      query.set("x", String(box.x));
+      query.set("y", String(box.y));
+      query.set("w", String(box.w));
+      query.set("h", String(box.h));
+    }
+    if (input.scale !== undefined && input.scale !== "") query.set("scale", String(input.scale));
+    if (input.padding !== undefined && input.padding !== "") query.set("padding", String(input.padding));
+    const out = ensureOut(input);
+    const suffix = input.layer !== undefined && input.layer !== "" ? "-layer-" + safeName(input.layer)
+      : input.box !== undefined ? "-region" : "-board-" + board;
+    const file = path.join(out, "render", safeName(designId) + suffix + ".png");
+    const bytes = await download(cfg,
+      "/api/v1/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/render?" + query.toString(),
+      file);
+    console.log("已导出渲染图 " + file + " (" + bytes + " bytes)");
     return;
   }
 

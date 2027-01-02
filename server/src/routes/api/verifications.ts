@@ -54,16 +54,29 @@ export function apiVerificationRoutes(app: FastifyInstance, ctx: Context, shared
     return reply.header("cache-control", "no-store").send({ verification: result.value });
   });
 
-  app.get<{ Params: { id: string; verificationId: string; kind: string }; Querystring: { as?: string } }>(
+  app.get<{ Params: { id: string; verificationId: string; kind: string }; Querystring: { as?: string; x?: string; y?: string; w?: string; h?: string; scale?: string } }>(
     "/api/v1/projects/:id/verifications/:verificationId/images/:kind",
     async (req, reply) => {
       const found = await projectFor(req, reply, req.params.id);
       if (!found) return;
       const verificationId = decodeURIComponent(req.params.verificationId);
+      const hasCrop = ["x", "y", "w", "h", "scale"].some((key) => {
+        const value = (req.query as Record<string, unknown>)[key];
+        return value !== undefined && value !== "";
+      });
       if (req.query.as === "base64") {
-        const result = await ctx.verificationService.base64(found.project.id, verificationId, req.params.kind);
+        const result = await ctx.verificationService.base64(found.project.id, verificationId, req.params.kind, req.query);
         if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
         return reply.header("cache-control", "no-store").send(result.value);
+      }
+      if (hasCrop) {
+        const cropped = await ctx.verificationService.cropped(found.project.id, verificationId, req.params.kind, req.query);
+        if (!cropped.ok) return fail(reply, cropped.failure.status, cropped.failure.message, cropped.failure.code);
+        return reply
+          .header("content-type", cropped.value.mime)
+          .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent(cropped.value.fileName))
+          .header("cache-control", "private, max-age=300")
+          .send(cropped.value.bytes);
       }
       const info = await ctx.verificationService.imageInfo(found.project.id, verificationId, req.params.kind);
       if (!info.ok) return fail(reply, info.failure.status, info.failure.message, info.failure.code);

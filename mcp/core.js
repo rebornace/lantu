@@ -57,8 +57,10 @@ const PROMPTS = [
         "2. Read existing code and tokens first; call get_delivery / get_design for details only where the context is not enough.",
         "3. For design tokens, call export_design_tokens in the repository's format and pair with check_token_drift rather than inventing values.",
         "4. Implement the smallest coherent change in the existing code style. Do not rewrite unrelated files.",
-        "5. Render the board with render_design, compare an implementation screenshot with compare_screenshot (include commit/branch/label when available), and inspect diffRatio, boxes and the diff image.",
-        "6. Iterate until compare_screenshot reports ok, or report the remaining mismatch with concrete regions. Use list_verifications / get_verification_image to check history when useful.",
+        "5. Run check_design_qa early to catch contrast, touch-target, text-overflow and token/style consistency issues with layers, boxes and concrete suggestions.",
+        "6. Render the board with render_design, compare an implementation screenshot with compare_screenshot (include commit/branch/label when available), and inspect diffRatio, boxes, diffLayers and the diff image.",
+        "7. Iterate using diffLayers (layer path, expected style, token hints and crop box): inspect the baseline crop with render_region and the saved diff/screenshot crop with get_verification_image, then fix and re-run.",
+        "8. Iterate until compare_screenshot reports ok, or report the remaining mismatch with concrete regions and layers. Use list_verifications / get_verification_image to check history when useful.",
         "Never claim the implementation matches without running compare_screenshot. Lantu does not call a model; keep credentials in the user's environment."
       ].join("\n");
     }
@@ -430,7 +432,7 @@ const TOOLS = [
   {
     name: "render_design",
     title: "Render design board",
-    description: "Render one design board to PNG for visual checks: returns base64 (up to 8 MB) with its contentPath and dimensions. Works from the board's preview image without Chromium; vector-only boards need a server renderer. Needs read scope.",
+    description: "Render one design board to PNG for visual checks: returns base64 (up to 8 MB) with its contentPath and dimensions. Works from the board's preview image without Chromium; vector-only boards need a server renderer. Use render_region to crop a layer or region. Needs read scope.",
     inputSchema: {
       type: "object",
       properties: {
@@ -443,9 +445,50 @@ const TOOLS = [
     annotations: { readOnlyHint: true }
   },
   {
+    name: "render_region",
+    title: "Render design region or layer",
+    description: "Crop one design board to a pixel region or a layer and return PNG base64 (up to 8 MB) with output dimensions, source size, crop box and layer metadata. Give either layerIndex or x, y, w, h in board pixels; optional scale 0.25–4 and padding 0–64. Useful for inspecting a diffLayers crop box or a QA issue without loading the whole board. Needs read scope; no model is called.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        boardIndex: { type: "integer", minimum: 0, description: "Artboard index; default 0." },
+        layerIndex: { type: "integer", minimum: 0, description: "Layer index in board.layers; takes precedence over x/y/w/h." },
+        x: { type: "number", description: "Crop left in board pixels (provide with y, w, h)." },
+        y: { type: "number", description: "Crop top in board pixels." },
+        w: { type: "number", description: "Crop width in board pixels; must be positive." },
+        h: { type: "number", description: "Crop height in board pixels; must be positive." },
+        scale: { type: "number", minimum: 0.25, maximum: 4, description: "Output scale; default 1." },
+        padding: { type: "number", minimum: 0, maximum: 64, description: "Extra pixels around the crop before clipping to the board; default 0." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "check_design_qa",
+    title: "Check design QA",
+    description: "Run deterministic rule-based design QA on one design or board: WCAG AA text contrast, touch target size (24px minimum, 44px recommended), estimated text overflow, and token/style consistency (near-duplicate colours, font sizes and radii). Returns issues grouped by board with layer, box, measurements and suggestions; format json (default) returns the report, markdown or csv returns an export wrapper with content. Needs read scope; no model is called.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        boardIndex: { type: "integer", minimum: 0, description: "Only check this board; omit to check the whole design." },
+        category: { type: "string", description: "Comma-separated categories: contrast, touch, overflow, consistency; omit for all." },
+        severity: { type: "string", description: "Comma-separated severities: error, warning; omit for both." },
+        minTouchSize: { type: "integer", minimum: 24, maximum: 96, description: "Recommended minimum touch target in px; default 44. Below 24px is always an error." },
+        format: { type: "string", enum: ["json", "markdown", "csv"], description: "Output format; default json." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: "compare_screenshot",
     title: "Compare implementation screenshot",
-    description: "Compare an implementation screenshot with a design board, save the verification with its baseline, screenshot and highlighted diff image, and return mismatch ratio, difference box, busiest diff regions and whether the aspect ratio matched. Give screenshotBase64 (up to 8 MB) or screenshotUrl. The check passes only when both the mismatch threshold and aspect ratio match. Requires read scope; no model is called.",
+    description: "Compare an implementation screenshot with a design board, save the verification with its baseline, screenshot and highlighted diff image, and return mismatch ratio, difference box, busiest diff regions, diffLayers (the most specific design layers containing each differing pixel, with name, path/component, box, crop, expected style and token hints), unmatchedDiffPixels and whether the aspect ratio matched. Give screenshotBase64 (up to 8 MB) or screenshotUrl. The check passes only when both the mismatch threshold and aspect ratio match. Requires read scope; no model is called.",
     inputSchema: {
       type: "object",
       properties: {
@@ -498,13 +541,18 @@ const TOOLS = [
   {
     name: "get_verification_image",
     title: "Read a verification image",
-    description: "Read one saved verification image (baseline, screenshot or diff) as base64 PNG, up to 8 MB, plus metadata.",
+    description: "Read one saved verification image (baseline, screenshot or diff) as base64 PNG, up to 8 MB, plus metadata. Optional x, y, w, h crop box (image pixels, e.g. from a diffLayers crop) and scale 0.25–4 return only that region with crop/dimension metadata.",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string", description: "Project id; defaults to the token's project." },
         verificationId: { type: "string", description: "Verification id from compare_screenshot or list_verifications." },
-        kind: { type: "string", enum: ["baseline", "screenshot", "diff"], description: "Which image to read; default diff." }
+        kind: { type: "string", enum: ["baseline", "screenshot", "diff"], description: "Which image to read; default diff." },
+        x: { type: "number", description: "Crop left in image pixels (provide with y, w, h)." },
+        y: { type: "number", description: "Crop top in image pixels." },
+        w: { type: "number", description: "Crop width in image pixels; must be positive." },
+        h: { type: "number", description: "Crop height in image pixels; must be positive." },
+        scale: { type: "number", minimum: 0.25, maximum: 4, description: "Output scale; default 1." }
       },
       required: ["verificationId"]
     },
@@ -2046,6 +2094,25 @@ async function callTool(api, name, args) {
     if (input.boardIndex !== undefined && input.boardIndex !== null) params.set("boardIndex", String(input.boardIndex));
     return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/render?" + params.toString());
   }
+  if (name === "render_region") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams({ as: "base64" });
+    for (const key of ["boardIndex", "layerIndex", "x", "y", "w", "h", "scale", "padding"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/render?" + params.toString());
+  }
+  if (name === "check_design_qa") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams();
+    for (const key of ["boardIndex", "category", "severity", "minTouchSize", "format"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/qa" + (query ? "?" + query : ""));
+  }
   if (name === "compare_screenshot") {
     const projectId = await resolveProjectId(api, input);
     const designId = requiredText(input.designId, "designId");
@@ -2075,7 +2142,11 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     const verificationId = requiredText(input.verificationId, "verificationId");
     const kind = ["baseline", "screenshot", "diff"].includes(String(input.kind || "")) ? String(input.kind) : "diff";
-    return api.request(projectPrefix(projectId) + "/verifications/" + encode(verificationId) + "/images/" + encode(kind) + "?as=base64");
+    const params = new URLSearchParams({ as: "base64" });
+    for (const key of ["x", "y", "w", "h", "scale"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    return api.request(projectPrefix(projectId) + "/verifications/" + encode(verificationId) + "/images/" + encode(kind) + "?" + params.toString());
   }
   if (name === "list_comments") {
     const projectId = await resolveProjectId(api, input);
@@ -2623,7 +2694,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verifies an implementation against a board and saves history (list_verifications, get_verification, get_verification_image), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, list_token_aliases and set_token_aliases manage custom token names, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, check_design_qa runs deterministic contrast, touch-target, text-overflow and token/style consistency checks with layer boxes and suggestions, render_design and render_region inspect a board or cropped layer/region, and compare_screenshot verifies an implementation against a board and saves history with diffLayers localization (list_verifications, get_verification, get_verification_image also accepts crop boxes), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, list_token_aliases and set_token_aliases manage custom token names, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

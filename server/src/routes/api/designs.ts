@@ -65,28 +65,63 @@ export function apiDesignRoutes(app: FastifyInstance, ctx: Context, shared: ApiS
     return reply.header("cache-control", "no-store").send(result.value);
   });
 
-  app.get<{ Params: { id: string; designId: string }; Querystring: { boardIndex?: string; as?: string } }>("/api/v1/projects/:id/designs/:designId/render", async (req, reply) => {
+  app.get<{
+    Params: { id: string; designId: string };
+    Querystring: { boardIndex?: string; as?: string; x?: string; y?: string; w?: string; h?: string; layerIndex?: string; scale?: string; padding?: string };
+  }>("/api/v1/projects/:id/designs/:designId/render", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);
     if (!found) return;
-    const result = await ctx.visualCheckService.renderBoard(found.project, req.params.designId, req.query.boardIndex);
+    const raw = req.query as Record<string, string | undefined>;
+    const hasRegion = ["layerIndex", "x", "y", "w", "h"].some((key) => raw[key] !== undefined && raw[key] !== "");
+    const result = hasRegion
+      ? await ctx.visualCheckService.renderRegion(found.project, req.params.designId, {
+          boardIndex: req.query.boardIndex,
+          layerIndex: req.query.layerIndex,
+          x: req.query.x,
+          y: req.query.y,
+          w: req.query.w,
+          h: req.query.h,
+          scale: req.query.scale,
+          padding: req.query.padding
+        })
+      : await ctx.visualCheckService.renderBoard(found.project, req.params.designId, req.query.boardIndex);
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    const region = hasRegion && "crop" in result.value ? result.value as {
+      bytes: Buffer;
+      width: number;
+      height: number;
+      boardIndex: number;
+      boardName: string;
+      crop: { x: number; y: number; w: number; h: number; scale: number };
+      source: { width: number; height: number };
+      layer: { index: number; name: string; kind: string; x: number; y: number; w: number; h: number } | null;
+    } : null;
+    const contentParams = new URLSearchParams();
+    contentParams.set("boardIndex", String(result.value.boardIndex));
+    if (region) {
+      for (const key of ["layerIndex", "x", "y", "w", "h", "scale", "padding"] as const) {
+        if (raw[key] !== undefined && raw[key] !== "") contentParams.set(key, String(raw[key]));
+      }
+    }
+    const contentPath = "/api/v1/projects/" + encodeURIComponent(found.project.id) + "/designs/" +
+      encodeURIComponent(decodeURIComponent(req.params.designId)) + "/render?" + contentParams.toString();
     if (req.query.as === "base64") {
       if (result.value.bytes.length > BASE64_MAX_BYTES) {
         return fail(reply, 413, "渲染图片太大，不能作为 base64 返回，请直接下载", "too_large_for_base64");
       }
-      return reply.header("cache-control", "no-store").send({
+      return reply.header("cache-control", "no-store").send(Object.assign({
         mime: "image/png",
         boardIndex: result.value.boardIndex,
         boardName: result.value.boardName,
         width: result.value.width,
         height: result.value.height,
-        contentPath: "/api/v1/projects/" + encodeURIComponent(found.project.id) + "/designs/" + encodeURIComponent(decodeURIComponent(req.params.designId)) + "/render?boardIndex=" + result.value.boardIndex,
+        contentPath,
         contentBase64: result.value.bytes.toString("base64")
-      });
+      }, region ? { crop: region.crop, source: region.source, layer: region.layer } : {}));
     }
     return reply
       .header("content-type", "image/png")
-      .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent(result.value.boardName || "design") + ".png")
+      .header("content-disposition", "inline; filename*=UTF-8''" + encodeURIComponent((region && region.layer && region.layer.name) || result.value.boardName || "design") + ".png")
       .header("cache-control", "private, max-age=300")
       .send(result.value.bytes);
   });

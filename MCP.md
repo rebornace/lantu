@@ -73,7 +73,7 @@ MCP 还提供 4 个任务型 Prompt（`prompts/list` / `prompts/get`），客户
 | Prompt | 参数 | 用途 |
 | --- | --- | --- |
 | `review_design_changes` | `projectId`、`designId`、`from`、`to`（可选） | 读取语义 diff 与上下文，按画板评审并在需要时写评论 |
-| `implement_design` | `designId`（必填）、`projectId`、`boardIndex`、`target` | 读取上下文与 Token，实现代码，再用 `compare_screenshot` 像素验证 |
+| `implement_design` | `designId`（必填）、`projectId`、`boardIndex`、`target` | 读取上下文与 Token，先跑设计 QA，实现代码，再用 `compare_screenshot` 定位差异并迭代验证 |
 | `sync_design_tokens` | `projectId`、`format`、`prefix`、`fileContent`（可选） | 导出 Token、检测漂移并更新仓库文件 |
 | `triage_comments` | `projectId`、`status`、`designId`（可选） | 按设计稿/画板整理评论，确认后解决或通过 |
 
@@ -153,11 +153,13 @@ MCP 还提供 4 个任务型 Prompt（`prompts/list` / `prompts/get`），客户
 | `get_delivery` | 读 | 完整交付数据（可能较大） |
 | `get_design_context` | 读 | 给 Agent 的精简设计上下文：按 token 预算裁剪的画板、文字样式、真实 token、评论与原型；返回 `estimatedTokens`、`truncated` 和完整计数 |
 | `get_design_changes` | 读 | 设计稿语义 diff：画板、图层字段、文字样式与设计 token 的增删改；默认对比最新历史版本与当前版本 |
+| `check_design_qa` | 读 | 确定性设计 QA：WCAG AA 文字对比度、触控目标尺寸（低于 24px 错误、低于 44px 提醒，`minTouchSize` 可调）、文字溢出估算、近似重复的颜色/字号/圆角；返回按画板分组的图层级问题、坐标、度量与建议，支持 `boardIndex`/`category`/`severity` 过滤与 `format=json\|markdown\|csv` 导出 |
 | `render_design` | 读 | 渲染设计稿画板为 PNG（最多 8 MB，带 `contentPath` 与尺寸）；有底板时不需要 Chromium |
-| `compare_screenshot` | 读 | 实现验证：把实现截图（base64 或 URL，最大 8 MB）与设计稿画板做像素对比，保存基线、截图、差异高亮图与历史记录，返回差异比例、差异包围盒、高差异区域和宽高比是否一致；可附带 `commit`、`branch`、`label`；`ok` 需要差异达标且宽高比一致 |
+| `render_region` | 读 | 把设计稿画板裁剪到指定图层（`layerIndex`）或像素区域（`x,y,w,h`），支持 `scale` 0.25–4 与 `padding` 0–64；返回 PNG base64、输出尺寸、源尺寸、裁剪框与图层信息，适合查看 `diffLayers.crop` 或 QA 问题局部 |
+| `compare_screenshot` | 读 | 实现验证：把实现截图（base64 或 URL，最大 8 MB）与设计稿画板做像素对比，保存基线、截图、差异高亮图与历史记录，返回差异比例、差异包围盒、高差异区域、按最具体图层归因的 `diffLayers`（图层路径/组件、裁剪框、期望样式、Token 提示）、未归因像素和宽高比是否一致；可附带 `commit`、`branch`、`label`；`ok` 需要差异达标且宽高比一致 |
 | `list_verifications` | 读 | 列出一个设计稿的验证历史（新的在前），可按画板过滤并分页，返回结果、提交信息与图片路径 |
 | `get_verification` | 读 | 读取单次验证记录、结果与图片路径 |
-| `get_verification_image` | 读 | 读取验证图片（`baseline`、`screenshot`、`diff`）的 base64 PNG，最大 8 MB |
+| `get_verification_image` | 读 | 读取验证图片（`baseline`、`screenshot`、`diff`）的 base64 PNG，最大 8 MB；可传 `x,y,w,h`（可选 `scale`）只读取裁剪区域并返回裁剪信息 |
 | `export_design_tokens` | 读 | 把真实设计 token 导出为 DTCG / CSS 变量 / Tailwind v3 / Tailwind v4 `@theme` / JSON，返回文件名、MIME 与内容；传 `projectId` 时只导出该项目、应用项目别名并支持项目 Token，不传需要账号级 Token；`prefix` 可给所有名称加统一前缀 |
 | `list_token_aliases` | 读 | 列出项目 Token 别名及当前 Token 清单（含规范 `tokenKey`，可直接用于设置别名） |
 | `set_token_aliases` | 写 | 设置或删除项目 Token 别名：`aliases` 为「`tokenKey` → 小写别名」对象，传 `null` 或空串删除；别名在项目内唯一且不能与自动编号名冲突 |
@@ -224,7 +226,8 @@ MCP 还提供 4 个任务型 Prompt（`prompts/list` / `prompts/get`），客户
 
 - 先调用 `get_design_context`（可控 `maxTokens`）获得精简上下文；需要具体细节再调用 `get_design` / `get_delivery`。
 - 设计稿更新后用 `get_design_changes` 只读取语义变化（文字、颜色、图层、token），避免整包重读。
-- 实现完成后用 `render_design` 取基线，`compare_screenshot` 上传实现截图做像素对比并保存历史；用 `list_verifications` / `get_verification_image` 回看结果和差异图；CI 可直接调用 `POST /api/v1/projects/:id/designs/:designId/verify` 并用 `ci/verify-implementation.yml` 自动评论 PR。
+- 实现前用 `check_design_qa` 找出对比度、触控尺寸、文字溢出和样式一致性问题；需要看局部时用 `render_region` 按图层或坐标裁剪。
+- 实现完成后用 `render_design` 取基线，`compare_screenshot` 上传实现截图做像素对比并保存历史；按 `diffLayers` 的图层名、期望样式、Token 提示和 `crop` 框定位问题，用 `render_region` / `get_verification_image` 裁剪查看后迭代；用 `list_verifications` 回看历史；CI 可直接调用 `POST /api/v1/projects/:id/designs/:designId/verify` 并用 `ci/verify-implementation.yml` 自动评论 PR。
 - 设计系统同步用 `list_token_aliases` / `set_token_aliases` 维护项目别名，用 `export_design_tokens` 导出 token（DTCG / CSS / Tailwind v3/v4 / JSON，可加 `prefix`），用 `check_token_drift` 对比仓库里的 token 文件，用 `get_component_usage` 查看（可按项目/设计稿过滤的）组件覆盖率和未映射组件；自动 PR 示例见 `ci/token-drift.yml`，前端接入示例见 `examples/`。
 
 ## 安全说明

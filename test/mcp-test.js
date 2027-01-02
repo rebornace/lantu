@@ -863,6 +863,7 @@ function remoteTool(token) {
         remotePrompts.status === 200 && remotePrompts.json && remotePrompts.json.result && remotePrompts.json.result.prompts.length === 4,
       toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_file", "upload_file", "download_file", "delete_file", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
+        "render_region", "check_design_qa",
         "list_account_tokens", "create_account_token", "revoke_account_token",
         "list_folders", "create_folder", "update_folder", "delete_folder", "list_trash", "restore_project", "purge_project", "search", "get_resources",
         "list_project_members", "add_project_member", "add_project_members", "update_project_member_role",

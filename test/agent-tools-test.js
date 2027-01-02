@@ -107,6 +107,9 @@ function textLayer(name, content, color) {
     });
     const accountToken = accountRes.json.token;
     await request("POST", "/api/projects", session, { id: "agent-proj", name: "Agent 项目" });
+    await request("PUT", "/api/v1/projects/agent-proj/design-tokens/aliases", accountToken, {
+      aliases: { "color:#00FF00|1": "accent-green" }
+    });
 
     const redPng = await sharp({ create: { width: 40, height: 30, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } }).png().toBuffer();
     const greenPng = await sharp({ create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 255, b: 0, alpha: 1 } } }).png().toBuffer();
@@ -191,6 +194,12 @@ function textLayer(name, content, color) {
     /* ---- render, compare and verify ---- */
     const rendered = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0", accountToken);
     const renderedBase64 = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&as=base64", accountToken);
+    const regionLayer = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&layerIndex=2&as=base64", accountToken);
+    const regionBox = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&x=4&y=18&w=10&h=8&scale=2&padding=2&as=base64", accountToken);
+    const regionPng = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&layerIndex=2", accountToken);
+    const regionBadLayer = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&layerIndex=999&as=base64", accountToken);
+    const regionBadBox = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&x=1&y=2&w=0&h=4&as=base64", accountToken);
+    const regionBadScale = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/render?boardIndex=0&layerIndex=2&scale=9&as=base64", accountToken);
     const baselineBase64 = renderedBase64.json && renderedBase64.json.contentBase64;
     const sameCheck = await request("POST", "/api/v1/projects/agent-proj/designs/demo-design/verify", accountToken, {
       screenshotBase64: "data:image/png;base64," + baselineBase64
@@ -235,6 +244,13 @@ function textLayer(name, content, color) {
     await new Promise((resolve) => urlServer.close(resolve));
     urlServer = null;
     const sameId = sameCheck.json && sameCheck.json.check && sameCheck.json.check.id;
+    const greenId = greenCheck.json && greenCheck.json.check && greenCheck.json.check.id;
+    const diffCrop = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?as=base64&x=4&y=18&w=10&h=8", accountToken) : null;
+    const diffCropScale = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?as=base64&x=4&y=18&w=10&h=8&scale=2", accountToken) : null;
+    const diffCropDirect = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?x=4&y=18&w=10&h=8", accountToken) : null;
+    const diffCropBad = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?as=base64&x=4&y=18&w=0&h=8", accountToken) : null;
+    const diffCropOutside = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?as=base64&x=100&y=100&w=10&h=10", accountToken) : null;
+    const diffCropPartial = greenId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + greenId + "/images/diff?as=base64&x=4", accountToken) : null;
     const history = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/verifications?limit=2", accountToken);
     const historyPage2 = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/verifications?limit=2&offset=2", accountToken);
     const detail = sameId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + sameId, accountToken) : null;
@@ -256,6 +272,26 @@ function textLayer(name, content, color) {
       hugeUrlStatus: hugeUrlCheck.status,
       hugeUrlCode: hugeUrlCheck.json && hugeUrlCheck.json.error && hugeUrlCheck.json.error.code,
       sameId,
+      greenId,
+      sameLayers: sameCheck.json && sameCheck.json.check && sameCheck.json.check.diffLayers,
+      greenLayers: greenCheck.json && greenCheck.json.check && greenCheck.json.check.diffLayers,
+      greenUnmatched: greenCheck.json && greenCheck.json.check && greenCheck.json.check.unmatchedDiffPixels,
+      region: {
+        layer: regionLayer.json && { status: regionLayer.status, width: regionLayer.json.width, height: regionLayer.json.height, crop: regionLayer.json.crop, layer: regionLayer.json.layer, source: regionLayer.json.source, prefix: String(regionLayer.json.contentBase64 || "").slice(0, 8) },
+        box: regionBox.json && { status: regionBox.status, width: regionBox.json.width, height: regionBox.json.height, crop: regionBox.json.crop, prefix: String(regionBox.json.contentBase64 || "").slice(0, 8) },
+        png: { status: regionPng.status, type: String(regionPng.headers["content-type"] || ""), header: regionPng.buffer.subarray(0, 4).toString("hex") },
+        badLayer: { status: regionBadLayer.status, code: regionBadLayer.json && regionBadLayer.json.error && regionBadLayer.json.error.code },
+        badBox: regionBadBox.status,
+        badScale: regionBadScale.status
+      },
+      diffCrop: {
+        crop: diffCrop && { status: diffCrop.status, width: diffCrop.json && diffCrop.json.width, height: diffCrop.json && diffCrop.json.height, crop: diffCrop.json && diffCrop.json.crop, prefix: String(diffCrop.json && diffCrop.json.contentBase64 || "").slice(0, 8) },
+        scale: diffCropScale && { status: diffCropScale.status, width: diffCropScale.json && diffCropScale.json.width, height: diffCropScale.json && diffCropScale.json.height, crop: diffCropScale.json && diffCropScale.json.crop },
+        direct: diffCropDirect && { status: diffCropDirect.status, type: String(diffCropDirect.headers["content-type"] || ""), header: diffCropDirect.buffer.subarray(0, 4).toString("hex") },
+        bad: diffCropBad && diffCropBad.status,
+        outside: diffCropOutside && diffCropOutside.status,
+        partial: diffCropPartial && diffCropPartial.status
+      },
       sameMeta: sameCheck.json && sameCheck.json.check && {
         id: sameCheck.json.check.id,
         images: sameCheck.json.check.images,
@@ -365,6 +401,7 @@ function textLayer(name, content, color) {
     const mcpContext = await mcpTool(accountToken, "get_design_context", { designId: "demo-design", maxTokens: 4000 });
     const mcpChanges = await mcpTool(accountToken, "get_design_changes", { designId: "demo-design" });
     const mcpRender = await mcpTool(accountToken, "render_design", { designId: "demo-design" });
+    const mcpRenderRegion = await mcpTool(accountToken, "render_region", { designId: "demo-design", layerIndex: 2 });
     const mcpCompare = await mcpTool(accountToken, "compare_screenshot", { designId: "demo-design", screenshotBase64: greenPng.toString("base64") });
     const mcpTokens = await mcpTool(accountToken, "export_design_tokens", { format: "css" });
     const mcpUsage = await mcpTool(accountToken, "get_component_usage", {});
@@ -372,11 +409,18 @@ function textLayer(name, content, color) {
     const mcpHistory = await mcpTool(accountToken, "list_verifications", { designId: "demo-design", limit: 2 });
     const mcpVerification = sameId ? await mcpTool(accountToken, "get_verification", { verificationId: sameId }) : null;
     const mcpDiff = sameId ? await mcpTool(accountToken, "get_verification_image", { verificationId: sameId, kind: "diff" }) : null;
+    const mcpCropDiff = greenId ? await mcpTool(accountToken, "get_verification_image", { verificationId: greenId, kind: "diff", x: 4, y: 18, w: 10, h: 8 }) : null;
     const mcpError = await mcpTool(accountToken, "get_design_context", { designId: "missing-design" });
     results.mcp = {
       context: mcpContext.isError ? mcpContext.text : mcpContext.data && mcpContext.data.context && mcpContext.data.context.design.id,
       changes: mcpChanges.isError ? mcpChanges.text : mcpChanges.data && mcpChanges.data.changed,
       render: mcpRender.isError ? mcpRender.text : { width: mcpRender.data && mcpRender.data.width, bytes: String(mcpRender.data && mcpRender.data.contentBase64 || "").length },
+      renderRegion: mcpRenderRegion.isError ? mcpRenderRegion.text : {
+        width: mcpRenderRegion.data && mcpRenderRegion.data.width,
+        height: mcpRenderRegion.data && mcpRenderRegion.data.height,
+        crop: mcpRenderRegion.data && mcpRenderRegion.data.crop,
+        layer: mcpRenderRegion.data && mcpRenderRegion.data.layer && mcpRenderRegion.data.layer.name
+      },
       compare: mcpCompare.isError ? mcpCompare.text : mcpCompare.data && mcpCompare.data,
       tokens: mcpTokens.isError ? mcpTokens.text : { format: mcpTokens.data && mcpTokens.data.format, hasColor: String(mcpTokens.data && mcpTokens.data.content || "").includes("--color-1:") },
       usage: mcpUsage.isError ? mcpUsage.text : mcpUsage.data && mcpUsage.data.summary,
@@ -395,6 +439,13 @@ function textLayer(name, content, color) {
       diff: mcpDiff && (mcpDiff.isError ? mcpDiff.text : {
         mime: mcpDiff.data && mcpDiff.data.mime,
         prefix: String(mcpDiff.data && mcpDiff.data.contentBase64 || "").slice(0, 8)
+      }),
+      cropDiff: mcpCropDiff && (mcpCropDiff.isError ? mcpCropDiff.text : {
+        mime: mcpCropDiff.data && mcpCropDiff.data.mime,
+        width: mcpCropDiff.data && mcpCropDiff.data.width,
+        height: mcpCropDiff.data && mcpCropDiff.data.height,
+        crop: mcpCropDiff.data && mcpCropDiff.data.crop,
+        prefix: String(mcpCropDiff.data && mcpCropDiff.data.contentBase64 || "").slice(0, 8)
       }),
       error: { isError: mcpError.isError, text: mcpError.text }
     };
@@ -494,8 +545,65 @@ function textLayer(name, content, color) {
         results.components.missingScope.summary.candidates === 0 && results.components.missingScope.summary.confirmed === 0 &&
         results.components.missingScope.summary.mapped === 0 && results.components.missingScope.summary.coverage === 0 &&
         results.components.missingScope.filters && results.components.missingScope.filters.designId === "missing-design",
+      regionCrop: results.verify.region.layer && results.verify.region.layer.status === 200 &&
+        results.verify.region.layer.width === 10 && results.verify.region.layer.height === 8 &&
+        results.verify.region.layer.crop && results.verify.region.layer.crop.x === 4 &&
+        results.verify.region.layer.crop.y === 18 && results.verify.region.layer.crop.w === 10 &&
+        results.verify.region.layer.crop.h === 8 && results.verify.region.layer.crop.scale === 1 &&
+        results.verify.region.layer.layer && results.verify.region.layer.layer.name === "按钮" &&
+        results.verify.region.layer.source && results.verify.region.layer.source.width === 40 &&
+        results.verify.region.layer.source.height === 30 && results.verify.region.layer.prefix === "iVBORw0K" &&
+        results.verify.region.box && results.verify.region.box.status === 200 &&
+        results.verify.region.box.width === 28 && results.verify.region.box.height === 24 &&
+        results.verify.region.box.crop && results.verify.region.box.crop.x === 2 &&
+        results.verify.region.box.crop.y === 16 && results.verify.region.box.crop.w === 14 &&
+        results.verify.region.box.crop.h === 12 && results.verify.region.box.crop.scale === 2 &&
+        results.verify.region.box.prefix === "iVBORw0K" &&
+        results.verify.region.png && results.verify.region.png.status === 200 &&
+        results.verify.region.png.type.includes("image/png") && results.verify.region.png.header === "89504e47" &&
+        results.verify.region.badLayer && results.verify.region.badLayer.status === 400 &&
+        results.verify.region.badBox === 400 && results.verify.region.badScale === 400,
+      diffLocalization: (() => {
+        const layers = results.verify.greenLayers || [];
+        const byName = (name) => layers.find((layer) => layer.name === name);
+        const button = byName("按钮");
+        const background = byName("背景");
+        const text = byName("文案14");
+        const fresh = byName("新图层");
+        const total = layers.reduce((sum, layer) => sum + (Number(layer.diffPixels) || 0), 0) + (Number(results.verify.greenUnmatched) || 0);
+        return Array.isArray(results.verify.sameLayers) && results.verify.sameLayers.length === 0 &&
+          layers.length >= 4 && total === results.verify.green.diffPixels &&
+          Boolean(button) && button.diffPixels === 80 && button.box && button.box.x === 4 && button.box.y === 18 &&
+          button.box.w === 10 && button.box.h === 8 && button.diffRatio === 1 &&
+          button.crop && button.crop.x === 0 && button.crop.y === 14 && button.crop.w === 18 && button.crop.h === 16 &&
+          button.expected && button.expected.fill && button.expected.fill.hex === "#00FF00" &&
+          Array.isArray(button.tokens) && button.tokens.some((item) => item.key === "color:#00FF00|1" && item.alias === "accent-green") &&
+          Boolean(background) && background.diffPixels === 696 &&
+          Boolean(text) && text.kind === "text" && text.diffPixels === 360 &&
+          text.expected && text.expected.text === "示例文本 14" && text.expected.color && text.expected.color.hex === "#333333" &&
+          Boolean(fresh) && fresh.diffPixels === 64;
+      })(),
+      verificationCrop: results.verify.diffCrop.crop && results.verify.diffCrop.crop.status === 200 &&
+        results.verify.diffCrop.crop.width === 10 && results.verify.diffCrop.crop.height === 8 &&
+        results.verify.diffCrop.crop.crop && results.verify.diffCrop.crop.crop.x === 4 &&
+        results.verify.diffCrop.crop.crop.y === 18 && results.verify.diffCrop.crop.crop.w === 10 &&
+        results.verify.diffCrop.crop.crop.h === 8 && results.verify.diffCrop.crop.crop.scale === 1 &&
+        results.verify.diffCrop.crop.prefix === "iVBORw0K" &&
+        results.verify.diffCrop.scale && results.verify.diffCrop.scale.status === 200 &&
+        results.verify.diffCrop.scale.width === 20 && results.verify.diffCrop.scale.height === 16 &&
+        results.verify.diffCrop.scale.crop && results.verify.diffCrop.scale.crop.scale === 2 &&
+        results.verify.diffCrop.direct && results.verify.diffCrop.direct.status === 200 &&
+        results.verify.diffCrop.direct.type.includes("image/png") && results.verify.diffCrop.direct.header === "89504e47" &&
+        results.verify.diffCrop.bad === 400 && results.verify.diffCrop.outside === 400 &&
+        results.verify.diffCrop.partial === 400,
       mcpTools: results.mcp.context === "demo-design" && results.mcp.changes === true &&
         results.mcp.render && results.mcp.render.width === 40 && results.mcp.render.bytes > 100 &&
+        results.mcp.renderRegion && results.mcp.renderRegion.width === 10 && results.mcp.renderRegion.height === 8 &&
+        results.mcp.renderRegion.layer === "按钮" && results.mcp.renderRegion.crop && results.mcp.renderRegion.crop.x === 4 &&
+        results.mcp.renderRegion.crop.y === 18 && results.mcp.cropDiff &&
+        results.mcp.cropDiff.width === 10 && results.mcp.cropDiff.height === 8 &&
+        results.mcp.cropDiff.crop && results.mcp.cropDiff.crop.x === 4 && results.mcp.cropDiff.crop.y === 18 &&
+        results.mcp.cropDiff.mime === "image/png" && results.mcp.cropDiff.prefix === "iVBORw0K" &&
         results.mcp.compare && results.mcp.compare.ok === false && results.mcp.compare.diffRatio >= 0.99 &&
         results.mcp.compare.id && results.mcp.compare.images && results.mcp.compare.images.diff &&
         results.mcp.tokens && results.mcp.tokens.format === "css" && results.mcp.tokens.hasColor === true &&
