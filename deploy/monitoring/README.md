@@ -20,6 +20,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d lantu
 cd /srv/lantu/deploy/monitoring
 printf '%s' '这里填 METRICS_TOKEN 的值' > lantu-token
 chmod 600 lantu-token
+# prom/prometheus 容器以 nobody (uid 65534) 运行，需要让它能读这个文件
+sudo chown 65534:65534 lantu-token
 ```
 
 `deploy/monitoring/lantu-token` 已在 `.gitignore` 中忽略。也可以不落盘到仓库目录，自行把文件挂载到 `/etc/prometheus/lantu-token`。

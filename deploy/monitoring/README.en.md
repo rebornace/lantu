@@ -20,6 +20,8 @@ Write the same value to the monitoring token file (mounted as `/etc/prometheus/l
 cd /srv/lantu/deploy/monitoring
 printf '%s' 'the METRICS_TOKEN value' > lantu-token
 chmod 600 lantu-token
+# prom/prometheus runs as nobody (uid 65534); let it read the file
+sudo chown 65534:65534 lantu-token
 ```
 
 `deploy/monitoring/lantu-token` is ignored by git. You can also mount a file from elsewhere to `/etc/prometheus/lantu-token`.
