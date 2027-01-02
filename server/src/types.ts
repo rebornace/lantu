@@ -182,6 +182,8 @@ export interface SessionRow {
   user_id: string;
   created_at: string;
   expires_at: string;
+  ip: string | null;
+  user_agent: string | null;
 }
 
 export interface TeamRow {

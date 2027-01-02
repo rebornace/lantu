@@ -6081,3 +6081,21 @@ body.is-workbench #app {
     height: 30px;
   }
 }
+
+
+/* ---------------------------- sign-in devices ---------------------------- */
+
+.wb-session-current {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #e8f1ff;
+  color: #2878ff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  vertical-align: 1px;
+}

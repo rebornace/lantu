@@ -318,6 +318,22 @@
     });
   }
 
+  async function listSessions() {
+    if (!state.online) return [];
+    var payload = await request("/api/me/sessions");
+    return payload.sessions || [];
+  }
+
+  async function revokeSession(id) {
+    if (!state.online) throw new Error("连接服务端后才能管理登录设备");
+    return request("/api/me/sessions/" + encodeURIComponent(id), { method: "DELETE" });
+  }
+
+  async function revokeOtherSessions() {
+    if (!state.online) throw new Error("连接服务端后才能管理登录设备");
+    return request("/api/me/sessions/revoke-others", { method: "POST" });
+  }
+
   function signOut() {
     if (state.online) request("/api/auth/logout", { method: "POST" }).catch(function () { /* best effort */ });
     storageDel(TOKEN_KEY);
@@ -1180,6 +1196,9 @@
     signIn: signIn,
     register: register,
     changePassword: changePassword,
+    listSessions: listSessions,
+    revokeSession: revokeSession,
+    revokeOtherSessions: revokeOtherSessions,
     signOut: signOut,
     pullProjects: pullProjects,
     cachedProjects: cachedProjects,

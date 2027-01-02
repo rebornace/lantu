@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { fail, publicOrigin, setSessionCookie } from "../http";
+import { fail, publicOrigin, requestMeta, setSessionCookie } from "../http";
 import type { Context } from "../context";
 
 /* OIDC single sign-on endpoints. The callback returns the session token in the URL fragment (never sent to the
@@ -32,7 +32,7 @@ export function ssoRoutes(app: FastifyInstance, ctx: Context) {
     "/api/auth/sso/callback",
     async (req, reply) => {
       if (!ssoService.enabled()) return fail(reply, 404, "没有配置 SSO 登录", "sso_disabled");
-      const result = await ssoService.complete(req.query, callbackUrl(req));
+      const result = await ssoService.complete(req.query, callbackUrl(req), requestMeta(req));
       if (!result.ok) {
         return reply
           .header("cache-control", "no-store")

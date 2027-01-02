@@ -101,6 +101,14 @@ function storedTokens() {
     db.close();
   }
 }
+function eventKindCount(kind) {
+  const db = openDb(true);
+  try {
+    return db.prepare("SELECT COUNT(*) AS n FROM events WHERE kind = ?").get(kind).n;
+  } finally {
+    db.close();
+  }
+}
 function userIdOf(name) {
   const db = openDb(true);
   try {
@@ -128,8 +136,8 @@ function addPlainSession(token, userId) {
     startServer();
     await waitForServer();
 
-    const registered = await request("/api/auth/register", { method: "POST", body: { account, password, name: "Owner" } });
-    const signedIn = await request("/api/auth/login", { method: "POST", body: { account, password } });
+    const registered = await request("/api/auth/register", { method: "POST", headers: { "user-agent": "Lantu Test A" }, body: { account, password, name: "Owner" } });
+    const signedIn = await request("/api/auth/login", { method: "POST", headers: { "user-agent": "Lantu Test B" }, body: { account, password } });
     const first = (registered.json && registered.json.token) || "";
     const second = (signedIn.json && signedIn.json.token) || "";
     results.signedIn = { registered: registered.status, signedIn: signedIn.status };
@@ -159,11 +167,61 @@ function addPlainSession(token, userId) {
     check(changed.status === 200 && meSecond.status === 401 && meFirst.status === 200, "a new password ends the other sessions and keeps the one that asked");
     check(afterChange.length === 1 && afterChange[0] === sha256(first), "and what is left in the database is the hash of the one kept");
 
-    const again = await request("/api/auth/login", { method: "POST", body: { account, password: nextPassword } });
+    const again = await request("/api/auth/login", { method: "POST", headers: { "user-agent": "Lantu Test C" }, body: { account, password: nextPassword } });
     const third = (again.json && again.json.token) || "";
     const afterAgain = storedTokens();
     results.signInAgain = { signedIn: again.status, rows: afterAgain.length };
     check(again.status === 200 && third && afterAgain.length === 2 && afterAgain.indexOf(sha256(third)) > -1, "signing in with the new password makes a fresh session kept as a hash");
+
+    /* Active sessions: metadata, revoke one other device, protect the current
+       one, and sign out everywhere else. */
+    const listed = await request("/api/me/sessions", { headers: bearer(first) });
+    const listedRows = (listed.json && listed.json.sessions) || [];
+    const currentRow = listedRows.filter((row) => row.current)[0];
+    const otherRow = listedRows.filter((row) => !row.current)[0];
+    results.sessions = {
+      status: listed.status,
+      count: listedRows.length,
+      current: currentRow && { id: currentRow.id.slice(0, 4) + "...", ua: currentRow.userAgent, ip: currentRow.ip, expires: Boolean(currentRow.expiresAt) },
+      other: otherRow && { ua: otherRow.userAgent, current: otherRow.current }
+    };
+    check(listed.status === 200 && listedRows.length === 2 && Boolean(currentRow) && Boolean(otherRow) &&
+      currentRow.userAgent === "Lantu Test A" && currentRow.ip === "127.0.0.1" && currentRow.expiresAt &&
+      otherRow.userAgent === "Lantu Test C" && otherRow.current === false,
+      "active sessions list current/other devices with metadata");
+    const deleteCurrent = currentRow ? await request("/api/me/sessions/" + encodeURIComponent(currentRow.id), { method: "DELETE", headers: bearer(first) }) : null;
+    const revoked = otherRow ? await request("/api/me/sessions/" + encodeURIComponent(otherRow.id), { method: "DELETE", headers: bearer(first) }) : null;
+    const meThirdAfterRevoke = await request("/api/me", { headers: bearer(third) });
+    const meFirstAfterRevoke = await request("/api/me", { headers: bearer(first) });
+    results.revokeOne = {
+      current: deleteCurrent && deleteCurrent.status,
+      currentCode: deleteCurrent && deleteCurrent.json && deleteCurrent.json.error && deleteCurrent.json.error.code,
+      other: revoked && revoked.status,
+      otherAfter: meThirdAfterRevoke.status,
+      currentAfter: meFirstAfterRevoke.status
+    };
+    check(deleteCurrent && deleteCurrent.status === 400 && results.revokeOne.currentCode === "current_session" &&
+      revoked && revoked.status === 200 && meThirdAfterRevoke.status === 401 && meFirstAfterRevoke.status === 200,
+      "revoking another device ends only that session; the current session stays");
+
+    const again2 = await request("/api/auth/login", { method: "POST", headers: { "user-agent": "Lantu Test D" }, body: { account, password: nextPassword } });
+    const fourth = (again2.json && again2.json.token) || "";
+    const revokeOthers = await request("/api/me/sessions/revoke-others", { method: "POST", headers: bearer(first) });
+    const meFourth = await request("/api/me", { headers: bearer(fourth) });
+    const afterRevokeOthers = await request("/api/me/sessions", { headers: bearer(first) });
+    const finalRows = (afterRevokeOthers.json && afterRevokeOthers.json.sessions) || [];
+    results.revokeOthers = {
+      status: revokeOthers.status,
+      removed: revokeOthers.json && revokeOthers.json.removed,
+      fourthAfter: meFourth.status,
+      remaining: finalRows.length,
+      currentOnly: finalRows.length === 1 && finalRows[0].current === true,
+      audit: eventKindCount("auth.session.revoked")
+    };
+    check(revokeOthers.status === 200 && revokeOthers.json && revokeOthers.json.removed === 1 &&
+      fourth && meFourth.status === 401 && finalRows.length === 1 && finalRows[0].current === true &&
+      results.revokeOthers.audit >= 2,
+      "signing out other devices keeps the current session and writes the audit event");
 
     const out = await request("/api/auth/logout", { method: "POST", headers: bearer(third) });
     const meOut = await request("/api/me", { headers: bearer(third) });

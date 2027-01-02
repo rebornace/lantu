@@ -30,7 +30,7 @@ npm run serve
 | 表 | 用途 |
 | --- | --- |
 | `users` | 账号（邮箱 / 手机号）、显示名、最后登录时间 |
-| `sessions` | 登录会话：令牌的 SHA-256 哈希与过期时间（不保存令牌本身） |
+| `sessions` | 登录会话：令牌的 SHA-256 哈希、过期时间与会话元数据（IP、User-Agent；不保存令牌本身） |
 | `teams` / `team_members` | 团队与成员角色 |
 | `projects` | 项目（名称、类型、所属文件夹 id、画布自定义分组 `canvas_json`、封面、创建人、更新时间、软删除） |
 | `folders` | 团队文件夹（名称、`parent_id` 父子关系、`sort_order` 顺序、创建时间） |
@@ -94,6 +94,9 @@ npm run serve
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |
 | POST | `/api/auth/logout` | 注销 |
+| GET | `/api/me/sessions` | 当前账号的网页登录会话：创建/过期时间、IP、User-Agent 与是否为当前设备 |
+| DELETE | `/api/me/sessions/:id` | 退出指定其他设备的登录会话（当前设备返回 400 `current_session`） |
+| POST | `/api/me/sessions/revoke-others` | 退出其他全部设备，保留下当前会话 |
 | GET | `/api/me` | 当前账号与团队 |
 | GET / POST | `/api/me/tokens` | 账号级 API Token：列出自己的个人 Token 和授权给 OAuth 客户端的 Token / 创建（`name`、`scopes` 或 `download` / `write` / `manage` / `team`、`expiresInDays`）；能操作当前账号可打开的全部项目 |
 | DELETE | `/api/me/tokens/:tokenId` | 撤销账号级 Token；项目的 Token 在 `/api/projects/:id/tokens` 里撤销 |
@@ -191,7 +194,7 @@ node server/reset-password.js someone@example.com 'new password'
 
 - **谁是客户端**：`X-Forwarded-For` 只在请求来自受信任的代理时才读，并且只取代理写下的最后一跳。默认受信任的是回环地址和内网地址上的对端（同机的 Caddy / nginx、内网的网关）；`TRUST_PROXY` 可以写成 `never`（前面没有代理）、`loopback`、地址或网段（`10.0.0.5,10.0.0.0/8`）。写错的值会让服务在启动时报错，不会悄悄放行。限流、分享密码锁定和访问审计里的地址都以此为准。
 - **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，实现截图对比 60，SCIM 120，其他写接口 180。分享页的读取（`/api/share/*`）、画板渲染（`/api/v1/.../render`）与 SCIM 读取每分钟 120 次，SSO 状态/登录/回调每分钟 60 次。超限返回 429 和 `Retry-After`。未设置 `REDIS_URL` 时限流状态在进程内存里，多进程部署时各算各的；设置后所有实例共享同一个窗口。
-- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。OIDC SSO 会校验 ID token 签名与标准声明，SCIM 使用常量时间比较的静态 Bearer Token；详见 [SSO.md](SSO.md)。
+- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希及登录时的 IP/User-Agent（供“登录设备”页展示）；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。OIDC SSO 会校验 ID token 签名与标准声明，SCIM 使用常量时间比较的静态 Bearer Token；详见 [SSO.md](SSO.md)。
 - **出站请求**：蓝湖和 Figma 的图片、接口代理不跟随跳转，每一跳都重新过白名单（https、443 端口、蓝湖或 Figma 自己的主机），最多三跳；蓝湖 Cookie 只发往 `lanhuapp.com`，Figma 令牌只发往接口本身。Webhook 与实现验证的截图 URL 默认不访问内网和回环地址（`WEBHOOK_ALLOW_PRIVATE=1` 才放开）；Webhook 不跟随跳转，截图 URL 只跟随同源跳转并流式读取，最多 8 MB。
 - **设计稿里的矢量**：图层的 SVG 标记在保存时按白名单重建（`server/src/services/svg-sanitize.ts`），只留绘图要用的元素和属性，不带脚本、事件、样式表和外部地址；生成代码时再重建一次，页面画出来时还会重建一次，所以在这之前存进库里的设计稿也是安全的。每个矢量的 `id` 带自己的前缀，不会和页面的元素重名。
 - **页面策略**：每个页面都带 `Content-Security-Policy`，只允许运行本站的脚本，不允许内联脚本、内联事件和 `eval`。`index.html` 里有同样一份 meta，不经服务端打开（从磁盘、静态托管）时也生效；这种页面可以连另一个地址的服务端，所以 meta 里的图片和请求来源是放宽的，服务端发出的响应头才收紧。图片只从本站、`data:`、`blob:`、导入来源的主机（蓝湖和 Figma 的图片域名，和两个代理的白名单一致——导入的设计稿把图片留在这些主机上，页面直接向它们加载，没登录的分享页访客也能看到）加载；用 S3 存储时自动加上桶的地址，自己的 CDN 用 `CSP_IMG_SOURCES` 追加。设计稿里指向其他网站的远程图片不会再让访客的浏览器去请求。页面唯一直接访问的外部地址是 Figma 的接口（粘贴 Figma 令牌导入时）。Figma `.fig` 文件的解析不生成、不执行代码（`src/kiwi-interpreter.js` 按 schema 读取）。

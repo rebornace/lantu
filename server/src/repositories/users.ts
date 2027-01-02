@@ -73,16 +73,52 @@ function sessionKey(token: string): string {
 
 export function sessionsRepo(db: Db) {
   return {
-    async create(input: { token: string; userId: string; createdAt: string; expiresAt: string }) {
+    async create(input: { token: string; userId: string; createdAt: string; expiresAt: string; ip?: string | null; userAgent?: string | null }) {
       await db
         .insertInto("sessions")
         .values({
           token: sessionKey(input.token),
           user_id: input.userId,
           created_at: input.createdAt,
-          expires_at: input.expiresAt
+          expires_at: input.expiresAt,
+          ip: input.ip ? String(input.ip).slice(0, 80) : null,
+          user_agent: input.userAgent ? String(input.userAgent).slice(0, 300) : null
         })
         .execute();
+    },
+    /* Active web sessions for the account menu. The public id is a short prefix
+       of the stored hash; the token itself is never read out of the database. */
+    async listForUser(userId: string, currentToken?: string) {
+      const cutoff = new Date().toISOString();
+      const rows = await db
+        .selectFrom("sessions")
+        .where("user_id", "=", userId)
+        .where("expires_at", ">", cutoff)
+        .orderBy("created_at", "desc")
+        .select(["token", "created_at", "expires_at", "ip", "user_agent"])
+        .execute();
+      const current = currentToken ? sessionKey(currentToken) : "";
+      return rows.map((row) => ({
+        id: row.token.slice(0, 16),
+        current: Boolean(current && row.token === current),
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        ip: row.ip || "",
+        userAgent: row.user_agent || ""
+      }));
+    },
+    async removeById(userId: string, id: string) {
+      const wanted = String(id || "");
+      if (!/^[0-9a-f]{16}$/i.test(wanted)) return false;
+      const rows = await db.selectFrom("sessions").where("user_id", "=", userId).select("token").execute();
+      const hit = rows.find((row) => row.token.toLowerCase().startsWith(wanted.toLowerCase()));
+      if (!hit) return false;
+      const result = await db
+        .deleteFrom("sessions")
+        .where("user_id", "=", userId)
+        .where("token", "=", hit.token)
+        .executeTakeFirst();
+      return Number(result?.numDeletedRows || 0) > 0;
     },
     async userByToken(token: string) {
       const stored = sessionKey(token);
@@ -113,11 +149,12 @@ export function sessionsRepo(db: Db) {
       await db.deleteFrom("sessions").where("token", "=", sessionKey(token)).execute();
     },
     async removeOthers(userId: string, keepToken: string) {
-      await db
+      const result = await db
         .deleteFrom("sessions")
         .where("user_id", "=", userId)
         .where("token", "!=", sessionKey(keepToken))
-        .execute();
+        .executeTakeFirst();
+      return Number(result?.numDeletedRows || 0);
     },
     async removeAll(userId: string) {
       await db.deleteFrom("sessions").where("user_id", "=", userId).execute();

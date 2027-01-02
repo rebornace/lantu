@@ -501,6 +501,7 @@
           <button type="button" class="wb-cloud-row" id="wbCloudRow"><i></i><span class="wb-cloud-row-text">服务端 · 本地存储</span><em>管理</em></button>
           <button type="button" id="wbAdminRow">团队管理</button>
           <button type="button" id="wbPasswordRow">修改密码</button>
+          <button type="button" id="wbSessionsRow">登录设备</button>
           <button type="button" id="wbTokensRow">账号 Token</button>
           <button type="button" class="wb-signout" id="wbSignOut">退出登录</button>
         </div>
@@ -1817,6 +1818,25 @@
         <div class="wb-modal-foot">
           <button type="button" class="wb-btn wb-btn-ghost" id="wbPasswordCancel">取消</button>
           <button type="button" class="wb-btn wb-btn-primary" id="wbPasswordSave">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-modal" id="wbSessionsModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbSessionsTitle">
+      <div class="wb-modal-card">
+        <div class="wb-modal-head">
+          <h2 id="wbSessionsTitle">登录设备</h2>
+          <button type="button" class="wb-modal-close" id="wbSessionsClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="wb-modal-body">
+          <p class="wb-modal-note">这些是当前账号的网页登录会话；退出后对应设备需要重新登录。修改密码也会让其他设备退出。</p>
+          <div class="wb-field-error" id="wbSessionError" hidden></div>
+          <div class="ps-token-list" id="wbSessionList"></div>
+          <div class="ps-empty" id="wbSessionEmpty" hidden>还没有登录会话。</div>
+        </div>
+        <div class="wb-modal-foot">
+          <button type="button" class="wb-btn wb-btn-ghost" id="wbSessionsRevokeOthers">退出其他设备</button>
+          <button type="button" class="wb-btn wb-btn-primary" id="wbSessionsCancel">关闭</button>
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { now } from "../db";
-import { clearSessionCookie, bearerToken, fail, setSessionCookie } from "../http";
+import { clearSessionCookie, bearerToken, fail, requestMeta, setSessionCookie } from "../http";
 import { validAccount } from "../services/auth";
 import type { Context } from "../context";
 
@@ -15,13 +15,14 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
         joinToken,
         account: body.account,
         password: body.password,
-        name: body.name
+        name: body.name,
+        meta: requestMeta(req)
       });
       if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
       setSessionCookie(reply, config, result.value.token);
       return reply.code(201).send(result.value);
     }
-    const result = await auth.register(body.account, body.password, body.name);
+    const result = await auth.register(body.account, body.password, body.name, requestMeta(req));
     if (auth.isFailure(result)) {
       const status = result.error === "account_taken" ? 409 : result.error === "registration_closed" ? 403 : 400;
       return fail(reply, status, result.message, result.error);
@@ -32,7 +33,7 @@ export function authRoutes(app: FastifyInstance, ctx: Context) {
 
   app.post("/api/auth/login", async (req, reply) => {
     const body = (req.body || {}) as { account?: string; password?: string };
-    const result = await auth.login(body.account, body.password);
+    const result = await auth.login(body.account, body.password, requestMeta(req));
     if (auth.isFailure(result)) {
       const status = result.error === "too_many_attempts" ? 429 : result.error === "invalid_account" ? 400 : 401;
       reply.header("retry-after", String(Math.max(1, Math.ceil((result.retryAfterMs || 0) / 1000))));

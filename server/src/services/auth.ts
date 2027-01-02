@@ -45,6 +45,11 @@ export function verifyPassword(password: string, saltHex: string, hashHex: strin
   }
 }
 
+export interface SessionMeta {
+  ip?: string;
+  userAgent?: string;
+}
+
 interface AuthDeps {
   config: Config;
   users: ReturnType<typeof import("../repositories/users").usersRepo>;
@@ -99,11 +104,11 @@ export function createAuth(deps: AuthDeps) {
     return "";
   }
 
-  async function startSession(userId: string) {
+  async function startSession(userId: string, meta?: SessionMeta) {
     const token = crypto.randomBytes(32).toString("base64url");
     const createdAt = now();
     const expiresAt = new Date(Date.now() + config.sessionDays * 86400000).toISOString();
-    await sessions.create({ token, userId, createdAt, expiresAt });
+    await sessions.create({ token, userId, createdAt, expiresAt, ip: meta && meta.ip, userAgent: meta && meta.userAgent });
     await sessions.removeExpired(now());
     return { token, expiresAt };
   }
@@ -129,7 +134,7 @@ export function createAuth(deps: AuthDeps) {
   /* The first account on a fresh server creates it; after that registration is
      closed unless the deployment opts in — or unless an invitation is waiting
      for this account, which is how a private team grows. */
-  async function register(account: unknown, password: unknown, name?: unknown): Promise<SessionResult | AuthFailure> {
+  async function register(account: unknown, password: unknown, name?: unknown, meta?: SessionMeta): Promise<SessionResult | AuthFailure> {
     const normalized = normalizeAccount(account);
     if (!validAccount(normalized)) return { error: "invalid_account", message: "请输入有效的邮箱或手机号" };
     const problem = passwordProblem(normalized, String(password || ""));
@@ -159,11 +164,11 @@ export function createAuth(deps: AuthDeps) {
       team = await teamFor(user.id);
     }
     await events.record(user.id, "user.created", { account: normalized, invited: Boolean(invite) }, now());
-    const session = await startSession(user.id);
+    const session = await startSession(user.id, meta);
     return { token: session.token, expiresAt: session.expiresAt, user: publicUser(user)!, team };
   }
 
-  async function login(account: unknown, password: unknown): Promise<SessionResult | AuthFailure> {
+  async function login(account: unknown, password: unknown, meta?: SessionMeta): Promise<SessionResult | AuthFailure> {
     const normalized = normalizeAccount(account);
     const wait = lockLeft(normalized);
     if (wait) return { error: "too_many_attempts", message: "尝试次数过多，请稍后再试", retryAfterMs: wait - Date.now() };
@@ -181,7 +186,7 @@ export function createAuth(deps: AuthDeps) {
     }
     failures.delete(normalized);
     await users.touch(user.id, now());
-    const session = await startSession(user.id);
+    const session = await startSession(user.id, meta);
     const team = await teamFor(user.id);
     const pendingRequest = await teams.pendingRequestTeam(user.id);
     await events.record(user.id, "auth.login", {}, now());
@@ -190,7 +195,7 @@ export function createAuth(deps: AuthDeps) {
 
   /* A person coming from OIDC SSO or SCIM-provisioned identity. Accounts without a password can only sign in through
      SSO; invitations and a configured SSO team decide who may join a private server. */
-  async function loginExternal(input: { account: unknown; name?: unknown; provider?: string; subject?: string }): Promise<SessionResult | AuthFailure> {
+  async function loginExternal(input: { account: unknown; name?: unknown; provider?: string; subject?: string; meta?: SessionMeta }): Promise<SessionResult | AuthFailure> {
     const normalized = normalizeAccount(input.account);
     if (!validAccount(normalized)) return { error: "invalid_account", message: "SSO 返回的账号不是有效的邮箱或用户名" };
     const invite = await teams.pendingInviteFor(normalized);
@@ -232,7 +237,7 @@ export function createAuth(deps: AuthDeps) {
       await teamFor(user.id);
     }
     await users.touch(user.id, now());
-    const session = await startSession(user.id);
+    const session = await startSession(user.id, input.meta);
     const team = await teamFor(user.id);
     if (created) {
       await events.record(user.id, "user.created", { account: normalized, sso: true, provider: input.provider || "" }, now());

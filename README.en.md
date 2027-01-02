@@ -28,6 +28,7 @@ Lantu is an independent open-source project, not affiliated with or endorsed by 
 - **Versions and trash**: Version history and restore, version comparison (side-by-side / overlay / diff list). Soft-deleted projects go to the trash and are purged after 30 days.
 - **Share pages**: External visitors can view read-only canvases and annotations without signing in. Supports passwords, expiration, download toggle, version history, and canvas watermark.
 - **Team management**: Team members, user groups, seats, join approval, project members and project-level roles, project access matrix, project access audit, team audit, and CSV export; supports OIDC single sign-on (SSO) and SCIM 2.0 for users and groups.
+- **Account security**: “Sign-in devices” in the avatar menu lists active web sessions (browser/OS, time, IP) and can sign out one other device or all other devices; changing the password invalidates other sessions.
 
 ### Delivery and development
 

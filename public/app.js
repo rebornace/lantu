@@ -2691,7 +2691,7 @@
   }
 
   function closeWorkbenchOverlays() {
-    ["wbNotifyModal", "wbCreateModal", "wbInviteModal", "wbImportModal", "wbResourceModal", "wbComponentModal", "wbComponentDetail"].forEach(function (id) {
+    ["wbNotifyModal", "wbCreateModal", "wbInviteModal", "wbImportModal", "wbResourceModal", "wbComponentModal", "wbComponentDetail", "wbSessionsModal"].forEach(function (id) {
       var modal = $(id);
       if (modal) modal.setAttribute("hidden", "");
     });
@@ -8705,6 +8705,115 @@
     }
   }
 
+  /* Sign-in devices: active web sessions of the account, with one-device and
+     all-other-devices revocation. */
+  var wbSessionsState = { rows: [], loaded: false };
+
+  function wbSessionMessage(message) {
+    var error = $("wbSessionError");
+    if (!error) return;
+    error.textContent = message || "";
+    error.hidden = !message;
+  }
+
+  function wbSessionTime(value) {
+    var date = new Date(value || "");
+    if (isNaN(date.getTime())) return String(value || "");
+    function two(n) { return n < 10 ? "0" + n : String(n); }
+    return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate()) +
+      " " + two(date.getHours()) + ":" + two(date.getMinutes());
+  }
+
+  function wbSessionDeviceLabel(userAgent) {
+    var text = String(userAgent || "");
+    var browser = /Edg\//i.test(text) ? "Edge"
+      : /OPR\//i.test(text) ? "Opera"
+      : /Chrome\//i.test(text) ? "Chrome"
+      : /Firefox\//i.test(text) ? "Firefox"
+      : /Safari\//i.test(text) ? "Safari"
+      : /curl\//i.test(text) ? "curl"
+      : /node/i.test(text) ? "Node.js"
+      : "网页浏览器";
+    var system = /iPhone|iPad/i.test(text) ? "iOS"
+      : /Android/i.test(text) ? "Android"
+      : /Mac OS X|Macintosh/i.test(text) ? "macOS"
+      : /Windows/i.test(text) ? "Windows"
+      : /Linux/i.test(text) ? "Linux"
+      : "";
+    return system ? browser + " · " + system : browser;
+  }
+
+  function wbRenderSessions() {
+    var list = $("wbSessionList");
+    var empty = $("wbSessionEmpty");
+    if (!list) return;
+    var rows = wbSessionsState.rows;
+    if (!rows.length) {
+      list.innerHTML = "";
+      if (empty) empty.hidden = !wbSessionsState.loaded;
+      return;
+    }
+    if (empty) empty.hidden = true;
+    list.innerHTML = rows.map(function (session) {
+      var meta = "登录于 " + wbSessionTime(session.createdAt) + " · 有效至 " + wbSessionTime(session.expiresAt);
+      if (session.ip) meta += " · IP " + session.ip;
+      return '<div class="ps-token-row" data-session-row="' + wbEscape(session.id) + '">' +
+        '<div class="ps-token-row-main"><b>' + wbEscape(wbSessionDeviceLabel(session.userAgent)) +
+          (session.current ? ' <em class="wb-session-current">当前设备</em>' : "") + "</b>" +
+          "<span>" + wbEscape(meta) + "</span></div>" +
+        (session.current ? "" : '<button type="button" data-session-revoke="' + wbEscape(session.id) + '">退出</button>') +
+      "</div>";
+    }).join("");
+  }
+
+  async function wbLoadSessions() {
+    if (!window.YTCloud || !window.YTCloud.listSessions) return;
+    wbSessionsState.rows = await window.YTCloud.listSessions();
+    wbSessionsState.loaded = true;
+    wbRenderSessions();
+  }
+
+  function openWbSessions() {
+    if (!$("wbSessionsModal")) return;
+    closeWbMenus();
+    wbSessionsState = { rows: [], loaded: false };
+    wbSessionMessage("");
+    wbRenderSessions();
+    if ($("wbSessionsRevokeOthers")) $("wbSessionsRevokeOthers").disabled = false;
+    openWbModal("wbSessionsModal");
+    wbLoadSessions().catch(function (error) {
+      wbSessionMessage((error && error.message) || "读取登录设备失败");
+    });
+  }
+
+  async function wbRevokeOneSession(id) {
+    if (!id) return;
+    wbSessionMessage("");
+    try {
+      await window.YTCloud.revokeSession(id);
+      showWbToast("已退出该设备");
+      await wbLoadSessions();
+    } catch (error) {
+      wbSessionMessage((error && error.message) || "退出设备失败");
+    }
+  }
+
+  async function wbRevokeOtherSessions() {
+    var button = $("wbSessionsRevokeOthers");
+    if (button && button.disabled) return;
+    wbSessionMessage("");
+    if (button) button.disabled = true;
+    try {
+      var result = await window.YTCloud.revokeOtherSessions();
+      showWbToast(result && result.removed ? "已退出 " + result.removed + " 台其他设备" : "没有其他登录设备");
+      await wbLoadSessions();
+    } catch (error) {
+      wbSessionMessage((error && error.message) || "退出其他设备失败");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   /* Account tokens: for agents and CLIs that work across projects. A project's own tokens are in its settings. */
   var wbTokens = { rows: [], loaded: false, raw: "" };
 
@@ -11370,6 +11479,22 @@
       });
     });
 
+    /* Sign-in devices */
+    if ($("wbSessionsRow")) $("wbSessionsRow").addEventListener("click", openWbSessions);
+    ["wbSessionsClose", "wbSessionsCancel"].forEach(function (id) {
+      if ($(id)) $(id).addEventListener("click", function () {
+        closeWbModal("wbSessionsModal");
+      });
+    });
+    if ($("wbSessionsModal")) $("wbSessionsModal").addEventListener("click", function (event) {
+      if (event.target === $("wbSessionsModal")) closeWbModal("wbSessionsModal");
+    });
+    if ($("wbSessionList")) $("wbSessionList").addEventListener("click", function (event) {
+      var revoke = event.target.closest("[data-session-revoke]");
+      if (revoke) wbRevokeOneSession(revoke.getAttribute("data-session-revoke"));
+    });
+    if ($("wbSessionsRevokeOthers")) $("wbSessionsRevokeOthers").addEventListener("click", wbRevokeOtherSessions);
+
     /* Account tokens */
     if ($("wbTokensRow")) $("wbTokensRow").addEventListener("click", openWbTokens);
     if ($("wbTokenCreate")) $("wbTokenCreate").addEventListener("click", wbCreateToken);
@@ -11561,6 +11686,7 @@
       closeWbModal("wbCreateModal");
       closeWbModal("wbInviteModal");
       closeWbModal("wbCloudModal");
+      closeWbModal("wbSessionsModal");
       closeWbModal("wbTokensModal");
       closeWbDrawer();
     });

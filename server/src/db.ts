@@ -518,6 +518,13 @@ const migrations: Migration[] = [
         .execute();
       await db.schema.createIndex("idx_sso_login_states_expiry").on("sso_login_states").columns(["expires_at"]).execute();
     }
+  },
+  {
+    id: "005_session_metadata",
+    async up(db) {
+      await db.schema.alterTable("sessions").addColumn("ip", "text").execute();
+      await db.schema.alterTable("sessions").addColumn("user_agent", "text").execute();
+    }
   }
 ];
 

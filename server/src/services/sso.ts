@@ -209,7 +209,8 @@ export function createSsoService(deps: {
 
   async function complete(
     params: { code?: unknown; state?: unknown; error?: unknown; error_description?: unknown },
-    callbackUrl: string
+    callbackUrl: string,
+    requestInfo?: { ip?: string; userAgent?: string }
   ): Promise<SsoResult<SsoSession>> {
     if (!enabled()) return failure(404, "sso_disabled", "没有配置 SSO 登录");
     if (params.error) return failure(400, "sso_denied", "SSO 提供方拒绝登录：" + String(params.error_description || params.error).slice(0, 200));
@@ -283,7 +284,8 @@ export function createSsoService(deps: {
       account,
       name: name || displayName(account),
       provider: config.ssoProviderName || "SSO",
-      subject: String(claims.sub || "")
+      subject: String(claims.sub || ""),
+      meta: requestInfo
     });
     if (auth.isFailure(result)) {
       const status = result.error === "not_invited" ? 403 : result.error === "sso_team_missing" ? 503 : 400;

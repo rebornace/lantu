@@ -355,7 +355,7 @@ export function createTeamService(deps: {
 
   /* Registration through a join link: the invite gets the new account into the
      team, unless approval is on, in which case it becomes a join request. */
-  async function registerWithJoinLink(input: { joinToken: string; account: unknown; password: unknown; name?: unknown }): Promise<TeamResult<SessionResult>> {
+  async function registerWithJoinLink(input: { joinToken: string; account: unknown; password: unknown; name?: unknown; meta?: { ip?: string; userAgent?: string } }): Promise<TeamResult<SessionResult>> {
     const link = await deps.teams.joinLink(input.joinToken);
     if (!activeJoinLink(link)) return refused(404, "not_found", "邀请链接已失效");
     const team = await deps.teams.byId(link!.team_id);
@@ -373,7 +373,7 @@ export function createTeamService(deps: {
       await deps.teams.invite({ id: tempInviteId, teamId: team.id, account, role, by: null, at: now() });
       invite = await deps.teams.pendingInviteFor(account);
     }
-    const result = await deps.auth.register(input.account, input.password, input.name);
+    const result = await deps.auth.register(input.account, input.password, input.name, input.meta);
     if (deps.auth.isFailure(result)) {
       if (tempInviteId) await deps.teams.removeInvite(team.id, tempInviteId);
       const status = result.error === "account_taken" ? 409 : result.error === "registration_closed" ? 403 : 400;
