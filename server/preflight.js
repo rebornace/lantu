@@ -10,7 +10,7 @@ function usage() {
   console.log([
     "用法: node server/preflight.js [--env .env.production] [--strict] [--allow-open-registration]",
     "",
-    "检查生产环境变量里的占位符、弱密钥、SSO/SCIM、PostgreSQL/Redis 和备份配置。",
+    "检查生产环境变量里的占位符、弱密钥、PostgreSQL/Redis 和备份配置。",
     "默认缺省值不打印到输出。"
   ].join("\n"));
 }
@@ -95,7 +95,7 @@ function main() {
   } else ok("DOMAIN", "域名已设置");
 
   if (!has("PUBLIC_BASE_URL")) {
-    warn("PUBLIC_BASE_URL", "未显式设置 PUBLIC_BASE_URL；建议设为 https://" + (domain || "你的域名") + "（SSO 回调和链接使用）");
+    warn("PUBLIC_BASE_URL", "未显式设置 PUBLIC_BASE_URL；建议设为 https://" + (domain || "你的域名") + "（Webhook 文本里的项目链接使用）");
   } else {
     try {
       const url = new URL(value("PUBLIC_BASE_URL"));
@@ -143,58 +143,6 @@ function main() {
     else ok("METRICS_TOKEN", "指标 Token 已设置");
   } else {
     warn("METRICS_TOKEN", "未设置 METRICS_TOKEN；/metrics 只允许服务器本机访问");
-  }
-
-  /* OIDC SSO */
-  const ssoKeys = ["SSO_ISSUER", "SSO_CLIENT_ID", "SSO_CLIENT_SECRET"].filter(has);
-  if (ssoKeys.length) {
-    if (!has("SSO_ISSUER") || !has("SSO_CLIENT_ID")) {
-      fail("SSO", "SSO_ISSUER 和 SSO_CLIENT_ID 需要同时设置");
-    } else {
-      try {
-        const issuer = new URL(value("SSO_ISSUER"));
-        if (issuer.protocol !== "https:") fail("SSO_ISSUER", "生产环境应使用 https://");
-        else if (PLACEHOLDER.test(issuer.hostname)) fail("SSO_ISSUER", "仍是示例地址");
-        else ok("SSO_ISSUER", "OIDC Issuer 已设置");
-      } catch (error) {
-        fail("SSO_ISSUER", "不是合法 URL");
-      }
-      if (PLACEHOLDER.test(value("SSO_CLIENT_ID"))) fail("SSO_CLIENT_ID", "仍是示例值");
-      else ok("SSO_CLIENT_ID", "SSO Client ID 已设置");
-      if (has("SSO_CLIENT_SECRET") && PLACEHOLDER.test(value("SSO_CLIENT_SECRET"))) {
-        fail("SSO_CLIENT_SECRET", "仍是示例值");
-      }
-      const scopes = (value("SSO_SCOPES") || "openid email profile").split(/\s+/);
-      if (!scopes.includes("openid")) fail("SSO_SCOPES", "必须包含 openid");
-      else ok("SSO_SCOPES", "SSO scope 包含 openid");
-      const role = value("SSO_ROLE") || "member";
-      if (!["admin", "member", "viewer"].includes(role)) fail("SSO_ROLE", "只能是 admin / member / viewer");
-      else ok("SSO_ROLE", "SSO 默认角色有效");
-      if (has("SSO_ALLOWED_DOMAINS")) {
-        const bad = value("SSO_ALLOWED_DOMAINS").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean)
-          .filter((item) => !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(item) || PLACEHOLDER.test(item));
-        if (bad.length) fail("SSO_ALLOWED_DOMAINS", "包含无效或示例域名");
-        else ok("SSO_ALLOWED_DOMAINS", "邮箱域名白名单有效");
-      }
-      if (!has("SSO_TEAM_ID")) warn("SSO_TEAM_ID", "未指定 SSO_TEAM_ID；新用户需要已有邀请、首个账号或 OPEN_REGISTRATION=1 才能加入");
-    }
-  } else {
-    ok("SSO", "未启用 OIDC SSO");
-  }
-
-  /* SCIM */
-  if (has("SCIM_TOKEN")) {
-    if (PLACEHOLDER.test(value("SCIM_TOKEN"))) fail("SCIM_TOKEN", "仍是示例值");
-    else if (value("SCIM_TOKEN").length < 24) fail("SCIM_TOKEN", "至少 24 个字符");
-    else ok("SCIM_TOKEN", "SCIM Token 已设置");
-    const role = value("SCIM_ROLE") || "member";
-    if (!["admin", "member", "viewer"].includes(role)) fail("SCIM_ROLE", "只能是 admin / member / viewer");
-    else ok("SCIM_ROLE", "SCIM 默认角色有效");
-    if (!has("SCIM_TEAM_ID")) warn("SCIM_TEAM_ID", "未指定 SCIM_TEAM_ID；仅单团队时自动选择，多团队必须设置");
-    else ok("SCIM_TEAM_ID", "SCIM 团队已指定");
-  } else {
-    if (has("SCIM_TEAM_ID")) fail("SCIM_TEAM_ID", "设置了 SCIM_TEAM_ID 但没有 SCIM_TOKEN，SCIM 不会启用");
-    else ok("SCIM", "未启用 SCIM");
   }
 
   /* Database and Redis */

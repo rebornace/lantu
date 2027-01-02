@@ -6,7 +6,7 @@ function usage() {
   console.log([
     "用法: node server/smoke.js [--base http://127.0.0.1:8787] [--redirect URL=预期 Location]... [--timeout 10000]",
     "",
-    "检查健康接口、SSO 状态、SCIM 门禁、静态页面与脚本；可选检查域名 301 跳转。",
+    "检查健康接口、静态页面与脚本；可选检查域名 301 跳转。",
     "示例: node server/smoke.js --base https://design.example.com --redirect http://www.raai.cloud/=https://rebornace.github.io/baize/"
   ].join("\n"));
 }
@@ -69,20 +69,6 @@ async function main() {
     try { healthJson = await health.json(); } catch (error) { healthJson = null; }
     check(health.status === 200 && healthJson && healthJson.ok === true && healthJson.service === "lantu-server" && Boolean(healthJson.version),
       "健康检查", "HTTP " + health.status + " v" + (healthJson && healthJson.version || "?"));
-
-    const sso = await fetchWithTimeout(base + "/api/auth/sso/status", { headers: { accept: "application/json" } }, args.timeout);
-    let ssoJson = null;
-    try { ssoJson = await sso.json(); } catch (error) { ssoJson = null; }
-    check(sso.status === 200 && ssoJson && typeof ssoJson.enabled === "boolean" &&
-      (!ssoJson.enabled || typeof ssoJson.providerName === "string"),
-      "SSO 状态接口", "enabled=" + (ssoJson && ssoJson.enabled));
-
-    const scim = await fetchWithTimeout(base + "/scim/v2/Users", { headers: { accept: "application/scim+json" } }, args.timeout);
-    let scimJson = null;
-    try { scimJson = await scim.json(); } catch (error) { scimJson = null; }
-    const scimSchema = scimJson && Array.isArray(scimJson.schemas) && scimJson.schemas.includes("urn:ietf:params:scim:api:messages:2.0:Error");
-    check([401, 404].includes(scim.status) && Boolean(scimSchema), "SCIM 门禁",
-      "HTTP " + scim.status + (scim.status === 404 ? " 未启用" : " 需要认证"));
 
     const index = await fetchWithTimeout(base + "/", { headers: { accept: "text/html" } }, args.timeout);
     const html = await index.text();

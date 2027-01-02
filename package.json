@@ -105,7 +105,6 @@
     "test:mcp": "node --no-warnings test/mcp-test.js",
     "test:agent-tools": "node --no-warnings test/agent-tools-test.js",
     "test:design-system": "node --no-warnings test/design-system-test.js",
-    "test:sso-scim": "node --no-warnings test/sso-scim-test.js",
     "test:postgres": "node --no-warnings test/postgres-test.js",
     "test:redis": "node --no-warnings test/redis-test.js",
     "test:visual-verify": "node --no-warnings test/visual-verify-test.js",

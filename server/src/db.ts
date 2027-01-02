@@ -506,20 +506,6 @@ const migrations: Migration[] = [
     }
   },
   {
-    id: "004_sso_login_states",
-    async up(db) {
-      await db.schema
-        .createTable("sso_login_states")
-        .addColumn("state", "text", (c) => c.primaryKey())
-        .addColumn("nonce", "text", (c) => c.notNull())
-        .addColumn("verifier", "text", (c) => c.notNull())
-        .addColumn("created_at", "text", (c) => c.notNull())
-        .addColumn("expires_at", "text", (c) => c.notNull())
-        .execute();
-      await db.schema.createIndex("idx_sso_login_states_expiry").on("sso_login_states").columns(["expires_at"]).execute();
-    }
-  },
-  {
     id: "005_session_metadata",
     async up(db) {
       await db.schema.alterTable("sessions").addColumn("ip", "text").execute();

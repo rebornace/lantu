@@ -39,9 +39,6 @@ import { createAgentContextService, type AgentContextService } from "./services/
 import { createVisualCheckService, type VisualCheckService } from "./services/visual-check";
 import { createVerificationService, type VerificationService } from "./services/verifications";
 import { createTokenAliasService, type TokenAliasService } from "./services/token-aliases";
-import { createSsoService, type SsoService } from "./services/sso";
-import { createScimService, type ScimService } from "./services/scim";
-import { ssoStatesRepo } from "./repositories/sso";
 import { connectRedis, type RedisHub } from "./redis";
 import { createHttpMetrics, type HttpMetrics } from "./services/http-metrics";
 
@@ -91,8 +88,6 @@ export interface Context {
   verificationService: VerificationService;
   tokenAliases: ReturnType<typeof tokenAliasesRepo>;
   tokenAliasService: TokenAliasService;
-  ssoService: SsoService;
-  scimService: ScimService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -108,8 +103,6 @@ export async function createContext(): Promise<Context> {
   const teams = teamsRepo(db);
   const events = eventsRepo(db);
   const auth = createAuth({ config, users, sessions, teams, events });
-  const ssoStates = ssoStatesRepo(db);
-  const ssoService = createSsoService({ config, auth, states: ssoStates });
   const notifications = notificationsRepo(db);
   const designs = designsRepo(db);
   const verifications = verificationsRepo(db);
@@ -178,7 +171,6 @@ export async function createContext(): Promise<Context> {
   const visualCheckService = createVisualCheckService({ designs, slices });
   const verificationService = createVerificationService({ designs, visualCheckService, repo: verifications, storage, uploads });
   const tokenAliasService = createTokenAliasService({ repo: tokenAliases, events });
-  const scimService = createScimService({ config, users, teams, events });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
   const shareService = createShareService({ projects, shares, files, comments, designs, storage, events });
@@ -228,8 +220,6 @@ export async function createContext(): Promise<Context> {
     visualCheckService,
     verificationService,
     tokenAliasService,
-    ssoService,
-    scimService,
     slices,
     renderer,
     notifier,

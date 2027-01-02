@@ -80,14 +80,6 @@ export interface MigrationRow {
   applied_at: string;
 }
 
-export interface SsoLoginStateRow {
-  state: string;
-  nonce: string;
-  verifier: string;
-  created_at: string;
-  expires_at: string;
-}
-
 /* A parsed design: the artboards and layer tree the browser produced. The
    payload is gzipped JSON so a 10 MB design costs ~1 MB in the database. */
 export interface DesignRow {
@@ -160,7 +152,6 @@ export interface Database {
   component_code_maps: ComponentCodeMapRow;
   oauth_clients: OAuthClientRow;
   schema_migrations: MigrationRow;
-  sso_login_states: SsoLoginStateRow;
 }
 
 import type { Generated } from "kysely";

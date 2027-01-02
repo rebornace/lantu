@@ -53,18 +53,8 @@ function preflight(file, extra) {
       "OPEN_REGISTRATION=0",
       "WEBHOOK_ALLOW_PRIVATE=0",
       "ACCESS_LOG=1",
-      "BACKUP_ENCRYPTION_KEY=a-long-backup-passphrase-123",
+      "BACKUP_ENCRYPTION_KEY=" + secretValue,
       "METRICS_TOKEN=metrics-token-long-enough-123",
-      "SSO_ISSUER=https://id.corp.test/realms/main",
-      "SSO_CLIENT_ID=lantu",
-      "SSO_CLIENT_SECRET=" + secretValue,
-      "SSO_SCOPES=openid email profile",
-      "SSO_ALLOWED_DOMAINS=corp.test",
-      "SSO_TEAM_ID=team_1",
-      "SSO_ROLE=member",
-      "SCIM_TOKEN=scim-token-long-enough-123456",
-      "SCIM_TEAM_ID=team_1",
-      "SCIM_ROLE=member",
       "DATABASE_URL=postgres://lantu:db-password-123@db.corp.test:5432/lantu",
       "REDIS_URL=redis://:redis-password-123@redis.corp.test:6379/0",
       "REDIS_PREFIX=lantu:",
@@ -84,13 +74,6 @@ function preflight(file, extra) {
       "WEBHOOK_ALLOW_PRIVATE=0",
       "BACKUP_ENCRYPTION_KEY=change-me",
       "METRICS_TOKEN=change-me-metrics-token",
-      "SSO_ISSUER=https://id.example.com/realms/main",
-      "SSO_CLIENT_ID=lantu",
-      "SSO_CLIENT_SECRET=change-me",
-      "SSO_SCOPES=email profile",
-      "SSO_ROLE=owner",
-      "SCIM_TOKEN=short",
-      "SCIM_TEAM_ID=team_1",
       "DATABASE_URL=postgres://user:change-me@db.example.com/lantu",
       "REDIS_URL=mysql://localhost/0",
       "STORAGE_DRIVER=s3"
@@ -98,7 +81,7 @@ function preflight(file, extra) {
     const invalidRun = preflight(invalidFile);
     const invalidOutput = (invalidRun.stdout || "") + (invalidRun.stderr || "");
     const invalidOkFixed = invalidRun.status === 1 &&
-      ["DOMAIN", "OPEN_REGISTRATION", "BACKUP_ENCRYPTION_KEY", "SSO_SCOPES", "SSO_ROLE", "SCIM_TOKEN", "DATABASE_URL", "REDIS_URL", "S3_BUCKET"]
+      ["DOMAIN", "OPEN_REGISTRATION", "BACKUP_ENCRYPTION_KEY", "METRICS_TOKEN", "DATABASE_URL", "REDIS_URL", "S3_BUCKET"]
         .every((key) => invalidOutput.includes("FAIL - " + key));
 
     const strictRun = preflight(validFile, ["--strict"]);
@@ -144,9 +127,9 @@ function preflight(file, extra) {
     ]);
     const smokeOutput = smoke.stdout + smoke.stderr;
     checks.push(["smoke check passes a running server and 301 redirect", smoke.status === 0 &&
-      smokeOutput.includes("健康检查") && smokeOutput.includes("SSO 状态接口") && smokeOutput.includes("SCIM 门禁") &&
+      smokeOutput.includes("健康检查") &&
       smokeOutput.includes("静态脚本 /project.js") && smokeOutput.includes("跳转 http://127.0.0.1:" + redirectPort + "/") &&
-      smokeOutput.includes("8/8 通过")]);
+      smokeOutput.includes("6/6 通过")]);
 
     const metricsResponse = await fetch("http://127.0.0.1:" + port + "/metrics");
     const metricsText = await metricsResponse.text();

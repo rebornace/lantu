@@ -15,7 +15,6 @@ const RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (pat
   { bucket: "design", limit: 120, windowMs: 60_000, test: (path) => /^\/api\/projects\/[^/]+\/designs/.test(path) },
   { bucket: "notify", limit: 120, windowMs: 60_000, test: (path) => path === "/api/notifications/read" },
   { bucket: "verify", limit: 60, windowMs: 60_000, test: (path) => /^\/api\/v1\/projects\/[^/]+\/designs\/[^/]+\/verify$/.test(path) },
-  { bucket: "scim", limit: 120, windowMs: 60_000, test: (path) => path.startsWith("/scim/") },
   { bucket: "write", limit: 180, windowMs: 60_000, test: (path) => path.startsWith("/api/") }
 ];
 
@@ -25,9 +24,7 @@ const RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (pat
    is one, so a visitor never meets this; a script meets it quickly. */
 const READ_RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (path: string) => boolean }> = [
   { bucket: "share-read", limit: 120, windowMs: 60_000, test: (path) => path.startsWith("/api/share/") },
-  { bucket: "render", limit: 120, windowMs: 60_000, test: (path) => /^\/api\/v1\/projects\/[^/]+\/designs\/[^/]+\/render$/.test(path) },
-  { bucket: "sso", limit: 60, windowMs: 60_000, test: (path) => path.startsWith("/api/auth/sso/") },
-  { bucket: "scim", limit: 120, windowMs: 60_000, test: (path) => path.startsWith("/scim/") }
+  { bucket: "render", limit: 120, windowMs: 60_000, test: (path) => /^\/api\/v1\/projects\/[^/]+\/designs\/[^/]+\/render$/.test(path) }
 ];
 
 interface Entry {

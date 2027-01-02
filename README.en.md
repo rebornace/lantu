@@ -27,7 +27,7 @@ Lantu is an independent open-source project, not affiliated with or endorsed by 
 - **Real-time collaboration**: Notification center, online members, and remote cursors on the same artboard. Comments, versions, and approval status refresh through the server event stream.
 - **Versions and trash**: Version history and restore, version comparison (side-by-side / overlay / diff list). Soft-deleted projects go to the trash and are purged after 30 days.
 - **Share pages**: External visitors can view read-only canvases and annotations without signing in. Supports passwords, expiration, download toggle, version history, and canvas watermark.
-- **Team management**: Team members, user groups, seats, join approval, project members and project-level roles, project access matrix, project access audit, team audit, and CSV export; supports OIDC single sign-on (SSO) and SCIM 2.0 for users and groups.
+- **Team management**: Team members, user groups, seats, join approval, project members and project-level roles, project access matrix, project access audit, team audit, and CSV export.
 - **Account security**: “Sign-in devices” in the avatar menu lists active web sessions (browser/OS, time, IP) and can sign out one other device or all other devices; changing the password invalidates other sessions.
 
 ### Delivery and development
@@ -83,14 +83,12 @@ Documentation is available in Simplified Chinese and English; each document has 
 | --- | --- |
 | [ARCHITECTURE.en.md](ARCHITECTURE.en.md) | Architecture, technology stack, repository layout, data flow, and permission model |
 | [deploy/README.en.md](deploy/README.en.md) | Docker + Caddy deployment, HTTPS, backup/restore, monitoring, upgrades, and troubleshooting |
-| [deploy/idp/README.en.md](deploy/idp/README.en.md) | Real IdP OIDC/SCIM integration and acceptance checklist |
 | [deploy/monitoring/README.en.md](deploy/monitoring/README.en.md) | Prometheus and Alertmanager monitoring stack |
 | [SERVER.en.md](SERVER.en.md) | Server configuration, database, storage, APIs, security boundaries, and operations |
 | [CLI.en.md](CLI.en.md) | Command-line tool and v1 API guide |
 | [MCP.en.md](MCP.en.md) | Local stdio, remote `/mcp`, OAuth, and MCP tools |
 | [AGENT.en.md](AGENT.en.md) | Agent workflows, task templates, acceptance checks and evaluation |
 | [RELEASE.en.md](RELEASE.en.md) | Pre-release checks, ICP cutover steps and rollback checklist |
-| [SSO.en.md](SSO.en.md) | OIDC single sign-on, SCIM 2.0 and environment variables |
 | [WEBHOOK.en.md](WEBHOOK.en.md) | Webhook events, signatures, retries, and security |
 | [figma-plugin/README.en.md](figma-plugin/README.en.md) | Installing and using the Figma plugin |
 | [xd-plugin/README.en.md](xd-plugin/README.en.md) | Installing and using the Adobe XD plugin |
@@ -106,7 +104,7 @@ Documentation is available in Simplified Chinese and English; each document has 
 - Figma `.fig` and link imports expand component instances, masks, and common styles, but auto layout, artboard overflow clipping, some blend modes, and unusual masks are approximated with absolute positioning. Embedded images are scaled to a maximum side of 1280 px, so zoomed-in clarity is limited by the source image. Figma link import requires a read-only access token from the file owner or someone with access; the token stays in the current browser.
 - Lanhu project import reads at most 500 designs per run. Figma link import has limits on artboards, layers, and embedded images; if you hit a limit, import individual artboards with a `node-id` link.
 - The Adobe XD plugin has not yet been verified in a real Adobe XD + UDT environment.
-- No online design editing, CRDT real-time collaboration, multi-tenant SaaS billing, SMS verification codes, or social OAuth logins such as WeChat/DingTalk (OIDC SSO and SCIM are supported; see [SSO.en.md](SSO.en.md)). Cross-member updates rely on server storage, version history, and SSE notifications.
+- No online design editing, CRDT real-time collaboration, multi-tenant SaaS billing, SMS verification codes, or social OAuth logins such as WeChat/DingTalk. Cross-member updates rely on server storage, version history, and SSE notifications.
 - Browser-local data is scoped to the site origin; if you change domain or port, export and restore a local backup from the panel. Enable the server for cross-device use.
 - The container image does not include Chromium by default; `renderMode=full` slicing for pure-vector artboards and bitmap previews in the component library require building an image with Chromium.
 

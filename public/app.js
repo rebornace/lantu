@@ -246,22 +246,6 @@
       showView("dingtalk");
       return;
     }
-    if (path === "/main/sso") {
-      if (params.token) {
-        completeSsoLogin(params);
-        return;
-      }
-      if (params.error) {
-        var ssoHint = $("ssoHint");
-        if (ssoHint) {
-          ssoHint.textContent = "SSO 登录失败：" + (params.message || params.error);
-          ssoHint.hidden = false;
-        }
-      }
-      showView("sso");
-      if (!ssoState.checked) loadSsoStatus();
-      return;
-    }
     if (path === "/main/done") {
       $("doneAccount").textContent = state.account;
       showView("done");
@@ -873,120 +857,11 @@
         go("/main/wx");
       } else if (which === "dingtalk") {
         go("/main/dd");
-      } else if (which === "sso") {
-        startSsoLogin();
       } else {
-        go("/main/sso");
+        go("/main/home");
       }
     });
   });
-
-  var ssoState = { enabled: false, providerName: "SSO", checked: false };
-
-  function ssoBase() {
-    if (/^https?:$/.test(window.location.protocol)) return window.location.origin;
-    if (window.YTCloud && window.YTCloud.base) return String(window.YTCloud.base() || "").replace(/\/+$/, "");
-    return "";
-  }
-
-  async function loadSsoStatus() {
-    var base = ssoBase();
-    if (!base) return;
-    try {
-      var response = await fetch(base + "/api/auth/sso/status", { cache: "no-store" });
-      var data = response.ok ? await response.json() : null;
-      ssoState.enabled = Boolean(data && data.enabled);
-      ssoState.providerName = (data && data.providerName) || "SSO";
-    } catch (error) {
-      ssoState.enabled = false;
-    }
-    ssoState.checked = true;
-    if (ssoState.enabled) {
-      if ($("ssoLoginDivider")) $("ssoLoginDivider").hidden = false;
-      if ($("ssoLoginRow")) $("ssoLoginRow").hidden = false;
-      if ($("ssoProviderHint")) $("ssoProviderHint").textContent = "使用 " + ssoState.providerName + " 账号登录蓝兔";
-      if ($("ssoGo")) {
-        $("ssoGo").classList.remove("is-disabled");
-        $("ssoGo").setAttribute("aria-disabled", "false");
-        $("ssoGo").textContent = "使用 " + ssoState.providerName + " 登录";
-      }
-    } else {
-      if ($("ssoProviderHint")) $("ssoProviderHint").textContent = "管理员还没有配置 SSO 登录";
-      if ($("ssoGo")) {
-        $("ssoGo").classList.add("is-disabled");
-        $("ssoGo").setAttribute("aria-disabled", "true");
-      }
-    }
-  }
-
-  function startSsoLogin() {
-    if (!ssoState.enabled) {
-      if ($("ssoHint")) {
-        $("ssoHint").textContent = "管理员还没有配置 SSO 登录";
-        $("ssoHint").hidden = false;
-      }
-      return;
-    }
-    var base = ssoBase();
-    if (!base) {
-      if ($("ssoHint")) {
-        $("ssoHint").textContent = "请先配置服务端地址";
-        $("ssoHint").hidden = false;
-      }
-      return;
-    }
-    window.location.href = base + "/api/auth/sso/login";
-  }
-
-  function completeSsoLogin(params) {
-    var token = String(params.token || "");
-    var account = String(params.account || "");
-    if (!token || !account) {
-      go("/main/home");
-      return;
-    }
-    try { window.history.replaceState(null, "", "#/main/sso"); } catch (error) { window.location.hash = "/main/sso"; }
-    try {
-      if (window.YTCloud && window.YTCloud.setBase) window.YTCloud.setBase(window.location.origin);
-      window.localStorage.setItem("yt_cloud_token", token);
-      window.localStorage.setItem("yt_cloud_account", account);
-      window.localStorage.setItem("yt_account", account);
-    } catch (error) { /* storage can be unavailable in private modes */ }
-    state.account = account;
-    saveAccount(account);
-    if (!window.YTCloud) {
-      enterWorkbench();
-      return;
-    }
-    window.YTCloud.probe({ force: true }).then(function (online) {
-      if (!online) throw new Error("服务端未连接");
-      return window.YTCloud.signIn(account);
-    }).then(function () {
-      return joinTeamIfPending();
-    }).then(function () {
-      return pullCloudProjects().catch(function () { return []; });
-    }).then(function () {
-      enterWorkbench();
-    }).catch(function (error) {
-      if (/^https?:$/.test(window.location.protocol)) window.location.hash = "/main/home";
-      if ($("ssoHint")) {
-        $("ssoHint").textContent = "SSO 登录失败：" + ((error && error.message) || error);
-        $("ssoHint").hidden = false;
-      }
-    });
-  }
-
-  if ($("ssoGo")) {
-    $("ssoGo").addEventListener("click", startSsoLogin);
-    $("ssoGo").addEventListener("keydown", function (event) {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        startSsoLogin();
-      }
-    });
-  }
-
-  loadSsoStatus();
 
   $("signOut").addEventListener("click", function () {
     state.account = "";

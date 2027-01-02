@@ -18,8 +18,6 @@ import { lanhuRoutes } from "./routes/lanhu";
 import { figmaRoutes } from "./routes/figma";
 import { apiRoutes } from "./routes/api";
 import { oauthRoutes } from "./routes/oauth";
-import { ssoRoutes } from "./routes/sso";
-import { scimRoutes } from "./routes/scim";
 import type { Context } from "./context";
 import { createRateLimiter } from "./services/rate-limit";
 import { trustProxyFrom } from "./services/trust-proxy";
@@ -206,14 +204,6 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
       done(error as Error);
     }
   });
-  app.addContentTypeParser("application/scim+json", { parseAs: "string" }, (req, body, done) => {
-    try {
-      const text = String(body || "").trim();
-      done(null, text ? JSON.parse(text) : {});
-    } catch (error) {
-      done(Object.assign(new Error("SCIM 请求体不是有效的 JSON"), { statusCode: 400, code: "bad_scim_json" }), undefined);
-    }
-  });
   app.addContentTypeParser("*", (req, stream, done) => {
     if (req.is404) {
       done(null, undefined);
@@ -253,8 +243,6 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
 
   await authRoutes(app, ctx);
-  await ssoRoutes(app, ctx);
-  await scimRoutes(app, ctx);
   await accountRoutes(app, ctx);
   await oauthRoutes(app, ctx);
   await publicRoutes(app, ctx);

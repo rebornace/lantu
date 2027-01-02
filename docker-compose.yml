@@ -27,17 +27,6 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
-      SSO_ISSUER: ${SSO_ISSUER:-}
-      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
-      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
-      SSO_PROVIDER_NAME: ${SSO_PROVIDER_NAME:-SSO}
-      SSO_SCOPES: ${SSO_SCOPES:-openid email profile}
-      SSO_ALLOWED_DOMAINS: ${SSO_ALLOWED_DOMAINS:-}
-      SSO_TEAM_ID: ${SSO_TEAM_ID:-}
-      SSO_ROLE: ${SSO_ROLE:-member}
-      SCIM_TOKEN: ${SCIM_TOKEN:-}
-      SCIM_TEAM_ID: ${SCIM_TEAM_ID:-}
-      SCIM_ROLE: ${SCIM_ROLE:-member}
     volumes:
       - data:/data
     restart: unless-stopped

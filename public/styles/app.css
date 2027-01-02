@@ -763,68 +763,6 @@ input[type="number"] {
   text-overflow: ellipsis;
 }
 
-/* ---------- SSO view ---------- */
-
-.sso-field {
-  padding-top: 4px;
-}
-
-.sso-combo {
-  display: flex;
-  align-items: center;
-  height: var(--size-field);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-page);
-  box-sizing: border-box;
-  overflow: hidden;
-}
-
-.sso-combo:focus-within {
-  border-color: var(--color-brand);
-}
-
-.sso-prefix {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  padding: 0 11px;
-  background: var(--color-field);
-  border-right: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: var(--font-size-body);
-  white-space: nowrap;
-}
-
-.sso-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: none;
-  background: transparent;
-  padding: 0 12px;
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--font-size-caption);
-}
-
-.sso-input::placeholder {
-  color: var(--color-text-faint);
-}
-
-.sso-next.is-disabled {
-  background: #a3d2ff;
-  cursor: not-allowed;
-}
-
-.sso-hint {
-  margin-top: 16px;
-  font-size: var(--font-size-caption);
-  line-height: 22px;
-  color: var(--color-brand);
-}
-
 /* ---------- signed in placeholder ---------- */
 
 .done-card {
