@@ -262,7 +262,7 @@ git pull            # or re-upload the code
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
-Database migrations run automatically at startup. Take a backup before upgrading.
+Database migrations run automatically at startup. Take a backup before upgrading. See [`RELEASE.en.md`](../RELEASE.en.md) for the pre-release checklist and post-ICP cutover/rollback steps.
 
 ## 5. Secure defaults
 

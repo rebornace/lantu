@@ -66,6 +66,19 @@ In a Claude / ChatGPT custom connector, enter `https://your-domain/mcp` and foll
 
 Each self-hosted instance serves its own `/mcp`; design data does not need to go through an official hosted Lantu MCP service.
 
+## Prompts (task templates)
+
+MCP also exposes four task prompts (`prompts/list` / `prompts/get`) that clients can show as runnable templates; a prompt is text only and never calls a model:
+
+| Prompt | Arguments | Purpose |
+| --- | --- | --- |
+| `review_design_changes` | `projectId`, `designId`, `from`, `to` (optional) | Read the semantic diff and context, review by board and comment when asked |
+| `implement_design` | `designId` (required), `projectId`, `boardIndex`, `target` | Read context/tokens, implement code, then verify pixels with `compare_screenshot` |
+| `sync_design_tokens` | `projectId`, `format`, `prefix`, `fileContent` (optional) | Export tokens, check drift and update the repository file |
+| `triage_comments` | `projectId`, `status`, `designId` (optional) | Group comments by design/board and resolve or approve after confirmation |
+
+See [AGENT.en.md](AGENT.en.md) for full workflow steps, acceptance checks and operating boundaries.
+
 ## Tools
 
 | Tool | Permission | Purpose |

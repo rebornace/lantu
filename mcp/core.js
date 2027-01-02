@@ -8,6 +8,109 @@
 const pkg = require("../package.json");
 const SERVER_VERSION = pkg.version || "1.0.0";
 
+/* Task prompts are templates an MCP client can show as reusable workflows.
+   They contain no model call; they tell the user's own agent which tools to
+   use and what to check before reporting success. */
+const PROMPTS = [
+  {
+    name: "review_design_changes",
+    title: "Review design changes",
+    description: "Review a Lantu design's semantic changes and leave focused review comments.",
+    arguments: [
+      { name: "projectId", description: "Project id; defaults to the token's project.", required: false },
+      { name: "designId", description: "Design id; leave out to choose from list_designs.", required: false },
+      { name: "from", description: "Older version number or current; default is the latest archived version.", required: false },
+      { name: "to", description: "Newer version number or current; default current.", required: false }
+    ],
+    build(args) {
+      return [
+        "Review the latest design changes in Lantu as a careful design reviewer.",
+        "Project: " + (args.projectId || "the token's project") + ". Design: " + (args.designId || "choose the relevant design") + ".",
+        "From: " + (args.from || "latest archived version") + ". To: " + (args.to || "current") + ".",
+        "Steps:",
+        "1. If projectId or designId is missing, call list_projects / list_designs and choose the relevant targets.",
+        "2. Call get_design_changes for the design and inspect the summary and details (boards, layers, text styles, tokens).",
+        "3. Call get_design_context with resources \"boards,text,tokens,comments\" and a modest maxTokens budget for the affected board(s).",
+        "4. Call list_comments to avoid duplicating existing threads, then summarize the change grouped by board: copy/text, layout/layer changes, colour/token changes, open comments.",
+        "5. Do not modify anything unless the user explicitly asks. If asked and the token has write scope, create_comment with a concrete boardIndex, x/y and a short actionable message quoting the exact text/token.",
+        "Return a concise summary, risks, affected board names, and any comments you created with their ids."
+      ].join("\n");
+    }
+  },
+  {
+    name: "implement_design",
+    title: "Implement a design and verify it",
+    description: "Turn a Lantu design into code, then compare a screenshot against the board and iterate until it matches.",
+    arguments: [
+      { name: "projectId", description: "Project id; defaults to the token's project.", required: false },
+      { name: "designId", description: "Design id from list_designs.", required: true },
+      { name: "boardIndex", description: "Artboard index; default 0.", required: false },
+      { name: "target", description: "Framework, component path, or implementation notes.", required: false }
+    ],
+    build(args) {
+      return [
+        "Implement the requested Lantu design board in the workspace code and verify it visually.",
+        "Project: " + (args.projectId || "the token's project") + ". Design: " + args.designId + ". Board index: " + (args.boardIndex === undefined ? "0" : String(args.boardIndex)) + ".",
+        args.target ? "Target: " + args.target : "Choose the implementation target from the repository conventions.",
+        "Steps:",
+        "1. Call get_design_context for the design and boardIndex with resources \"boards,text,tokens,comments\" (start around 4000 tokens; raise it only if needed).",
+        "2. Read existing code and tokens first; call get_delivery / get_design for details only where the context is not enough.",
+        "3. For design tokens, call export_design_tokens in the repository's format and pair with check_token_drift rather than inventing values.",
+        "4. Implement the smallest coherent change in the existing code style. Do not rewrite unrelated files.",
+        "5. Render the board with render_design, compare an implementation screenshot with compare_screenshot (include commit/branch/label when available), and inspect diffRatio, boxes and the diff image.",
+        "6. Iterate until compare_screenshot reports ok, or report the remaining mismatch with concrete regions. Use list_verifications / get_verification_image to check history when useful.",
+        "Never claim the implementation matches without running compare_screenshot. Lantu does not call a model; keep credentials in the user's environment."
+      ].join("\n");
+    }
+  },
+  {
+    name: "sync_design_tokens",
+    title: "Sync design tokens",
+    description: "Export Lantu design tokens, compare them with a repository token file, and update the file when asked.",
+    arguments: [
+      { name: "projectId", description: "Project id; defaults to the token's project.", required: false },
+      { name: "format", description: "dtcg, css, tailwind, tailwind4 or json; default dtcg.", required: false },
+      { name: "prefix", description: "Optional token name prefix already used in the repository.", required: false },
+      { name: "fileContent", description: "Current repository token file content; omit to first export the baseline.", required: false }
+    ],
+    build(args) {
+      return [
+        "Synchronize the repository's design tokens with Lantu.",
+        "Project: " + (args.projectId || "the token's project") + ". Format: " + (args.format || "dtcg") + ". Prefix: " + (args.prefix || "none") + ".",
+        "Steps:",
+        "1. Call export_design_tokens with projectId, format and prefix to get the expected current output, including the project's token aliases.",
+        "2. If the user provides or the repository has the token file, call check_token_drift with that file content, format and prefix. Otherwise, save or compare the baseline from step 1.",
+        "3. Summarize added, removed and changed tokens and explain breaking renames.",
+        "4. If the user asked to update the repository, write the returned current content preserving the repository's surrounding conventions, then run check_token_drift again and confirm drifted is false.",
+        "5. Use list_token_aliases to inspect canonical keys; only call set_token_aliases when the user explicitly asks for alias changes (needs write scope).",
+        "6. Report the file path, changed token names, verification result and remaining drift."
+      ].join("\n");
+    }
+  },
+  {
+    name: "triage_comments",
+    title: "Triage review comments",
+    description: "Read Lantu comments for a project, group them by design and board, and resolve or approve only when asked.",
+    arguments: [
+      { name: "projectId", description: "Project id; defaults to the token's project.", required: false },
+      { name: "status", description: "open, resolved or approved; default open.", required: false },
+      { name: "designId", description: "Only comments on this design.", required: false }
+    ],
+    build(args) {
+      return [
+        "Triage Lantu review comments for the project.",
+        "Project: " + (args.projectId || "the token's project") + ". Status: " + (args.status || "open") + ". Design: " + (args.designId || "all designs") + ".",
+        "Steps:",
+        "1. Call list_comments with the status and designId filters (increase limit only when needed).",
+        "2. Group comments by design and board; call get_design_context for the affected boards to understand the visual context.",
+        "3. Report blockers, duplicates, unclear requests and suggested replies. Do not change status unless the user explicitly asks.",
+        "4. When asked to update: update_comment only edits the token owner's own comment; resolve_comment and reopen_comment need write scope; approve_comment requires the named reviewer or a project manager and an approval-enabled project.",
+        "5. After changes, call list_comments again to verify each comment's status and report the ids you changed."
+      ].join("\n");
+    }
+  }
+];
+
 const TOOLS = [
   {
     name: "list_projects",
@@ -2518,7 +2621,7 @@ async function handleRpc(api, message) {
         id,
         result: {
           protocolVersion: requested || "2024-11-05",
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
           instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verifies an implementation against a board and saves history (list_verifications, get_verification, get_verification_image), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, list_token_aliases and set_token_aliases manage custom token names, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
@@ -2546,8 +2649,36 @@ async function handleRpc(api, message) {
         return { jsonrpc: "2.0", id, result };
       }
     }
-    if (method === "resources/list" || method === "resources/templates/list" || method === "prompts/list") {
-      return { jsonrpc: "2.0", id, result: method === "resources/list" ? { resources: [] } : method === "resources/templates/list" ? { resourceTemplates: [] } : { prompts: [] } };
+    if (method === "prompts/list") {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          prompts: PROMPTS.map((prompt) => ({
+            name: prompt.name,
+            title: prompt.title,
+            description: prompt.description,
+            arguments: prompt.arguments
+          }))
+        }
+      };
+    }
+    if (method === "prompts/get") {
+      const name = String(params.name || "");
+      const prompt = PROMPTS.find((item) => item.name === name);
+      if (!prompt) return rpcError(id, -32602, "Unknown prompt: " + name);
+      const promptArgs = params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          description: prompt.description,
+          messages: [{ role: "user", content: { type: "text", text: prompt.build(promptArgs) } }]
+        }
+      };
+    }
+    if (method === "resources/list" || method === "resources/templates/list") {
+      return { jsonrpc: "2.0", id, result: method === "resources/list" ? { resources: [] } : { resourceTemplates: [] } };
     }
     return rpcError(id, -32601, "Method not found: " + method);
   } catch (error) {
@@ -2558,6 +2689,7 @@ async function handleRpc(api, message) {
 module.exports = {
   SERVER_VERSION,
   TOOLS,
+  PROMPTS,
   createApi,
   callTool,
   handleRpc,

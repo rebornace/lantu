@@ -41,7 +41,7 @@
 ### 部署与运维
 
 - 可选服务端基于 Fastify + SQLite 或 PostgreSQL（Kysely），可选 Redis 共享多实例限流与实时事件；支持本地磁盘或 S3 兼容对象存储。
-- 提供 Docker Compose + Caddy 自动 HTTPS 编排、备份/恢复（SQLite 在线快照与 PostgreSQL `pg_dump`）与异地备份、健康检查、Prometheus 指标和 JSON 请求日志。
+- 提供 Docker Compose + Caddy 自动 HTTPS 编排、备份/恢复（SQLite 在线快照与 PostgreSQL `pg_dump`）与异地备份、健康检查、Prometheus 指标和 JSON 请求日志；`npm run release:check` / `npm run smoke` 做发布前检查与冒烟验证，`npm run test:agent-eval` 跑 Agent 任务评测。
 
 ## 快速开始
 
@@ -84,6 +84,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | [SERVER.md](SERVER.md) | 服务端配置、数据库、存储、接口、安全边界与运维 |
 | [CLI.md](CLI.md) | 命令行工具与 v1 API 使用说明 |
 | [MCP.md](MCP.md) | 本地 stdio、远程 `/mcp`、OAuth 与 MCP 工具说明 |
+| [AGENT.md](AGENT.md) | Agent 工作流、任务模板、验收标准与评测 |
+| [RELEASE.md](RELEASE.md) | 发布前检查、备案切换步骤与回滚清单 |
 | [SSO.md](SSO.md) | OIDC 单点登录、SCIM 2.0 与环境变量配置 |
 | [WEBHOOK.md](WEBHOOK.md) | Webhook 事件、签名、重试与安全策略 |
 | [figma-plugin/README.md](figma-plugin/README.md) | Figma 插件安装与使用 |

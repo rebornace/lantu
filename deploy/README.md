@@ -262,7 +262,7 @@ git pull            # 或重新上传代码
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
-数据库迁移在启动时自动执行。升级前建议先做一次备份。
+数据库迁移在启动时自动执行。升级前建议先做一次备份。公网开放前的检查清单与备案通过后的切换、回滚步骤见 [`RELEASE.md`](../RELEASE.md)。
 
 ## 5. 安全默认值
 

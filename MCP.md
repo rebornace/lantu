@@ -66,6 +66,19 @@ Authorization: Bearer ytk_xxx
 
 每个自部署实例提供自己的 `/mcp`，不需要把设计数据发到蓝兔官方托管的 MCP 服务。
 
+## Prompts（任务模板）
+
+MCP 还提供 4 个任务型 Prompt（`prompts/list` / `prompts/get`），客户端可以把它们显示成可直接运行的模板；Prompt 只是文字说明，不调用模型：
+
+| Prompt | 参数 | 用途 |
+| --- | --- | --- |
+| `review_design_changes` | `projectId`、`designId`、`from`、`to`（可选） | 读取语义 diff 与上下文，按画板评审并在需要时写评论 |
+| `implement_design` | `designId`（必填）、`projectId`、`boardIndex`、`target` | 读取上下文与 Token，实现代码，再用 `compare_screenshot` 像素验证 |
+| `sync_design_tokens` | `projectId`、`format`、`prefix`、`fileContent`（可选） | 导出 Token、检测漂移并更新仓库文件 |
+| `triage_comments` | `projectId`、`status`、`designId`（可选） | 按设计稿/画板整理评论，确认后解决或通过 |
+
+更完整的工作流步骤、验收标准与操作边界见 [AGENT.md](AGENT.md)。
+
 ## 工具
 
 | 工具 | 权限 | 用途 |

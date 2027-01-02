@@ -192,6 +192,11 @@ function remoteTool(token) {
     await local.notify("notifications/initialized");
     const listed = await local.call("tools/list");
     const toolNames = (listed.result && listed.result.tools || []).map((tool) => tool.name);
+    const promptsListed = await local.call("prompts/list");
+    const promptNames = (promptsListed.result && promptsListed.result.prompts || []).map((prompt) => prompt.name);
+    const promptText = await local.call("prompts/get", { name: "implement_design", arguments: { designId: "mcp-design" } });
+    const promptUnknown = await local.call("prompts/get", { name: "nope" });
+    const remotePrompts = await request("POST", "/mcp", apiToken, { jsonrpc: "2.0", id: 5, method: "prompts/list", params: {} });
     const projects = parseTool(await local.call("tools/call", { name: "list_projects", arguments: {} }));
     const overview = parseTool(await local.call("tools/call", { name: "get_project_overview", arguments: {} }));
     const designs = parseTool(await local.call("tools/call", { name: "list_designs", arguments: { projectId: "mcp-proj" } }));
@@ -847,7 +852,15 @@ function remoteTool(token) {
 
     results.checks = {
       initialize: init.result && init.result.serverInfo && init.result.serverInfo.name === "lantu" &&
-        init.result.protocolVersion === "2024-11-05",
+        init.result.protocolVersion === "2024-11-05" &&
+        init.result.capabilities && init.result.capabilities.prompts && init.result.capabilities.tools,
+      prompts: promptNames.includes("review_design_changes") && promptNames.includes("implement_design") &&
+        promptNames.includes("sync_design_tokens") && promptNames.includes("triage_comments") &&
+        promptText.result && promptText.result.messages && promptText.result.messages[0] &&
+        promptText.result.messages[0].content && promptText.result.messages[0].content.text.includes("compare_screenshot") &&
+        promptText.result.messages[0].content.text.includes("mcp-design") &&
+        promptUnknown.error && promptUnknown.error.code === -32602 &&
+        remotePrompts.status === 200 && remotePrompts.json && remotePrompts.json.result && remotePrompts.json.result.prompts.length === 4,
       toolList: ["list_projects", "get_project", "create_project", "update_project", "delete_project", "copy_project", "star_project", "unstar_project", "list_designs", "get_project_overview", "get_design_summary", "get_design", "get_delivery", "list_comments", "get_components", "list_files", "get_file", "upload_file", "download_file", "delete_file", "get_slice_job", "import_design", "create_slice_job", "create_comment",
         "get_comment", "update_comment", "resolve_comment", "reopen_comment", "approve_comment", "assign_reviewer",
         "list_account_tokens", "create_account_token", "revoke_account_token",

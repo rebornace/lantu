@@ -140,6 +140,7 @@ function runTool(bin, args, options) {
   let adminUrl = String(process.env.TEST_POSTGRES_URL || "").trim();
   let testUrl = "";
   let dbName = "";
+  let restoreDbName = "";
   let adminClient = null;
   let clusterDir = path.join(temp, "pg");
   const results = {};
@@ -253,6 +254,64 @@ function runTool(bin, args, options) {
       missing: concurrentTexts.filter((text) => !seenTexts.has(text))
     };
 
+    /* PostgreSQL backup + encrypted restore into a second database. */
+    const toolEnv = Object.assign({}, process.env, {
+      PATH: (bin ? bin + ":" : "") + String(process.env.PATH || ""),
+      DATABASE_URL: testUrl,
+      DATA_DIR: path.join(temp, "backup-data"),
+      STORAGE_DIR: path.join(temp, "files"),
+      STORAGE_DRIVER: "local",
+      BACKUP_ENCRYPTION_KEY: "postgres backup passphrase"
+    });
+    const havePgDump = spawnSync("pg_dump", ["--version"], { encoding: "utf8", env: toolEnv }).status === 0 &&
+      spawnSync("pg_restore", ["--version"], { encoding: "utf8", env: toolEnv }).status === 0;
+    if (!havePgDump) {
+      results.backup = { skipped: true, reason: "pg_dump/pg_restore not found" };
+    } else {
+      const backupDir = path.join(temp, "backup");
+      const backupRun = spawnSync(process.execPath, [path.join(appDir, "server", "backup.js"), backupDir], { encoding: "utf8", env: toolEnv });
+      let manifest = null;
+      try { manifest = JSON.parse(fs.readFileSync(path.join(backupDir, "manifest.json"), "utf8")); } catch (error) { manifest = null; }
+      restoreDbName = dbName + "_restore";
+      await adminClient.query('CREATE DATABASE "' + restoreDbName + '"');
+      const restoreUrl = new URL(testUrl);
+      restoreUrl.pathname = "/" + restoreDbName;
+      const restoreEnv = Object.assign({}, toolEnv, {
+        DATABASE_URL: restoreUrl.toString(),
+        DATA_DIR: path.join(temp, "restore-data"),
+        STORAGE_DIR: path.join(temp, "restore-files")
+      });
+      const restoreRun = spawnSync(process.execPath, [path.join(appDir, "server", "restore.js"), backupDir, "--yes"], { encoding: "utf8", env: restoreEnv });
+      const { Client } = require("pg");
+      const restored = new Client({ connectionString: restoreUrl.toString() });
+      await restored.connect();
+      let restoredData = null;
+      try {
+        const users = await restored.query("select account from users");
+        const projects = await restored.query("select id from projects");
+        const comments = await restored.query("select body from comments");
+        const designs = await restored.query("select id from designs");
+        restoredData = {
+          users: users.rows.map((row) => row.account),
+          projects: projects.rows.map((row) => row.id),
+          comments: comments.rows.map((row) => row.body),
+          designs: designs.rows.map((row) => row.id)
+        };
+      } finally {
+        await restored.end();
+      }
+      results.backup = {
+        status: backupRun.status,
+        manifest: manifest && { database: manifest.database, databaseDriver: manifest.databaseDriver, encrypted: manifest.encrypted },
+        hasDump: fs.existsSync(path.join(backupDir, "lantu.dump")),
+        restoreStatus: restoreRun.status,
+        restoreSaidPostgres: (restoreRun.stdout || "").includes("PostgreSQL 数据库已恢复"),
+        restoredData,
+        backupError: backupRun.status === 0 ? "" : String(backupRun.stderr || backupRun.stdout || "").slice(0, 300),
+        restoreError: restoreRun.status === 0 ? "" : String(restoreRun.stderr || restoreRun.stdout || "").slice(0, 300)
+      };
+    }
+
     const healthAfter = await request(serverB.base, "GET", "/api/health");
     results.healthAfter = healthAfter.json && healthAfter.json.database;
     const metrics = await request(serverA.base, "GET", "/metrics", "", undefined, { authorization: "Bearer pg-metrics-token" });
@@ -281,6 +340,16 @@ function runTool(bin, args, options) {
       [results.healthAfter && results.healthAfter.counts && results.healthAfter.counts.users === 1 &&
         results.healthAfter.counts.projects === 1 && results.healthAfter.counts.comments === 1, "health counts reflect shared data"],
       [results.metrics.status === 200 && results.metrics.up && results.metrics.size && results.metrics.users, "metrics report database size and counts"],
+      [results.backup.skipped === true || (
+        results.backup.status === 0 && results.backup.hasDump &&
+        results.backup.manifest && results.backup.manifest.database === "lantu.dump" &&
+        results.backup.manifest.databaseDriver === "postgresql" && results.backup.manifest.encrypted === true &&
+        results.backup.restoreStatus === 0 && results.backup.restoreSaidPostgres &&
+        results.backup.restoredData && results.backup.restoredData.users.includes("pg-owner@example.com") &&
+        results.backup.restoredData.projects.includes("pg-proj") &&
+        results.backup.restoredData.comments.includes("已更新评论") &&
+        results.backup.restoredData.designs.includes("pg-design")
+      ), "PostgreSQL backup and encrypted restore into a new database"],
       [results.sqliteNotCreated, "DATABASE_URL does not touch the SQLite path"]
     ];
     let failed = 0;
@@ -299,6 +368,9 @@ function runTool(bin, args, options) {
   } finally {
     servers.forEach((item) => { try { item.proc.kill(); } catch (error) { /* ignore */ } });
     if (adminClient) {
+      try {
+        if (restoreDbName) await adminClient.query('DROP DATABASE IF EXISTS "' + restoreDbName + '" WITH (FORCE)');
+      } catch (error) { /* best effort */ }
       try {
         if (dbName) await adminClient.query('DROP DATABASE IF EXISTS "' + dbName + '" WITH (FORCE)');
       } catch (error) { /* best effort */ }
