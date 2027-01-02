@@ -3,10 +3,10 @@
 # 服务端（可选）
 
 整套站点默认是纯静态的：账号、项目和导入的设计稿保存在浏览器（localStorage + IndexedDB）。
-把 `server/` 跑起来以后，同一套页面会自动切换到服务端模式：账号、项目、**原始设计文件**、评论和分享链接都写进 SQLite 数据库，文件进本机磁盘或 OSS / S3 兼容的对象存储。
+把 `server/` 跑起来以后，同一套页面会自动切换到服务端模式：账号、项目、**原始设计文件**、评论和分享链接都写进 SQLite 或 PostgreSQL 数据库，文件进本机磁盘或 OSS / S3 兼容的对象存储。
 
-服务端是 **TypeScript + Fastify + Kysely(better-sqlite3)**，源码在 `server/src/`：
-`server/index.js` 只是启动器，源码比 `server/build` 新时会自动 `tsc`；SQL 只写在 `server/src/repositories/`，以后换 Postgres 只动这一层和 `db.ts` 的 client。
+服务端是 **TypeScript + Fastify + Kysely（SQLite / PostgreSQL）**，源码在 `server/src/`：
+`server/index.js` 只是启动器，源码比 `server/build` 新时会自动 `tsc`；SQL 只写在 `server/src/repositories/`，同一套表结构和查询在 SQLite 与 PostgreSQL 上都能运行。
 
 ## 启动
 
@@ -24,8 +24,8 @@ npm run serve
 
 ## 数据库
 
-SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/lantu.sqlite`。
-表结构和迁移在 `server/src/db.ts` 里，首次启动自动建表：
+默认使用 SQLite（`better-sqlite3` 原生模块），文件在 `server/data/lantu.sqlite`（`DB_PATH` 可改）。
+设置 `DATABASE_URL=postgres://...` 后改用 PostgreSQL，启动时自动连接并执行同一套迁移；多个实例同时启动时用 PostgreSQL 事务级 advisory lock 串行迁移。表结构和迁移在 `server/src/db.ts` 里：
 
 | 表 | 用途 |
 | --- | --- |
@@ -43,12 +43,15 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/lantu.s
 | `verifications` | 实现验证记录：项目/设计稿/画板、操作人与来源、提交/分支/标签、差异结果、三张图片的存储键与大小；每个设计稿保留最近 50 条 |
 | `design_token_aliases` | 项目 Token 别名：规范 `token_key`（类别+真实值）、小写别名、更新人与时间；项目内别名唯一 |
 | `access_tokens` | 统一访问令牌：项目 PAT、账号级 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
+| `sso_login_states` | OIDC 登录中的 state、nonce、PKCE verifier 与过期时间；回调原子取走，多实例共享 |
 
-查看数据：
+查看数据（SQLite）：
 
 ```bash
 node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/lantu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
 ```
+
+PostgreSQL 直接用 `psql "$DATABASE_URL"` 查看。
 
 ## 文件存储
 
@@ -67,6 +70,15 @@ S3_ACCESS_KEY=... \
 S3_SECRET_KEY=... \
 npm run serve
 ```
+
+## PostgreSQL、Redis 与多实例
+
+- **数据库**：默认 SQLite；设置 `DATABASE_URL=postgres://user:pass@host:5432/db` 切换到 PostgreSQL。`/api/health` 的 `database.driver` 会从 `sqlite` 变为 `postgresql`，`/metrics` 的 `lantu_database_size_bytes` 返回数据库大小。
+- **Redis（可选）**：设置 `REDIS_URL=redis://host:6379/0` 与可选的 `REDIS_PREFIX`（默认 `lantu:`）。开启后限流计数（Lua 脚本原子递增并设置过期）和实时事件推送（Pub/Sub）在所有实例间共享；多个实例并排运行时，SSE 在任意实例都能收到其他实例写入产生的通知。Redis 暂时不可达时服务会回退到进程内限流和本地推送，不会让请求失败。
+- **多实例部署**：所有实例需要共享 PostgreSQL 和 Redis；原始文件使用 S3 兼容存储，或在同一台主机上共享同一个 `STORAGE_DIR` 卷。SSO 的登录 state 存在 `sso_login_states` 表里，可在任意实例完成回调；登录失败锁定、Webhook 重试队列和定时清理仍按实例各自维护。
+- **反向代理**：前面用负载均衡或反向代理把请求分给多个实例，并设置 `PUBLIC_BASE_URL` 和 `TRUST_PROXY`，保证 SSO 回调地址与客户端地址正确。
+- **PostgreSQL 备份**：`server/backup.js` 检测到 `DATABASE_URL` 时改用 `pg_dump --format=custom` 生成 `lantu.dump`（运行镜像已安装 `postgresql-client`）；`restore.js` 用 `pg_restore` 恢复，同样支持 `BACKUP_ENCRYPTION_KEY` 加密备份和 S3 异地备份。
+- Redis 只应暴露在内网并启用认证（或只允许实例访问）；令牌和业务数据不会写入 Redis，只有限流计数和实时事件消息经过它。
 
 ## 接口
 
@@ -178,7 +190,7 @@ node server/reset-password.js someone@example.com 'new password'
 ### 安全边界
 
 - **谁是客户端**：`X-Forwarded-For` 只在请求来自受信任的代理时才读，并且只取代理写下的最后一跳。默认受信任的是回环地址和内网地址上的对端（同机的 Caddy / nginx、内网的网关）；`TRUST_PROXY` 可以写成 `never`（前面没有代理）、`loopback`、地址或网段（`10.0.0.5,10.0.0.0/8`）。写错的值会让服务在启动时报错，不会悄悄放行。限流、分享密码锁定和访问审计里的地址都以此为准。
-- **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，实现截图对比 60，SCIM 120，其他写接口 180。分享页的读取（`/api/share/*`）、画板渲染（`/api/v1/.../render`）与 SCIM 读取每分钟 120 次，SSO 状态/登录/回调每分钟 60 次。超限返回 429 和 `Retry-After`。限流状态在进程内存里，多进程部署时各算各的。
+- **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，实现截图对比 60，SCIM 120，其他写接口 180。分享页的读取（`/api/share/*`）、画板渲染（`/api/v1/.../render`）与 SCIM 读取每分钟 120 次，SSO 状态/登录/回调每分钟 60 次。超限返回 429 和 `Retry-After`。未设置 `REDIS_URL` 时限流状态在进程内存里，多进程部署时各算各的；设置后所有实例共享同一个窗口。
 - **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。OIDC SSO 会校验 ID token 签名与标准声明，SCIM 使用常量时间比较的静态 Bearer Token；详见 [SSO.md](SSO.md)。
 - **出站请求**：蓝湖和 Figma 的图片、接口代理不跟随跳转，每一跳都重新过白名单（https、443 端口、蓝湖或 Figma 自己的主机），最多三跳；蓝湖 Cookie 只发往 `lanhuapp.com`，Figma 令牌只发往接口本身。Webhook 与实现验证的截图 URL 默认不访问内网和回环地址（`WEBHOOK_ALLOW_PRIVATE=1` 才放开）；Webhook 不跟随跳转，截图 URL 只跟随同源跳转并流式读取，最多 8 MB。
 - **设计稿里的矢量**：图层的 SVG 标记在保存时按白名单重建（`server/src/services/svg-sanitize.ts`），只留绘图要用的元素和属性，不带脚本、事件、样式表和外部地址；生成代码时再重建一次，页面画出来时还会重建一次，所以在这之前存进库里的设计稿也是安全的。每个矢量的 `id` 带自己的前缀，不会和页面的元素重名。
@@ -233,7 +245,7 @@ npm run backup -- backups/2026-01-01
 npm run restore -- backups/2026-01-01 --yes
 ```
 
-`backup.js` 用 better-sqlite3 在线备份数据库，并把本地 `files/` 一起复制；`restore.js` 会先把当前数据库和文件目录改名成 `.pre-restore-<时间>`，再覆盖恢复。对象存储只备份数据库，桶请用版本控制/复制。配置 `BACKUP_S3_*` 后备份会自动上传到 S3 兼容桶并按份数清理旧快照，`restore-remote.js` 可下载最新/指定快照后恢复；结果写入 `DATA_DIR/backup-status.json`，供 `/api/health` 和 `/metrics` 读取。Docker 下的完整命令见 `deploy/README.md`。
+`backup.js` 用 better-sqlite3 在线备份 SQLite 数据库（设置 `DATABASE_URL` 时改用 `pg_dump` 生成 `lantu.dump`），并把本地 `files/` 一起复制；`restore.js` 对 SQLite 会先把当前数据库和文件目录改名成 `.pre-restore-<时间>` 再覆盖恢复，对 PostgreSQL 使用 `pg_restore`。对象存储只备份数据库，桶请用版本控制/复制。配置 `BACKUP_S3_*` 后备份会自动上传到 S3 兼容桶并按份数清理旧快照，`restore-remote.js` 可下载最新/指定快照后恢复；结果写入 `DATA_DIR/backup-status.json`，供 `/api/health` 和 `/metrics` 读取。Docker 下的完整命令见 `deploy/README.md`。
 
 备份默认不加密：里面有账号、密码哈希、项目、评论和原始设计文件，等同于一份数据库加文件目录（会话和 API 令牌只存哈希，拿到备份也登录不了）。设置 `BACKUP_ENCRYPTION_KEY` 后，`backup.js` 会用 AES-256-GCM 加密备份里的数据库和本地文件（`manifest.json` 保留为明文元数据，标记 `encrypted: true`），`restore.js` / `restore-remote.js` 恢复时必须设置同一个口令；口令丢失则备份无法恢复。不设置时也可把备份放到加密磁盘或开启服务端加密、访问受控的桶上，读取权限只给备份和恢复用得着的账号。
 

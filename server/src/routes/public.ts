@@ -60,9 +60,11 @@ async function metricsSnapshot(ctx: Context) {
   const counts = await stats.counts();
   const memory = process.memoryUsage();
   const backup = backupStatus(ctx);
-  const dbBytes = (() => {
-    try { return fs.statSync(config.dbPath).size; } catch (error) { return 0; }
-  })();
+  const dbBytes = config.dbDriver === "postgres"
+    ? Number((await stats.databaseSize().catch(() => null)) || 0)
+    : (() => {
+        try { return fs.statSync(config.dbPath).size; } catch (error) { return 0; }
+      })();
   const uptimeSeconds = Math.round((Date.now() - startedAt) / 1000);
   const storageSize = storageBytes(ctx);
   const rendererAvailable = renderer.available();
@@ -73,7 +75,7 @@ async function metricsSnapshot(ctx: Context) {
     ["lantu_projects", counts.projects, "Active projects"],
     ["lantu_files", counts.files, "Stored files"],
     ["lantu_comments", counts.comments, "Comments"],
-    ["lantu_database_size_bytes", dbBytes, "SQLite main file size"],
+    ["lantu_database_size_bytes", dbBytes, "Database size in bytes"],
     ["lantu_storage_size_bytes", storageSize, "Local object storage size; -1 when remote"],
     ["lantu_process_resident_memory_bytes", memory.rss, "Process RSS"],
     ["lantu_process_heap_used_bytes", memory.heapUsed, "V8 heap used"],
@@ -97,6 +99,22 @@ async function metricsSnapshot(ctx: Context) {
   };
 }
 
+function databaseInfo(config: Context["config"]) {
+  if (config.dbDriver === "postgres") {
+    try {
+      const parsed = new URL(config.databaseUrl);
+      return {
+        driver: "postgresql",
+        host: parsed.hostname,
+        database: decodeURIComponent(parsed.pathname.replace(/^\/+/, ""))
+      };
+    } catch (error) {
+      return { driver: "postgresql" };
+    }
+  }
+  return { driver: "sqlite", path: path.basename(config.dbPath) };
+}
+
 export function publicRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, stats, storage, startedAt, renderer } = ctx;
   /* Anyone may learn that the server is up and what it is. Where its files
@@ -113,7 +131,7 @@ export function publicRoutes(app: FastifyInstance, ctx: Context) {
       return reply.header("cache-control", "no-store").send({
         ...brief,
         uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
-        database: { driver: "sqlite", path: path.basename(config.dbPath), counts },
+        database: { ...databaseInfo(config), counts },
         storage: storage.describe(),
         renderer: { available: renderer.available(), reason: renderer.reason() },
         backup: backupStatus(ctx),

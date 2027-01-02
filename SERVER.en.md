@@ -2,9 +2,9 @@
 
 # Server (optional)
 
-By default the whole site is static: accounts, projects, and imported designs are stored in the browser (localStorage + IndexedDB). When `server/` is running, the same pages switch to server mode automatically: accounts, projects, **original design files**, comments, and share links are stored in the SQLite database, and files go to local disk or OSS / S3-compatible object storage.
+By default the whole site is static: accounts, projects, and imported designs are stored in the browser (localStorage + IndexedDB). When `server/` is running, the same pages switch to server mode automatically: accounts, projects, **original design files**, comments, and share links are stored in SQLite or PostgreSQL, and files go to local disk or OSS / S3-compatible object storage.
 
-The server is built with **TypeScript + Fastify + Kysely (better-sqlite3)**, with source in `server/src/`. `server/index.js` is only a launcher that runs `tsc` automatically when the source is newer than `server/build`; SQL is written only in `server/src/repositories/`, so switching to Postgres later only touches that layer and the client in `db.ts`.
+The server is built with **TypeScript + Fastify + Kysely (SQLite / PostgreSQL)**, with source in `server/src/`. `server/index.js` is only a launcher that runs `tsc` automatically when the source is newer than `server/build`; SQL is written only in `server/src/repositories/`, and the same schema and queries run on both SQLite and PostgreSQL.
 
 ## Starting
 
@@ -22,7 +22,7 @@ If you open the static pages from `dist/` without a server, a small “Local” 
 
 ## Database
 
-SQLite (native `better-sqlite3` module), with the file at `server/data/lantu.sqlite` by default. The schema and migrations are in `server/src/db.ts`; tables are created automatically on first start:
+SQLite (native `better-sqlite3` module) by default, with the file at `server/data/lantu.sqlite` (configurable with `DB_PATH`). Set `DATABASE_URL=postgres://...` to use PostgreSQL; the server connects and runs the same migrations at startup, serialising concurrent replicas with a transaction-scoped PostgreSQL advisory lock. The schema and migrations are in `server/src/db.ts`:
 
 | Table | Purpose |
 | --- | --- |
@@ -40,12 +40,15 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/lantu.sql
 | `verifications` | Implementation verification records: project/design/board, actor and source, commit/branch/label, diff result, storage keys and sizes for the three images; the newest 50 checks are kept per design |
 | `design_token_aliases` | Project token aliases: canonical `token_key` (category plus real value), lowercase alias, updater and time; aliases are unique per project |
 | `access_tokens` | Unified access tokens: project PAT, account-level PAT or user OAuth token, scopes, expiration, hash, and revocation |
+| `sso_login_states` | OIDC state, nonce, PKCE verifier, and expiry; atomically consumed on callback and shared across replicas |
 
-Inspect data:
+Inspect data (SQLite):
 
 ```bash
 node --no-warnings -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('server/data/lantu.sqlite');console.log(db.prepare('select id,name,updated_at from projects').all())"
 ```
+
+For PostgreSQL use `psql "$DATABASE_URL"`.
 
 ## File storage
 
@@ -64,6 +67,15 @@ S3_ACCESS_KEY=... \
 S3_SECRET_KEY=... \
 npm run serve
 ```
+
+## PostgreSQL, Redis, and multiple instances
+
+- **Database**: SQLite by default; set `DATABASE_URL=postgres://user:pass@host:5432/db` to switch to PostgreSQL. `/api/health` changes `database.driver` from `sqlite` to `postgresql`, and `/metrics` reports `lantu_database_size_bytes` for the database.
+- **Redis (optional)**: set `REDIS_URL=redis://host:6379/0` and optionally `REDIS_PREFIX` (default `lantu:`). Rate-limit counters (an atomic Lua increment with expiry) and live events (Pub/Sub) are then shared across every replica; an SSE connection on any replica receives notifications written by another. If Redis is temporarily unreachable, the server falls back to in-process limiting and local delivery instead of failing requests.
+- **Multiple instances**: all replicas must share PostgreSQL and Redis; original files belong in S3-compatible storage, or in a shared `STORAGE_DIR` volume on one host. SSO login state lives in `sso_login_states`, so a callback can land on any replica; login failure lockouts, webhook retries, and scheduled cleanup remain per replica.
+- **Reverse proxy**: put a load balancer or reverse proxy in front of the replicas and set `PUBLIC_BASE_URL` and `TRUST_PROXY` so SSO callback URLs and client addresses stay correct.
+- **PostgreSQL backups**: when `DATABASE_URL` is set, `server/backup.js` uses `pg_dump --format=custom` to write `lantu.dump` (the runtime image includes `postgresql-client`); `restore.js` restores with `pg_restore`, and `BACKUP_ENCRYPTION_KEY` and off-site S3 backups work the same way.
+- Redis should stay on a private network with authentication (or be reachable only by the replicas); tokens and business data never pass through it, only rate-limit counters and live event messages.
 
 ## API
 
@@ -175,7 +187,7 @@ node server/reset-password.js someone@example.com 'new password'
 ### Security boundaries
 
 - **Who is the client**: `X-Forwarded-For` is read only when the request comes from a trusted proxy, and only the last hop written by the proxy is used. Trusted peers default to loopback and private addresses (same-host Caddy/nginx, internal gateways); `TRUST_PROXY` accepts `never` (no proxy in front), `loopback`, or an address/CIDR (`10.0.0.5,10.0.0.0/8`). Invalid values make the server fail at startup instead of silently allowing everything. Rate limiting, share password locks, and addresses in access audits all use this.
-- **Rate limiting**: Buckets by client address with a 60-second window. Write endpoints: login/register/device login 20, comments 60, uploads/share settings/project creation 30, designs 120, notification reads 120, implementation screenshot comparisons 60, SCIM 120, other writes 180. Share page reads (`/api/share/*`), board renders (`/api/v1/.../render`) and SCIM reads are limited to 120 per minute; SSO status/login/callback to 60 per minute. Over the limit returns 429 with `Retry-After`. Rate-limit state is in process memory, so multi-process deployments count separately.
+- **Rate limiting**: Buckets by client address with a 60-second window. Write endpoints: login/register/device login 20, comments 60, uploads/share settings/project creation 30, designs 120, notification reads 120, implementation screenshot comparisons 60, SCIM 120, other writes 180. Share page reads (`/api/share/*`), board renders (`/api/v1/.../render`) and SCIM reads are limited to 120 per minute; SSO status/login/callback to 60 per minute. Over the limit returns 429 with `Retry-After`. Without `REDIS_URL`, rate-limit state is in process memory and multi-process deployments count separately; with it every replica shares one window.
 - **Passwords, sessions, and tokens**: Passwords are stored with scrypt and a per-account salt. Login session tokens are only issued to the client (HttpOnly cookie, or `Authorization: Bearer` carried by the page); the database stores only their SHA-256 hashes. CI API tokens (`ytk_…`) likewise store only hashes. Database or backup copies contain no tokens that can be used to sign in directly. OIDC SSO verifies ID token signatures and standard claims; SCIM uses a constant-time static bearer token; see [SSO.en.md](SSO.en.md).
 - **Outbound requests**: Lanhu and Figma image/API proxies do not follow redirects and re-check the allowlist on every hop (https, port 443, Lanhu or Figma's own hosts), up to three hops; the Lanhu cookie is sent only to `lanhuapp.com`, and Figma tokens only to the API itself. Webhooks and implementation-verification screenshot URLs do not reach private or loopback addresses by default (`WEBHOOK_ALLOW_PRIVATE=1` enables this); webhooks do not follow redirects, while screenshot URLs follow same-origin redirects only and are read as a stream up to 8 MB.
 - **Vectors in designs**: SVG markup in layers is rebuilt from an allowlist when saved (`server/src/services/svg-sanitize.ts`), keeping only drawing elements and attributes without scripts, events, stylesheets, or external URLs; it is rebuilt again during code generation and again when rendering in the page, so designs already stored in the database are safe too. Each vector `id` has its own prefix and cannot collide with page elements.
@@ -230,7 +242,7 @@ npm run backup -- backups/2026-01-01
 npm run restore -- backups/2026-01-01 --yes
 ```
 
-`backup.js` takes an online SQLite backup with better-sqlite3 and copies the local `files/` directory along with it; `restore.js` first renames the current database and file directory to `.pre-restore-<time>`, then restores over them. For object storage, only the database is backed up; enable versioning/replication on the bucket. With `BACKUP_S3_*` configured, backups upload automatically to the S3-compatible bucket and prune old snapshots by count; `restore-remote.js` downloads the latest or specified snapshot and restores it. Results are written to `DATA_DIR/backup-status.json` for `/api/health` and `/metrics`. See `deploy/README.en.md` for complete Docker commands.
+`backup.js` takes an online SQLite backup with better-sqlite3 (or writes a `pg_dump` custom-format `lantu.dump` when `DATABASE_URL` is set) and copies the local `files/` directory along with it; for SQLite, `restore.js` first renames the current database and file directory to `.pre-restore-<time>`, then restores over them; for PostgreSQL it uses `pg_restore`. For object storage, only the database is backed up; enable versioning/replication on the bucket. With `BACKUP_S3_*` configured, backups upload automatically to the S3-compatible bucket and prune old snapshots by count; `restore-remote.js` downloads the latest or specified snapshot and restores it. Results are written to `DATA_DIR/backup-status.json` for `/api/health` and `/metrics`. See `deploy/README.en.md` for complete Docker commands.
 
 Backups are unencrypted by default: they contain accounts, password hashes, projects, comments and original design files, equivalent to a database plus file directory (session and API tokens are stored only as hashes, so backups cannot be used to sign in directly). When `BACKUP_ENCRYPTION_KEY` is set, `backup.js` encrypts the database and local files in the backup with AES-256-GCM (`manifest.json` stays plaintext metadata marked `encrypted: true`), and `restore.js` / `restore-remote.js` require the same passphrase to restore; a lost key makes the backup unrecoverable. Without a key, store backups on encrypted disks or in buckets with server-side encryption and access control, granting read access only to accounts used for backup and restore.
 

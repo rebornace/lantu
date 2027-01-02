@@ -562,6 +562,8 @@
      token never appears in a URL. A separately hosted API still needs ?token=. */
   var live = null;
 
+  var eventsOpenedOnce = false;
+
   function openEvents(onEvent) {
     if (!state.online || typeof window.EventSource !== "function") return null;
     closeEvents();
@@ -575,6 +577,15 @@
       live = null;
       return null;
     }
+    live.addEventListener("open", function () {
+      /* The browser reconnects an EventSource by itself, but events sent while
+         the socket was down are gone. Tell pages to resync from the API. */
+      var reconnected = eventsOpenedOnce;
+      eventsOpenedOnce = true;
+      try {
+        window.dispatchEvent(new CustomEvent("yt-events-open", { detail: { reconnected: reconnected } }));
+      } catch (error) { /* older engines */ }
+    });
     live.addEventListener("notification", function (message) {
       try {
         onEvent(JSON.parse(message.data));

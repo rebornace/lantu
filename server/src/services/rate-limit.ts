@@ -1,7 +1,10 @@
-/* Small in-process limiter for the expensive write endpoints, and for the one
-   read an anonymous visitor makes that costs a database lookup. One instance
-   means the team deployment does not need Redis; if the app is ever run as
-   several processes, each process keeps its own window. */
+import type { RedisHub } from "../redis";
+
+/* Limiter for the expensive write endpoints, and for the one read an anonymous
+   visitor makes that costs a database lookup. Without REDIS_URL it keeps its
+   window in process memory. With Redis every replica increments the same
+   counter atomically; if Redis is momentarily unavailable it falls back to the
+   local window so requests are still bounded. */
 
 const RULES: Array<{ bucket: string; limit: number; windowMs: number; test: (path: string) => boolean }> = [
   { bucket: "auth", limit: 20, windowMs: 60_000, test: (path) => path === "/api/auth/login" || path === "/api/auth/register" },
@@ -32,7 +35,20 @@ interface Entry {
   reset: number;
 }
 
-export function createRateLimiter() {
+const REDIS_WINDOW_SCRIPT = `
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {current, ttl}
+`;
+
+export function createRateLimiter(redis?: RedisHub | null) {
   const entries = new Map<string, Entry>();
   let sweptAt = 0;
 
@@ -42,9 +58,7 @@ export function createRateLimiter() {
     return rule || null;
   }
 
-  function hit(ip: string, method: string, path: string): { ok: boolean; retry: number } {
-    const rule = bucketFor(method, path);
-    if (!rule) return { ok: true, retry: 0 };
+  function localHit(ip: string, rule: { bucket: string; limit: number; windowMs: number }): { ok: boolean; retry: number } {
     const now = Date.now();
     /* A burst from many addresses must not turn every request into a sweep. */
     if (entries.size > 5000 && now - sweptAt > 1000) {
@@ -64,6 +78,28 @@ export function createRateLimiter() {
       return { ok: false, retry: Math.max(1, Math.ceil((current.reset - now) / 1000)) };
     }
     return { ok: true, retry: 0 };
+  }
+
+  async function remoteHit(ip: string, rule: { bucket: string; limit: number; windowMs: number }): Promise<{ ok: boolean; retry: number }> {
+    if (!redis) return localHit(ip, rule);
+    const head = redis.prefix.endsWith(":") ? redis.prefix : redis.prefix + ":";
+    const key = head + "rl:" + (ip || "unknown") + "|" + rule.bucket;
+    const result = await redis.eval(REDIS_WINDOW_SCRIPT, [key], [String(rule.windowMs)]);
+    const pair = Array.isArray(result) ? result : [result, rule.windowMs];
+    const count = Number(pair[0] || 0);
+    const ttl = Number(pair[1] || rule.windowMs);
+    if (count > rule.limit) {
+      return { ok: false, retry: Math.max(1, Math.ceil((ttl > 0 ? ttl : rule.windowMs) / 1000)) };
+    }
+    return { ok: true, retry: 0 };
+  }
+
+  function hit(ip: string, method: string, path: string): { ok: boolean; retry: number } | Promise<{ ok: boolean; retry: number }> {
+    const rule = bucketFor(method, path);
+    if (!rule) return { ok: true, retry: 0 };
+    if (!redis) return localHit(ip, rule);
+    /* Redis went away: keep the local guard rather than letting everything through. */
+    return remoteHit(ip, rule).catch(() => localHit(ip, rule));
   }
 
   return { hit };

@@ -41,10 +41,13 @@ import { createVerificationService, type VerificationService } from "./services/
 import { createTokenAliasService, type TokenAliasService } from "./services/token-aliases";
 import { createSsoService, type SsoService } from "./services/sso";
 import { createScimService, type ScimService } from "./services/scim";
+import { ssoStatesRepo } from "./repositories/sso";
+import { connectRedis, type RedisHub } from "./redis";
 
 export interface Context {
   config: Config;
   db: Db;
+  redis: RedisHub | null;
   auth: Auth;
   storage: StorageDriver;
   uploads: UploadSpool;
@@ -95,13 +98,15 @@ export interface Context {
 }
 
 export async function createContext(): Promise<Context> {
-  const db = await openDatabase(config.dbPath);
+  const db = await openDatabase({ databaseUrl: config.databaseUrl, dbPath: config.dbPath });
+  const redis = await connectRedis(config.redisUrl, config.redisPrefix);
   const users = usersRepo(db);
   const sessions = sessionsRepo(db);
   const teams = teamsRepo(db);
   const events = eventsRepo(db);
   const auth = createAuth({ config, users, sessions, teams, events });
-  const ssoService = createSsoService({ config, auth });
+  const ssoStates = ssoStatesRepo(db);
+  const ssoService = createSsoService({ config, auth, states: ssoStates });
   const notifications = notificationsRepo(db);
   const designs = designsRepo(db);
   const verifications = verificationsRepo(db);
@@ -112,7 +117,8 @@ export async function createContext(): Promise<Context> {
   const uploads = createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes });
   const webhooks = webhooksRepo(db);
   const projects = projectsRepo(db);
-  const notifier = createNotifier(notifications);
+  const notifier = createNotifier(notifications, redis);
+  await notifier.ready;
   const teamService = createTeamService({ teams, projects, users, events, notifier, auth });
   const notificationService = createNotificationService({ notifications });
   const webhook = createWebhookService({
@@ -176,6 +182,7 @@ export async function createContext(): Promise<Context> {
   return {
     config,
     db,
+    redis,
     auth,
     storage,
     uploads,

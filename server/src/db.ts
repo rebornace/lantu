@@ -2,10 +2,19 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import Database from "better-sqlite3";
-import { Kysely, SqliteDialect } from "kysely";
+import { Kysely, PostgresDialect, SqliteDialect, sql } from "kysely";
+import { Pool } from "pg";
 import type { Database as Schema } from "./types";
 
 export type Db = Kysely<Schema>;
+
+/* Kysely stays the one query builder for both databases. Repositories receive
+   only `db` and ask here when SQLite and PostgreSQL spell a query differently. */
+const dialects = new WeakMap<object, "sqlite" | "postgres">();
+
+export function dbDialect(db: Db): "sqlite" | "postgres" {
+  return dialects.get(db) || "sqlite";
+}
 
 export function now(): string {
   return new Date().toISOString();
@@ -31,6 +40,8 @@ const migrations: Migration[] = [
   {
     id: "001_initial",
     async up(db) {
+      const binary = dbDialect(db) === "postgres" ? "bytea" : "blob";
+      const postgres = dbDialect(db) === "postgres";
       await db.schema
         .createTable("users")
         .addColumn("id", "text", (c) => c.primaryKey())
@@ -241,7 +252,7 @@ const migrations: Migration[] = [
         .addColumn("artboards", "integer", (c) => c.notNull().defaultTo(0))
         .addColumn("layers", "integer", (c) => c.notNull().defaultTo(0))
         .addColumn("bytes", "integer", (c) => c.notNull().defaultTo(0))
-        .addColumn("payload", "blob", (c) => c.notNull())
+        .addColumn("payload", binary, (c) => c.notNull())
         .addColumn("created_at", "text", (c) => c.notNull())
         .addColumn("updated_at", "text", (c) => c.notNull())
         .addColumn("revision", "integer", (c) => c.notNull().defaultTo(1))
@@ -260,7 +271,7 @@ const migrations: Migration[] = [
         .addColumn("artboards", "integer", (c) => c.notNull().defaultTo(0))
         .addColumn("layers", "integer", (c) => c.notNull().defaultTo(0))
         .addColumn("bytes", "integer", (c) => c.notNull().defaultTo(0))
-        .addColumn("payload", "blob", (c) => c.notNull())
+        .addColumn("payload", binary, (c) => c.notNull())
         .addColumn("created_at", "text", (c) => c.notNull())
         .addColumn("archived_at", "text", (c) => c.notNull())
         .addPrimaryKeyConstraint("pk_design_versions", ["project_id", "design_id", "version_no"])
@@ -285,9 +296,10 @@ const migrations: Migration[] = [
         .execute();
       await db.schema.createIndex("idx_design_search_project").on("design_search").columns(["project_id"]).execute();
 
-      await db.schema
-        .createTable("events")
-        .addColumn("id", "integer", (c) => c.primaryKey().autoIncrement())
+      const events = db.schema.createTable("events");
+      await (postgres
+        ? events.addColumn("id", "serial", (c) => c.primaryKey())
+        : events.addColumn("id", "integer", (c) => c.primaryKey().autoIncrement()))
         .addColumn("user_id", "text")
         .addColumn("kind", "text", (c) => c.notNull())
         .addColumn("payload", "text")
@@ -347,7 +359,7 @@ const migrations: Migration[] = [
       await db.schema
         .createTable("component_snapshots")
         .addColumn("scope_key", "text", (c) => c.primaryKey())
-        .addColumn("payload", "blob", (c) => c.notNull())
+        .addColumn("payload", binary, (c) => c.notNull())
         .addColumn("generated_at", "text", (c) => c.notNull())
         .addColumn("expires_at", "integer", (c) => c.notNull())
         .execute();
@@ -492,15 +504,67 @@ const migrations: Migration[] = [
         .execute();
       await db.schema.createIndex("idx_design_token_aliases_alias").on("design_token_aliases").columns(["project_id", "alias"]).unique().execute();
     }
+  },
+  {
+    id: "004_sso_login_states",
+    async up(db) {
+      await db.schema
+        .createTable("sso_login_states")
+        .addColumn("state", "text", (c) => c.primaryKey())
+        .addColumn("nonce", "text", (c) => c.notNull())
+        .addColumn("verifier", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("expires_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("idx_sso_login_states_expiry").on("sso_login_states").columns(["expires_at"]).execute();
+    }
   }
 ];
 
-export async function openDatabase(dbPath: string): Promise<Db> {
+export interface DatabaseTarget {
+  databaseUrl?: string;
+  dbPath: string;
+}
+
+async function migratePostgres(db: Db): Promise<string[]> {
+  /* Every replica runs migrations at boot. One transaction-scoped advisory
+     lock serialises them, and PostgreSQL rolls DDL back together with the lock
+     if a migration fails. */
+  return db.transaction().execute(async (trx) => {
+    const tx = trx as unknown as Db;
+    dialects.set(tx, "postgres");
+    await sql`select pg_advisory_xact_lock(${sql.lit(0x6c616e7475)})`.execute(trx);
+    return migrate(tx);
+  });
+}
+
+export async function openDatabase(target: string | DatabaseTarget): Promise<Db> {
+  const databaseUrl = typeof target === "string" ? "" : String(target.databaseUrl || "").trim();
+  const dbPath = typeof target === "string" ? target : target.dbPath;
+  if (databaseUrl) {
+    if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) {
+      throw new Error("DATABASE_URL 必须是 postgres:// 或 postgresql:// 地址");
+    }
+    const pool = new Pool({ connectionString: databaseUrl, max: 10 });
+    pool.on("error", () => { /* idle client errors are logged by pg; keep the pool alive */ });
+    const db = new Kysely<Schema>({ dialect: new PostgresDialect({ pool }) });
+    dialects.set(db, "postgres");
+    try {
+      await pool.query("select 1");
+      await migratePostgres(db);
+    } catch (error) {
+      await db.destroy();
+      throw error;
+    }
+    return db;
+  }
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
   const db = new Kysely<Schema>({ dialect: new SqliteDialect({ database: sqlite }) });
+  dialects.set(db, "sqlite");
   await migrate(db);
   return db;
 }

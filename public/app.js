@@ -3958,6 +3958,10 @@
     if (event.kind === "version.restored") {
       return who + " 把「" + (payload.projectName || "项目") + "」恢复到版本 " + payload.version;
     }
+    if (event.kind === "comment.status") {
+      var statusAction = payload.status === "approved" ? "通过了" : payload.status === "resolved" ? "解决了" : "重新打开了";
+      return who + " " + statusAction + "「" + (payload.projectName || "项目") + "」的评论";
+    }
     return who + " 有新动态";
   }
 
@@ -8692,6 +8696,10 @@
     if (item.kind === "comment.created") return who + " 评论了「" + project + "」：" + (payload.excerpt || "");
     if (item.kind === "comment.review") return who + " 请你验收「" + project + "」的评论：" + (payload.excerpt || "");
     if (item.kind === "comment.approved") return who + " 通过了你在「" + project + "」的评论：" + (payload.excerpt || "");
+    if (item.kind === "comment.status") {
+      var action = payload.status === "approved" ? "通过了" : payload.status === "resolved" ? "解决了" : "重新打开了";
+      return who + " " + action + "「" + project + "」的评论：" + (payload.excerpt || "");
+    }
     if (item.kind === "comment.resolved") return who + " 解决了「" + project + "」的评论";
     if (item.kind === "comment.reopened") return who + " 重新打开了「" + project + "」的评论";
     if (item.kind === "design.saved") return who + " 在「" + project + "」上传了新的设计稿";

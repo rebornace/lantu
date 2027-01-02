@@ -1,7 +1,7 @@
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { sql } from "kysely";
-import type { Db } from "../db";
+import { dbDialect, type Db } from "../db";
 import type { DesignRow } from "../types";
 import { sanitizeDesignVectors } from "../services/svg-sanitize";
 
@@ -125,8 +125,8 @@ export function designsRepo(db: Db) {
     };
   }
 
-  async function indexDesign(designId: string, projectId: string, content: { text: string; display: string }, at: string) {
-    await db
+  async function indexDesign(designId: string, projectId: string, content: { text: string; display: string }, at: string, runner: Db = db) {
+    await runner
       .insertInto("design_search")
       .values({ design_id: designId, project_id: projectId, text: content.text, display: content.display, updated_at: at })
       .onConflict((oc) => oc.columns(["project_id", "design_id"]).doUpdateSet({
@@ -175,15 +175,15 @@ export function designsRepo(db: Db) {
   }
 
   /* Keeps the copy that is about to be replaced: version numbers only go up. */
-  async function archive(projectId: string, existing: DesignRow, at: string) {
-    const highest = await db
+  async function archive(projectId: string, existing: DesignRow, at: string, runner: Db = db) {
+    const highest = await runner
       .selectFrom("design_versions")
       .where("project_id", "=", projectId)
       .where("design_id", "=", existing.id)
       .select((eb) => eb.fn.max("version_no").as("n"))
       .executeTakeFirst();
     const versionNo = Number(highest?.n || 0) + 1;
-    await db
+    await runner
       .insertInto("design_versions")
       .values({
         project_id: projectId,
@@ -250,6 +250,9 @@ export function designsRepo(db: Db) {
       } catch (error) {
         /* Search whatever is already indexed instead of failing the request. */
       }
+      const match = dbDialect(db) === "postgres"
+        ? sql<boolean>`strpos(lower(design_search.text), lower(${q})) > 0`
+        : sql<boolean>`instr(lower(design_search.text), lower(${q})) > 0`;
       return db
         .selectFrom("design_search")
         .innerJoin("designs", (join) =>
@@ -260,7 +263,7 @@ export function designsRepo(db: Db) {
         .innerJoin("projects", "projects.id", "design_search.project_id")
         .where("design_search.project_id", "in", projectIds)
         .where("projects.deleted_at", "is", null)
-        .where(sql<boolean>`instr(lower(design_search.text), lower(${q})) > 0`)
+        .where(match)
         .orderBy("designs.updated_at", "desc")
         .orderBy("designs.id", "desc")
         .limit(Math.max(1, Number(limit) || 20))
@@ -368,19 +371,63 @@ export function designsRepo(db: Db) {
       const body = sanitizeDesignVectors(input.body);
       const json = JSON.stringify(body);
       const packed = await gzip(Buffer.from(json, "utf8"));
-      const existing = await db
-        .selectFrom("designs")
-        .where("project_id", "=", projectId)
-        .where("id", "=", input.id)
-        .selectAll()
-        .executeTakeFirst();
+      const search = designSearchText(body, input.name);
+      /* The read of the previous payload, its archive, the update/insert and the
+         search index write must be one unit. Across replicas, a PostgreSQL
+         transaction-scoped advisory lock keyed by project/design serialises the
+         same design so two saves never claim one version number or lose one. */
+      return db.transaction().execute(async (trx) => {
+        const runner = trx as unknown as Db;
+        if (dbDialect(db) === "postgres") {
+          await sql`select pg_advisory_xact_lock(hashtext(${projectId + "/" + input.id})::bigint)`.execute(trx);
+        }
+        const existing = await runner
+          .selectFrom("designs")
+          .where("project_id", "=", projectId)
+          .where("id", "=", input.id)
+          .selectAll()
+          .executeTakeFirst();
 
-      if (existing) {
-        const unchanged = Buffer.isBuffer(existing.payload) && existing.payload.equals(packed);
-        if (!unchanged) await archive(projectId, existing, at);
-        await db
-          .updateTable("designs")
-          .set({
+        if (existing) {
+          const unchanged = Buffer.isBuffer(existing.payload) && existing.payload.equals(packed);
+          if (!unchanged) await archive(projectId, existing, at, runner);
+          await runner
+            .updateTable("designs")
+            .set({
+              name: input.name,
+              format: input.format,
+              parser_version: input.parserVersion,
+              artboards: input.artboards,
+              layers: input.layers,
+              bytes: packed.length,
+              payload: packed,
+              file_id: fileId,
+              revision: unchanged ? existing.revision : sql<number>`revision + 1`,
+              updated_at: unchanged ? existing.updated_at : at
+            })
+            .where("project_id", "=", projectId)
+            .where("id", "=", input.id)
+            .execute();
+          await indexDesign(input.id, projectId, search, unchanged ? existing.updated_at : at, runner);
+          return {
+            id: input.id,
+            name: input.name,
+            format: input.format,
+            parserVersion: input.parserVersion,
+            artboards: input.artboards,
+            layers: input.layers,
+            bytes: packed.length,
+            createdAt: existing.created_at,
+            updatedAt: unchanged ? existing.updated_at : at
+          };
+        }
+
+        await runner
+          .insertInto("designs")
+          .values({
+            id: input.id,
+            project_id: projectId,
+            file_id: fileId,
             name: input.name,
             format: input.format,
             parser_version: input.parserVersion,
@@ -388,14 +435,12 @@ export function designsRepo(db: Db) {
             layers: input.layers,
             bytes: packed.length,
             payload: packed,
-            file_id: fileId,
-            revision: unchanged ? existing.revision : sql<number>`revision + 1`,
-            updated_at: unchanged ? existing.updated_at : at
+            revision: 1,
+            created_at: at,
+            updated_at: at
           })
-          .where("project_id", "=", projectId)
-          .where("id", "=", input.id)
           .execute();
-        await indexDesign(input.id, projectId, designSearchText(body, input.name), unchanged ? existing.updated_at : at);
+        await indexDesign(input.id, projectId, search, at, runner);
         return {
           id: input.id,
           name: input.name,
@@ -404,41 +449,10 @@ export function designsRepo(db: Db) {
           artboards: input.artboards,
           layers: input.layers,
           bytes: packed.length,
-          createdAt: existing.created_at,
-          updatedAt: unchanged ? existing.updated_at : at
+          createdAt: at,
+          updatedAt: at
         };
-      }
-
-      await db
-        .insertInto("designs")
-        .values({
-          id: input.id,
-          project_id: projectId,
-          file_id: fileId,
-          name: input.name,
-          format: input.format,
-          parser_version: input.parserVersion,
-          artboards: input.artboards,
-          layers: input.layers,
-          bytes: packed.length,
-          payload: packed,
-          revision: 1,
-          created_at: at,
-          updated_at: at
-        })
-        .execute();
-      await indexDesign(input.id, projectId, designSearchText(body, input.name), at);
-      return {
-        id: input.id,
-        name: input.name,
-        format: input.format,
-        parserVersion: input.parserVersion,
-        artboards: input.artboards,
-        layers: input.layers,
-        bytes: packed.length,
-        createdAt: at,
-        updatedAt: at
-      };
+      });
     },
 
     listVersions(projectId: string, designId: string): Promise<VersionMeta[]> {

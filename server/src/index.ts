@@ -33,11 +33,22 @@ async function main() {
   const purgeTimer = setInterval(purgeExpired, 6 * 60 * 60 * 1000);
   if (typeof purgeTimer.unref === "function") purgeTimer.unref();
   const shown = ctx.config.host === "0.0.0.0" ? "127.0.0.1" : ctx.config.host;
+  let databaseLabel = "SQLite " + ctx.config.dbPath;
+  if (ctx.config.dbDriver === "postgres") {
+    try {
+      const parsed = new URL(ctx.config.databaseUrl);
+      databaseLabel = "PostgreSQL " + parsed.hostname + ":" + (parsed.port || "5432") +
+        "/" + decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    } catch (error) {
+      databaseLabel = "PostgreSQL";
+    }
+  }
   process.stdout.write(
     "蓝兔服务端已启动\n" +
       "  地址: http://" + shown + ":" + ctx.config.port + "\n" +
       "  静态文件: " + ctx.config.publicDir + "\n" +
-      "  数据库: SQLite " + ctx.config.dbPath + "\n" +
+      "  数据库: " + databaseLabel + "\n" +
+      "  实时通道: " + (ctx.redis ? "Redis（多实例共享限流与事件）" : "进程内") + "\n" +
       "  文件存储: " + JSON.stringify(ctx.storage.describe()) + "\n"
   );
 
@@ -47,6 +58,8 @@ async function main() {
     closing = true;
     try {
       await app.close();
+      await ctx.notifier.close();
+      if (ctx.redis) await ctx.redis.close();
       await ctx.db.destroy();
     } finally {
       process.exit(0);

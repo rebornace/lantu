@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-/* Consistent backup of the SQLite database and local object storage.
+/* Consistent backup of the database and local object storage.
 
    Usage:
      node server/backup.js [output-directory]
 
-   While the server is running, better-sqlite3's online backup gives a
-   consistent database snapshot. Local files are copied as-is; with S3/OSS,
-   enable bucket versioning or a lifecycle copy instead (the manifest says so).
+   With SQLite, better-sqlite3's online backup gives a consistent snapshot while
+   the server is running. With DATABASE_URL PostgreSQL, pg_dump writes a custom
+   format dump (install postgresql-client). Local files are copied as-is; with
+   S3/OSS, enable bucket versioning or a lifecycle copy instead (the manifest
+   says so).
 
    Optional encryption:
      BACKUP_ENCRYPTION_KEY=...   encrypts every backup file with AES-256-GCM
@@ -28,12 +30,16 @@
 
 const fs = require("fs");
 const path = require("path");
+const { spawnSync } = require("child_process");
 const Database = require("better-sqlite3");
 const { encryptFileInPlace, encryptTreeInPlace } = require("./backup-crypto");
 
 const root = path.join(__dirname, "..");
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
 const dbPath = process.env.DB_PATH || path.join(dataDir, "lantu.sqlite");
+const databaseUrl = String(process.env.DATABASE_URL || "").trim();
+const databaseDriver = /^postgres(ql)?:\/\//i.test(databaseUrl) ? "postgresql" : "sqlite";
+const dbFileName = databaseDriver === "postgresql" ? "lantu.dump" : "lantu.sqlite";
 const storageDir = process.env.STORAGE_DIR || path.join(dataDir, "files");
 const storageDriver = (process.env.STORAGE_DRIVER || "local").toLowerCase();
 const encryptionKey = String(process.env.BACKUP_ENCRYPTION_KEY || "").trim();
@@ -202,16 +208,29 @@ async function main() {
   const outArg = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "";
   outDirForStatus = path.resolve(outArg || path.join(root, "backups", stamp()));
   const outDir = outDirForStatus;
-  if (!fs.existsSync(dbPath)) {
-    throw new Error("找不到数据库: " + dbPath);
-  }
   fs.mkdirSync(outDir, { recursive: true });
+  const dbFilePath = path.join(outDir, dbFileName);
 
-  const db = new Database(dbPath, { readonly: true });
-  try {
-    await db.backup(path.join(outDir, "lantu.sqlite"));
-  } finally {
-    db.close();
+  if (databaseDriver === "postgresql") {
+    const result = spawnSync("pg_dump", [
+      "--format=custom", "--no-owner", "--no-privileges", "--file", dbFilePath, databaseUrl
+    ], { encoding: "utf8" });
+    if (result.error) {
+      throw new Error("找不到 pg_dump，请安装 postgresql-client 后再备份 PostgreSQL: " + result.error.message);
+    }
+    if (result.status !== 0) {
+      throw new Error("pg_dump 失败: " + String(result.stderr || result.stdout || "").trim().slice(0, 500));
+    }
+  } else {
+    if (!fs.existsSync(dbPath)) {
+      throw new Error("找不到数据库: " + dbPath);
+    }
+    const db = new Database(dbPath, { readonly: true });
+    try {
+      await db.backup(dbFilePath);
+    } finally {
+      db.close();
+    }
   }
 
   let storage = { files: 0, bytes: 0 };
@@ -222,7 +241,7 @@ async function main() {
 
   const encrypted = Boolean(encryptionKey);
   if (encrypted) {
-    await encryptFileInPlace(path.join(outDir, "lantu.sqlite"), encryptionKey);
+    await encryptFileInPlace(dbFilePath, encryptionKey);
     if (storageDriver === "local" && fs.existsSync(path.join(outDir, "files"))) {
       await encryptTreeInPlace(path.join(outDir, "files"), encryptionKey);
     }
@@ -243,7 +262,8 @@ async function main() {
   const manifest = {
     createdAt: new Date().toISOString(),
     version,
-    database: "lantu.sqlite",
+    database: dbFileName,
+    databaseDriver,
     storageDriver,
     storageIncluded: storageDriver === "local",
     encrypted,
@@ -253,9 +273,11 @@ async function main() {
     remote: remoteConfig
       ? { bucket: remoteConfig.bucket, prefix: remoteConfig.prefix + snapshot + "/", keep: remoteConfig.keep }
       : null,
-    note: storageDriver === "local"
-      ? "数据库快照 + files/ 原始对象文件" + (encrypted ? "（已加密）" : "")
-      : "只包含数据库快照；对象存储请开启版本控制或另行复制桶" + (encrypted ? "（已加密）" : "")
+    note: (databaseDriver === "postgresql"
+      ? "PostgreSQL pg_dump 快照"
+      : "SQLite 数据库快照") + (storageDriver === "local"
+      ? " + files/ 原始对象文件"
+      : "；对象存储请开启版本控制或另行复制桶") + (encrypted ? "（已加密）" : "")
   };
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2), "utf8");
 
@@ -274,7 +296,7 @@ async function main() {
     removedLocal = pruneLocal(path.join(root, "backups"), Math.max(1, Number(process.env.BACKUP_KEEP) || 30));
   }
 
-  const totalBytes = fs.statSync(path.join(outDir, "lantu.sqlite")).size + storedStorage.bytes;
+  const totalBytes = fs.statSync(dbFilePath).size + storedStorage.bytes;
   const status = writeStatus({
     ok: true,
     finishedAt: new Date().toISOString(),
@@ -289,7 +311,8 @@ async function main() {
     ok: true,
     outDir,
     encrypted,
-    databaseBytes: fs.statSync(path.join(outDir, "lantu.sqlite")).size,
+    databaseDriver,
+    databaseBytes: fs.statSync(dbFilePath).size,
     files: storage.files,
     totalBytes,
     remote,

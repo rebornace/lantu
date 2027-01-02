@@ -6,7 +6,7 @@
 
 ## 目标与边界
 
-- **数据自持**：账号、项目、设计稿、原始文件、评论、版本和审计记录保存在自己的 SQLite 数据库与存储中。
+- **数据自持**：账号、项目、设计稿、原始文件、评论、版本和审计记录保存在自己的 SQLite 或 PostgreSQL 数据库与存储中。
 - **单团队自部署优先**：单进程 + SQLite 足够支撑一个团队的日常交付；存储可切换为本地磁盘或 S3 兼容对象存储。
 - **一套渲染路径**：不同来源的设计稿统一落到「底板 + 可选中图层」的数据结构，由同一个查看器负责缩放、标注和切图。
 - **凭据只留在浏览器**：蓝湖 Cookie 与 Figma 访问令牌不写库、不进日志，服务端只按请求转发需要用到的数据。
@@ -19,12 +19,12 @@
 | 页面 | `public/` 下的原生 JavaScript 与手写 CSS，不依赖前端框架；`app.js` 负责工作台，`project.js` 负责项目页、标注与代码工作台，`cloud.js` 负责服务端通信 |
 | 设计稿解析 | 浏览器内解析，源码在 `src/`；Sketch 读取 ZIP/JSON，PSD/PSB 使用 `ag-psd`，Figma 使用 `openfig-core` 与 kiwi 解释器，SVG/图片按几何与像素生成图层；`build.js` 用 esbuild 打包到 `dist/vendor/` |
 | 服务端 | `server/src/`：Fastify 5 + TypeScript；`server/index.js` 只是启动器，源码比构建新时自动编译 |
-| 数据库 | SQLite（`better-sqlite3`）+ Kysely；迁移集中在 `server/src/db.ts`，`schema_migrations` 记录版本；查询集中在 `server/src/repositories/` |
+| 数据库 | SQLite（`better-sqlite3`）或 PostgreSQL（`pg`）+ Kysely；迁移集中在 `server/src/db.ts`，`schema_migrations` 记录版本；查询集中在 `server/src/repositories/` |
 | 文件存储 | 本地磁盘或任意 S3 兼容对象存储（AWS SDK v3：AWS S3、阿里云 OSS、MinIO、R2 等）；原始文件按内容寻址（SHA-256） |
-| 实时更新 | 服务端事件流 `GET /api/events`（SSE），用于评论、版本、通知和页面刷新；不引入 WebSocket/CRDT 服务 |
+| 实时更新 | 服务端事件流 `GET /api/events`（SSE），用于评论、版本、通知和页面刷新；可选 Redis Pub/Sub 在多实例间转发事件，未配置时使用进程内广播 |
 | 鉴权 | 邮箱/手机号 + 密码；scrypt 每用户盐；会话 Cookie 与 API Token 在数据库中只存 SHA-256 哈希；支持 OIDC SSO（PKCE + JWKS 验签）与 SCIM 2.0 目录同步 |
 | 命令行、插件与 MCP | `cli/lantu.js` 只依赖 Node.js 内置模块；`mcp/` 提供 MCP 工具层（本地 stdio 与服务端 `/mcp` 共用，写工具需要 write 权限 Token）；`figma-plugin/` 与 `xd-plugin/` 使用项目写入 Token 调用 `/api/plugin/*` |
-| 部署 | Docker 两段构建 + Docker Compose + Caddy 自动 HTTPS；备份脚本支持 SQLite 在线快照、本地文件与 S3 异地备份 |
+| 部署 | Docker 两段构建 + Docker Compose + Caddy 自动 HTTPS；支持 PostgreSQL + Redis 多实例；备份脚本支持 SQLite 在线快照 / PostgreSQL `pg_dump`、本地文件与 S3 异地备份 |
 | 测试 | Node 测试脚本 + 无头 Chrome/Edge（经 `test/browser.js` 探测），GitHub Actions 在 Linux 上运行完整套件 |
 
 ### 为什么同时使用 JavaScript 和 TypeScript？
@@ -93,7 +93,7 @@ Caddy（TLS、静态文件与反向代理）
   │
   ▼
 Node 进程（Fastify API）
-  ├── SQLite（WAL）：账号、项目、设计稿 JSON、评论、版本、审计等
+  ├── SQLite（WAL）或 PostgreSQL：账号、项目、设计稿 JSON、评论、版本、审计等
   ├── 本地磁盘或 S3 兼容存储：原始设计文件与缓存
   └── 可选 Headless Chromium：纯矢量画板切图与组件位图预览
 ```
@@ -146,5 +146,5 @@ Node 进程（Fastify API）
 ## 演进方向
 
 - 换用 PostgreSQL：主要改动 `db.ts` 的客户端与迁移方言，保持 SQL 只在 `repositories/`。
-- 多实例部署：需要共享限流和事件推送状态，并将耗时渲染或解析任务拆到独立 Worker。
+- 多实例部署已支持共享 PostgreSQL 数据库、Redis 限流与事件推送；下一步是把耗时渲染或解析任务拆到独立 Worker，并支持跨主机的共享切片缓存/对象存储。
 - 扩展新导入来源或新代码目标时，先落到统一的画板/图层结构，再复用同一套查看器、标注、交付与组件提取链路。

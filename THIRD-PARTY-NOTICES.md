@@ -9,27 +9,29 @@
 
 | 包 | 版本 | 许可证 | 来源 |
 |---|---|---|---|
-| `@aws-sdk/client-s3` | 3.1171.0 | Apache-2.0 | <https://github.com/aws/aws-sdk-js-v3> |
-| `@aws-sdk/s3-request-presigner` | 3.1171.0 | Apache-2.0 | <https://github.com/aws/aws-sdk-js-v3> |
-| `@fastify/cookie` | 11.1.5 | MIT | <https://github.com/fastify/fastify-cookie> |
+| `@aws-sdk/client-s3` | 3.1200.0 | Apache-2.0 | <https://github.com/aws/aws-sdk-js-v3> |
+| `@aws-sdk/s3-request-presigner` | 3.1200.0 | Apache-2.0 | <https://github.com/aws/aws-sdk-js-v3> |
+| `@fastify/cookie` | 11.1.6 | MIT | <https://github.com/fastify/fastify-cookie> |
 | `@fastify/cors` | 11.4.3 | MIT | <https://github.com/fastify/fastify-cors> |
-| `ag-psd` | 34.2.0 | MIT | <https://github.com/Agamnentzar/ag-psd> |
+| `ag-psd` | 34.4.5 | MIT | <https://github.com/Agamnentzar/ag-psd> |
 | `better-sqlite3` | 13.2.0 | MIT | <https://github.com/WiseLibs/better-sqlite3> |
-| `fastify` | 5.12.8 | MIT | <https://github.com/fastify/fastify> |
-| `kysely` | 0.29.9 | MIT | <https://github.com/kysely-org/kysely> |
+| `fastify` | 5.12.10 | MIT | <https://github.com/fastify/fastify> |
+| `kysely` | 0.29.10 | MIT | <https://github.com/kysely-org/kysely> |
 | `openfig-core` | 0.4.1 | MIT | <https://github.com/OpenFig-org/openfig-core> |
-| `sharp` | 0.35.5 | Apache-2.0 | <https://github.com/lovell/sharp> |
+| `pg` | 8.23.1 | MIT | <https://github.com/brianc/node-postgres> |
+| `redis` | 5.12.5 | MIT | <https://github.com/redis/node-redis> |
+| `sharp` | 0.35.6 | Apache-2.0 | <https://github.com/lovell/sharp> |
 
 ## 依赖自带的本地库
 
-- `sharp`（Apache-2.0）在运行时加载预编译的 **libvips** 和它依赖的库；它们在各平台的 `@img/sharp-libvips-*` 包里（当前 1.3.4），随 `sharp` 按平台安装，Docker 镜像里也是这样。这些包以 **LGPL-3.0-or-later** 声明：libvips、glib、librsvg、libheif、pango 等按 LGPLv3 使用，其余是 MIT、BSD 一类，逐个库的许可见包内的 `README.md`。蓝兔只通过 `sharp` 的 JavaScript 接口使用它们，不修改，也不把它们编进自己的代码：它们是随 npm 包原样分发的动态库，可以换成自己编译的版本（安装 `sharp` 时设 `SHARP_FORCE_GLOBAL_LIBVIPS=1`，用系统里 `pkg-config` 找得到的 libvips）。libvips 的源码见 <https://github.com/libvips/libvips>，预编译包的构建脚本和各依赖库的版本见 <https://github.com/lovell/sharp-libvips>。
+- `sharp`（Apache-2.0）在运行时加载预编译的 **libvips** 和它依赖的库；它们在各平台的 `@img/sharp-libvips-*` 包里（当前 1.3.5），随 `sharp` 按平台安装，Docker 镜像里也是这样。这些包以 **LGPL-3.0-or-later** 声明：libvips、glib、librsvg、libheif、pango 等按 LGPLv3 使用，其余是 MIT、BSD 一类，逐个库的许可见包内的 `README.md`。蓝兔只通过 `sharp` 的 JavaScript 接口使用它们，不修改，也不把它们编进自己的代码：它们是随 npm 包原样分发的动态库，可以换成自己编译的版本（安装 `sharp` 时设 `SHARP_FORCE_GLOBAL_LIBVIPS=1`，用系统里 `pkg-config` 找得到的 libvips）。libvips 的源码见 <https://github.com/libvips/libvips>，预编译包的构建脚本和各依赖库的版本见 <https://github.com/lovell/sharp-libvips>。
 - `better-sqlite3`（MIT）编进了 **SQLite** 的合并源码（当前 3.54.1）。SQLite 的作者放弃了对源码的版权，见源码开头的说明和 <https://www.sqlite.org/copyright.html>。
 
 ## 打进浏览器脚本的库
 
 下面的库由 esbuild 打包进 `dist/vendor/` 的脚本。打包后的文件不带各库的许可证文件，所以许可证全文收录在这里。
 
-### ag-psd 34.2.0（MIT），<https://github.com/Agamnentzar/ag-psd>
+### ag-psd 34.4.5（MIT），<https://github.com/Agamnentzar/ag-psd>
 
 ```
 The MIT License (MIT)

@@ -45,7 +45,7 @@ TEST_LIMIT_MS=600000 npm test     # 调整单个测试时限（默认 5 分钟�
 npm run test:repo-hygiene         # 检查仓库是否可以公开
 ```
 
-完整输出和汇总写在 `test/out/all/`。CI 会在推送到 `main` 和 PR 时运行构建与完整测试；提交前跑一下相关测试即可，改了页面或服务端最好跑完整 `npm test`。
+完整输出和汇总写在 `test/out/all/`。`test:postgres` 与 `test:redis` 优先使用 `TEST_POSTGRES_URL` / `TEST_REDIS_URL`，未设置时会尝试启动本机的 PostgreSQL / Redis，找不到则跳过。CI 会在推送到 `main` 和 PR 时运行构建与完整测试；提交前跑一下相关测试即可，改了页面或服务端最好跑完整 `npm test`。
 
 ## 提交
 

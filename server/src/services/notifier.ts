@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import { now, uid } from "../db";
 import type { notificationsRepo } from "../repositories/notifications";
+import { redisChannel, type RedisHub } from "../redis";
 
 export interface LiveEvent {
   id: string;
@@ -13,10 +15,14 @@ export interface LiveEvent {
 type Listener = (event: LiveEvent) => void;
 
 /* Notifications are written to the database and pushed to whoever is connected
-   right now. One process, so an in-memory hub is enough; the database is what a
-   reconnecting client reads back. */
-export function createNotifier(notifications: ReturnType<typeof notificationsRepo>) {
+   right now. Without Redis the hub is in process memory. With Redis each
+   instance publishes for the others and skips its own origin id, so a client
+   gets one copy no matter which replica handled the write. The database is
+   what a reconnecting client reads back, so a missed publish is recoverable. */
+export function createNotifier(notifications: ReturnType<typeof notificationsRepo>, redis?: RedisHub | null) {
   const listeners = new Map<string, Set<Listener>>();
+  const origin = crypto.randomBytes(8).toString("hex");
+  const channel = redis ? redisChannel(redis, "events") : "";
 
   function subscribe(userId: string, listener: Listener) {
     let set = listeners.get(userId);
@@ -61,19 +67,55 @@ export function createNotifier(notifications: ReturnType<typeof notificationsRep
       payload: row.payload,
       createdAt
     }));
-    rows.forEach((row, index) => {
-      const set = listeners.get(row.userId);
-      if (!set) return;
-      set.forEach((listener) => {
-        try {
-          listener(events[index]);
-        } catch (error) {
-          /* a dead connection shouldn't stop the others */
-        }
-      });
-    });
+    rows.forEach((row, index) => deliver(row.userId, events[index]));
+    if (redis && channel) {
+      try {
+        await redis.publish(channel, JSON.stringify({
+          origin,
+          deliveries: rows.map((row, index) => ({ userId: row.userId, event: events[index] }))
+        }));
+      } catch (error) {
+        /* The rows are already in the database; remote replicas will not get a
+           live push this time, and reconnecting clients reload from the API. */
+      }
+    }
     return events;
   }
 
-  return { subscribe, notify, connectionCount: () => Array.from(listeners.values()).reduce((sum, set) => sum + set.size, 0) };
+  function deliver(userId: string, event: LiveEvent) {
+    const set = listeners.get(userId);
+    if (!set) return;
+    set.forEach((listener) => {
+      try {
+        listener(event);
+      } catch (error) {
+        /* a dead connection shouldn't stop the others */
+      }
+    });
+  }
+
+  const ready = redis && channel
+    ? redis.subscribe(channel, (message) => {
+        try {
+          const envelope = JSON.parse(message) as {
+            origin?: string;
+            deliveries?: Array<{ userId: string; event: LiveEvent }>;
+          };
+          if (!envelope || envelope.origin === origin || !Array.isArray(envelope.deliveries)) return;
+          envelope.deliveries.forEach((item) => deliver(item.userId, item.event));
+        } catch (error) {
+          /* ignore messages from another producer or a truncated payload */
+        }
+      }).catch((error) => {
+        process.stderr.write("Redis 订阅失败，实时事件仅在本进程内推送: " + ((error && (error as Error).message) || error) + "\n");
+      })
+    : Promise.resolve();
+
+  return {
+    subscribe,
+    notify,
+    ready,
+    close: () => { listeners.clear(); },
+    connectionCount: () => Array.from(listeners.values()).reduce((sum, set) => sum + set.size, 0)
+  };
 }

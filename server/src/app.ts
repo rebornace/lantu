@@ -52,7 +52,7 @@ const gzip = promisify(zlib.gzip);
 
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   const { config } = ctx;
-  const rateLimiter = createRateLimiter();
+  const rateLimiter = createRateLimiter(ctx.redis);
   /* Built here, where a setting that is not understood stops the server. */
   const csp = contentSecurityPolicy(config);
 
@@ -154,7 +154,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
 
   app.addHook("onRequest", async (req, reply) => {
     reply.header("x-request-id", req.id);
-    const limited = rateLimiter.hit(req.ip, req.method, req.url.split("?")[0]);
+    const limited = await rateLimiter.hit(req.ip, req.method, req.url.split("?")[0]);
     if (!limited.ok) {
       reply.header("retry-after", String(limited.retry));
       return reply.code(429).send({

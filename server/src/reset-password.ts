@@ -18,7 +18,7 @@ async function main() {
     process.stderr.write("用法: node server/reset-password.js <账号> <新密码>\n");
     process.exit(2);
   }
-  const db = await openDatabase(config.dbPath);
+  const db = await openDatabase({ databaseUrl: config.databaseUrl, dbPath: config.dbPath });
   const auth = createAuth({
     config,
     users: usersRepo(db),

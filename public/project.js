@@ -4008,6 +4008,8 @@
     return "";
   }
 
+  var commentsLoadSeq = 0;
+
   function loadServerComments(pid) {
     if (!window.YTCloud || !window.YTCloud.listComments) return Promise.resolve();
     if (state.commentsLoadedPid === pid) return Promise.resolve();
@@ -4040,9 +4042,12 @@
       return Promise.resolve();
     }
     state.commentsLoadedPid = pid;
+    var seq = ++commentsLoadSeq;
     return window.YTCloud.listComments(pid).then(function (rows) {
+      /* Two live events close together start two reads; an older answer must
+         never overwrite the newer statuses it already carried. */
+      if (state.pid !== pid || seq !== commentsLoadSeq) return;
       state.commentsRetryCount = 0;
-      if (state.pid !== pid) return;
       ensureComments();
       var changed = false;
       (rows || []).forEach(function (row) {
@@ -4089,6 +4094,13 @@
           mentions: row.mentions || []
         };
         if (found) {
+          var statusFields = ["text", "status", "resolved", "resolvedAt", "approvedAt", "reviewerId", "designId", "boardIndex"];
+          for (var sf = 0; sf < statusFields.length; sf += 1) {
+            if (found[statusFields[sf]] !== mapped[statusFields[sf]]) {
+              changed = true;
+              break;
+            }
+          }
           Object.assign(found, mapped);
         } else {
           list.push(mapped);
@@ -4108,7 +4120,7 @@
         document.dispatchEvent(new CustomEvent("yt-comments", { detail: { pid: pid } }));
       }
     }).catch(function () {
-      state.commentsLoadedPid = "";
+      if (seq === commentsLoadSeq) state.commentsLoadedPid = "";
     });
   }
 
@@ -4503,6 +4515,10 @@
     }
     if (item.kind === "comment.approved") {
       return who + " 通过了你在「" + project + "」的评论：" + (payload.excerpt || "");
+    }
+    if (item.kind === "comment.status") {
+      var action = payload.status === "approved" ? "通过了" : payload.status === "resolved" ? "解决了" : "重新打开了";
+      return who + " " + action + "「" + project + "」的评论：" + (payload.excerpt || "");
     }
     if (item.kind === "design.saved") {
       return who + " 在「" + project + "」上传了新的设计稿";
@@ -16993,6 +17009,14 @@
       var id = button.getAttribute("data-notify-id");
       var item = state.notificationItems.filter(function (row) { return row.id === id; })[0];
       if (item) openNotificationItem(item);
+    });
+    document.addEventListener("yt-events-open", function (event) {
+      var detail = event && event.detail ? event.detail : null;
+      if (!detail || !detail.reconnected || !state.pid) return;
+      refreshServerComments(state.pid);
+      Object.keys(state.designs || {}).forEach(function (designId) {
+        reloadDesignFromCloud(designId, { keepBoard: true }).catch(function () { /* next event retries */ });
+      });
     });
     document.addEventListener("yt-notification", function (event) {
       loadNotifications(true);

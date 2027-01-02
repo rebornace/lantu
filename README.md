@@ -5,7 +5,7 @@
 [![CI](https://github.com/rebornace/lantu/actions/workflows/ci.yml/badge.svg)](https://github.com/rebornace/lantu/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-蓝兔（Lantu）是一个可私有部署的设计稿交付平台：把 Figma、Sketch、PSD、SVG、图片或已有的蓝湖项目导入同一个工作台，在浏览器里完成标注、评论、切图、交付检查和代码导出；项目、原始文件和评论保存在你自己的 SQLite 数据库与本地磁盘或对象存储中。
+蓝兔（Lantu）是一个可私有部署的设计稿交付平台：把 Figma、Sketch、PSD、SVG、图片或已有的蓝湖项目导入同一个工作台，在浏览器里完成标注、评论、切图、交付检查和代码导出；项目、原始文件和评论保存在你自己的 SQLite 或 PostgreSQL 数据库与本地磁盘或对象存储中。
 
 蓝兔可以自己部署，也可以由他人部署为在线体验环境。如果使用公开体验环境，请勿上传敏感、机密或重要文件；体验数据可能被定期清理。需要长期使用时，请按[部署文档](deploy/README.md)部署到自己的服务器。
 
@@ -40,8 +40,8 @@
 
 ### 部署与运维
 
-- 可选服务端基于 Fastify + SQLite（Kysely + better-sqlite3），支持本地磁盘或 S3 兼容对象存储。
-- 提供 Docker Compose + Caddy 自动 HTTPS 编排、备份/恢复与异地备份、健康检查、Prometheus 指标和 JSON 请求日志。
+- 可选服务端基于 Fastify + SQLite 或 PostgreSQL（Kysely），可选 Redis 共享多实例限流与实时事件；支持本地磁盘或 S3 兼容对象存储。
+- 提供 Docker Compose + Caddy 自动 HTTPS 编排、备份/恢复（SQLite 在线快照与 PostgreSQL `pg_dump`）与异地备份、健康检查、Prometheus 指标和 JSON 请求日志。
 
 ## 快速开始
 

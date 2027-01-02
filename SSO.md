@@ -40,7 +40,7 @@ https://你的域名/api/auth/sso/callback
 
 ### 安全说明
 
-- 使用 Authorization Code Flow + PKCE（S256）与 `nonce`；state 和 PKCE verifier 只保存在服务端内存里，10 分钟过期，只能使用一次（单进程部署；多实例时需要在同一实例完成登录回调）。
+- 使用 Authorization Code Flow + PKCE（S256）与 `nonce`；state 与 PKCE verifier 保存在数据库表 `sso_login_states`，10 分钟过期，回调时以单条 `DELETE ... RETURNING` 原子取走，只能使用一次；多实例共享同一个数据库时，回调可以落在任意实例。
 - 校验 ID token：通过发现文档的 `jwks_uri` 获取公钥并验签（支持 RS / PS / ES 的 256/384/512），检查 `iss`、`aud`、`exp`、`nbf`、`nonce` 与 `sub`。
 - 默认要求 ID token（或 userinfo）里有邮箱/账号；`email_verified: false` 会被拒绝；配置 `SSO_ALLOWED_DOMAINS` 后只允许指定邮箱域名。
 - 密码为空的外部账号只能通过 SSO 登录；管理员仍可通过 `reset-password.js` 为其设置本地密码。

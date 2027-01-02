@@ -102,7 +102,7 @@ Open `https://your-domain` and register the **first account** with email + passw
 
 ## 3. Data and backups
 
-All data lives in the Docker volume `data` (actual volume name `lantu_data`, mounted at `/data` in the container): the SQLite database plus locally uploaded original files. The backup directory is mounted at `./backups` on the host.
+By default all data lives in the Docker volume `data` (actual volume name `lantu_data`, mounted at `/data` in the container): the SQLite database plus locally uploaded original files. When `DATABASE_URL` is set, the database is an external PostgreSQL server and the volume only holds local files and caches. The backup directory is mounted at `./backups` on the host.
 
 Manual backup:
 
@@ -113,7 +113,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
   node server/backup.js "/backups/$STAMP"
 ```
 
-This produces `backups/<time>/lantu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; the latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
+This produces `backups/<time>/lantu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; with PostgreSQL the database file is `lantu.dump` (`pg_dump --format=custom`) and restore uses `pg_restore`. The latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
 
 Backups are unencrypted by default and contain accounts, password hashes, comments and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. You can also set `BACKUP_ENCRYPTION_KEY` in `.env.production` to encrypt backups with AES-256-GCM; restoring requires the same passphrase. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
 
@@ -191,6 +191,21 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 Restore renames the current database and file directory to `.pre-restore-<time>` and keeps them; delete them once verified.
 
 If `STORAGE_DRIVER=s3` is used, backups contain only the database; enable versioning/cross-region replication on object storage and restore from bucket snapshots.
+
+### PostgreSQL and multiple instances
+
+For multiple instances or larger data sets, configure external PostgreSQL and Redis in `.env.production`; the production compose file already passes `DATABASE_URL`, `REDIS_URL`, and `REDIS_PREFIX` to the container:
+
+```bash
+DATABASE_URL=postgres://lantu:change-me@postgres:5432/lantu
+REDIS_URL=redis://redis:6379/0
+REDIS_PREFIX=lantu:
+```
+
+- Every replica must share one PostgreSQL database, one Redis, and object storage (`STORAGE_DRIVER=s3`) or a shared `data` volume on the same host; put a load balancer or reverse proxy in front to distribute requests.
+- Migrations run at startup; when several replicas start together, a PostgreSQL advisory lock serialises them.
+- To run several app containers on one host, `docker compose ... up -d --build --scale lantu=2` works, but Caddy's default upstream is the `lantu` service name; configure explicit upstreams or an external load balancer if you need more.
+- Keep Redis on a private network with authentication. If Redis is temporarily unreachable, the server falls back to per-instance limiting and delivery and keeps serving.
 
 ## 4. Routine maintenance
 

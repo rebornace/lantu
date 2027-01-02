@@ -6,7 +6,7 @@ Lantu is a self-hostable design handoff workbench: the same frontend can run sta
 
 ## Goals and boundaries
 
-- **Data ownership**: Accounts, projects, designs, original files, comments, versions, and audit records live in your own SQLite database and storage.
+- **Data ownership**: Accounts, projects, designs, original files, comments, versions, and audit records live in your own SQLite or PostgreSQL database and storage.
 - **Single-team self-hosting first**: One process + SQLite is enough for a team's day-to-day handoff work; storage can switch between local disk and S3-compatible object storage.
 - **One rendering path**: Designs from different sources all normalize into an “image plate + selectable layers” structure, and one viewer handles zooming, annotations, and slicing.
 - **Credentials stay in the browser**: Lanhu cookies and Figma access tokens are never stored in the database or logs; the server only proxies the data needed for each request.
@@ -19,12 +19,12 @@ Lantu is a self-hostable design handoff workbench: the same frontend can run sta
 | Pages | Native JavaScript and hand-written CSS in `public/`, with no frontend framework. `app.js` is the workbench, `project.js` handles project pages, annotations, and the code workbench, and `cloud.js` handles server communication |
 | Design parsing | Parsed in the browser; source in `src/`. Sketch reads ZIP/JSON, PSD/PSB uses `ag-psd`, Figma uses `openfig-core` and a kiwi interpreter, and SVG/images generate layers from geometry and pixels. `build.js` bundles them into `dist/vendor/` with esbuild |
 | Server | `server/src/`: Fastify 5 + TypeScript. `server/index.js` is only a launcher that compiles automatically when source is newer than build output |
-| Database | SQLite (`better-sqlite3`) + Kysely. Migrations live in `server/src/db.ts`, with `schema_migrations` tracking versions; queries live in `server/src/repositories/` |
+| Database | SQLite (`better-sqlite3`) or PostgreSQL (`pg`) + Kysely. Migrations live in `server/src/db.ts`, with `schema_migrations` tracking versions; queries live in `server/src/repositories/` |
 | File storage | Local disk or any S3-compatible object storage (AWS SDK v3: AWS S3, Alibaba Cloud OSS, MinIO, R2, etc.). Original files are content-addressed by SHA-256 |
-| Real-time updates | Server event stream `GET /api/events` (SSE) for comments, versions, notifications, and page refreshes; no WebSocket/CRDT service |
+| Real-time updates | Server event stream `GET /api/events` (SSE) for comments, versions, notifications, and page refreshes; optional Redis Pub/Sub forwards events across replicas, with an in-process hub when unset |
 | Authentication | Email/phone + password, scrypt with per-user salt; session cookies and API tokens store only SHA-256 hashes in the database; supports OIDC SSO (PKCE + JWKS verification) and SCIM 2.0 directory sync |
 | CLI, plugins, and MCP | `cli/lantu.js` uses only Node.js built-in modules; `mcp/` provides the MCP tool layer shared by local stdio and the server's `/mcp` (write tools require a write-permission token); `figma-plugin/` and `xd-plugin/` call `/api/plugin/*` with project write tokens |
-| Deployment | Multi-stage Docker build + Docker Compose + Caddy automatic HTTPS; backup scripts support online SQLite snapshots, local files, and S3 off-site backups |
+| Deployment | Multi-stage Docker build + Docker Compose + Caddy automatic HTTPS; supports PostgreSQL + Redis multi-instance setups; backup scripts support online SQLite snapshots / PostgreSQL `pg_dump`, local files, and S3 off-site backups |
 | Testing | Node test scripts + headless Chrome/Edge (detected via `test/browser.js`); GitHub Actions runs the full suite on Linux |
 
 ### Why JavaScript and TypeScript?
@@ -92,7 +92,7 @@ Caddy (TLS, static files, reverse proxy)
   │
   ▼
 Node process (Fastify API)
-  ├── SQLite (WAL): accounts, projects, design JSON, comments, versions, audit, etc.
+  ├── SQLite (WAL) or PostgreSQL: accounts, projects, design JSON, comments, versions, audit, etc.
   ├── Local disk or S3-compatible storage: original design files and caches
   └── Optional headless Chromium: pure-vector artboard slicing and component bitmap previews
 ```
@@ -145,5 +145,5 @@ Slicing supports two modes: cropping the image plate and redrawing with headless
 ## Evolution directions
 
 - **PostgreSQL**: Mainly change the client and migration dialect in `db.ts`, keeping SQL confined to `repositories/`.
-- **Multi-instance deployment**: Requires shared rate-limit and event-push state, and moving expensive rendering or parsing tasks to separate workers.
+- **Multi-instance deployment** already shares PostgreSQL, Redis rate limits, and live events; the next step is moving expensive rendering or parsing tasks to separate workers and supporting shared slice caches / object storage across hosts.
 - **New import sources or code targets**: Normalize into the unified artboard/layer structure first, then reuse the same viewer, annotation, delivery, and component extraction pipeline.

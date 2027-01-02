@@ -5,7 +5,7 @@
 [![CI](https://github.com/rebornace/lantu/actions/workflows/ci.yml/badge.svg)](https://github.com/rebornace/lantu/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Lantu (蓝兔) is a self-hostable design handoff platform: import Figma, Sketch, PSD, SVG, images, or existing Lanhu projects into one workbench, then annotate, comment, slice, check delivery readiness, and export code in the browser. Projects, original files, and comments stay in your own SQLite database and local disk or object storage.
+Lantu (蓝兔) is a self-hostable design handoff platform: import Figma, Sketch, PSD, SVG, images, or existing Lanhu projects into one workbench, then annotate, comment, slice, check delivery readiness, and export code in the browser. Projects, original files, and comments stay in your own SQLite or PostgreSQL database and local disk or object storage.
 
 You can deploy Lantu yourself, or use an instance hosted by someone else. If you use a public demo instance, do not upload sensitive, confidential, or important files; demo data may be cleaned up periodically. For long-term use, deploy Lantu on your own server by following the [deployment guide](deploy/README.en.md).
 
@@ -40,8 +40,8 @@ Lantu is an independent open-source project, not affiliated with or endorsed by 
 
 ### Deployment and operations
 
-- Optional server built on Fastify + SQLite (Kysely + better-sqlite3), with local disk or S3-compatible object storage.
-- Docker Compose + Caddy with automatic HTTPS, backup/restore and off-site backups, health checks, Prometheus metrics, and JSON request logs.
+- Optional server built on Fastify + SQLite or PostgreSQL (Kysely), with optional Redis for shared multi-instance rate limits and live events, and local disk or S3-compatible object storage.
+- Docker Compose + Caddy with automatic HTTPS, backup/restore (online SQLite snapshots and PostgreSQL `pg_dump`) and off-site backups, health checks, Prometheus metrics, and JSON request logs.
 
 ## Quick start
 

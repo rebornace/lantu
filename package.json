@@ -106,6 +106,8 @@
     "test:agent-tools": "node --no-warnings test/agent-tools-test.js",
     "test:design-system": "node --no-warnings test/design-system-test.js",
     "test:sso-scim": "node --no-warnings test/sso-scim-test.js",
+    "test:postgres": "node --no-warnings test/postgres-test.js",
+    "test:redis": "node --no-warnings test/redis-test.js",
     "test:visual-verify": "node --no-warnings test/visual-verify-test.js",
     "test:cli": "node --no-warnings test/cli-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
@@ -120,11 +122,14 @@
     "fastify": "^5.12.10",
     "kysely": "^0.29.10",
     "openfig-core": "^0.4.1",
+    "pg": "^8.23.1",
+    "redis": "^5.12.5",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   }

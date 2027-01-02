@@ -45,7 +45,7 @@ TEST_LIMIT_MS=600000 npm test     # adjust the per-test timeout (default: 5 minu
 npm run test:repo-hygiene         # check whether the repository is safe to publish
 ```
 
-Full output and the summary are written under `test/out/all/`. CI runs the build and full test suite on every push to `main` and every pull request; run tests related to your change before submitting, and the full `npm test` if you changed pages or the server.
+Full output and the summary are written under `test/out/all/`. `test:postgres` and `test:redis` prefer `TEST_POSTGRES_URL` / `TEST_REDIS_URL`; without them they try local PostgreSQL / Redis binaries and skip when unavailable. CI runs the build and full test suite on every push to `main` and every pull request; run tests related to your change before submitting, and the full `npm test` if you changed pages or the server.
 
 ## Submitting
 

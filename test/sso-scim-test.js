@@ -441,6 +441,27 @@ async function startSso(email, name, sub, overrideNonce) {
     await waitFor("location.hash === '#/item' && window.YTCloud && YTCloud.status().online && YTCloud.status().user && YTCloud.status().user.account === 'ui-sso@example.com'", 20000);
     const browserResult = await ev("({ hash: location.hash, account: YTCloud.status().user.account, name: YTCloud.status().user.name, stored: Boolean(localStorage.getItem('yt_cloud_token')), workbenchVisible: !document.getElementById('workbench').hidden })");
     results.ssoBrowser = { entryVisible, ...browserResult, errors: pageErrors };
+
+    /* A login started on one process must finish on another process sharing
+       the database: the pending state is stored there, not in memory. */
+    const restartLogin = await startSso("sso-user@example.com", "SSO 用户", "oidc-sub-1");
+    const oldServer = server;
+    await new Promise((resolve) => {
+      oldServer.once("exit", resolve);
+      oldServer.kill();
+      setTimeout(resolve, 3000);
+    });
+    server = startLantu();
+    server.stdout.on("data", (chunk) => { serverOutput += chunk.toString(); });
+    server.stderr.on("data", (chunk) => { serverOutput += chunk.toString(); });
+    await waitForServer();
+    const restartCallback = await request("GET", "/api/auth/sso/callback?code=mock-code-restart&state=" + encodeURIComponent(restartLogin.state));
+    const restartParsed = callbackParams(String(restartCallback.headers.location || ""));
+    results.sso.restart = {
+      status: restartCallback.status,
+      account: restartParsed.params.account,
+      hasToken: Boolean(restartParsed.params.token)
+    };
     results.checks = {
       sso: results.sso.status.status === 200 && results.sso.status.body.enabled === true && results.sso.status.body.providerName === "TestID" &&
         [200, 201].includes(results.sso.inviteStatus),
@@ -456,7 +477,8 @@ async function startSso(email, name, sub, overrideNonce) {
         results.sso.callback.tokenChecks.clientId === "lantu-client" && results.sso.callback.tokenChecks.secret === "lantu-secret" &&
         results.sso.callback.replayError === "bad_state" && results.sso.callback.wrongNonceError === "invalid_token" &&
         results.sso.callback.uninvitedError === "not_invited",
-      ssoSecond: results.sso.secondLogin.status === 302 && results.sso.secondLogin.sameUser === true,
+      ssoSecond: results.sso.secondLogin.status === 302 && results.sso.secondLogin.sameUser === true &&
+        results.sso.restart.status === 302 && results.sso.restart.account === "sso-user@example.com" && results.sso.restart.hasToken,
       scimBasics: results.scim.unauthorized.status === 401 &&
         results.scim.unauthorized.schema && results.scim.unauthorized.schema.includes(ERROR_SCHEMA) &&
         results.scim.wrongToken === 401 && results.scim.config.status === 200 &&

@@ -102,7 +102,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f lan
 
 ## 3. 数据与备份
 
-数据都在 Docker 卷 `data`（实际卷名 `lantu_data`，挂载到容器内 `/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。
+默认数据都在 Docker 卷 `data`（实际卷名 `lantu_data`，挂载到容器内 `/data`）：SQLite 数据库 + 本地上传的原始文件。备份目录映射到宿主机的 `./backups`。设置 `DATABASE_URL` 后数据库放在外部 PostgreSQL，卷里只保留本地文件与缓存。
 
 手动备份：
 
@@ -113,7 +113,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
   node server/backup.js "/backups/$STAMP"
 ```
 
-会得到 `backups/<时间>/lantu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
+会得到 `backups/<时间>/lantu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；使用 PostgreSQL 时得到 `lantu.dump`（`pg_dump --format=custom`），恢复脚本使用 `pg_restore`。同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
 
 备份默认不加密，里面有账号、密码哈希、评论和原始设计文件：`./backups` 请放在加密的磁盘上并限制读取权限，上传到 S3 兼容桶时给桶开服务端加密和访问控制。也可以在 `.env.production` 设置 `BACKUP_ENCRYPTION_KEY` 让备份用 AES-256-GCM 加密，恢复时必须设置同一个口令。详见 [`SERVER.md`](../SERVER.md)「备份与恢复」。
 
@@ -191,6 +191,21 @@ docker compose --env-file .env.production -f docker-compose.prod.yml start lantu
 恢复会把当前数据库和文件目录改名成 `.pre-restore-<时间>` 保留下来，确认无误后可自行删除。
 
 如果使用 `STORAGE_DRIVER=s3`，备份只包含数据库；对象存储请开启版本控制/跨区域复制，恢复时用桶的快照。
+
+### PostgreSQL 与多实例
+
+需要多实例或更大数据量时，在 `.env.production` 配置外部 PostgreSQL 和 Redis，并把 `docker-compose.prod.yml` 中的环境变量原样传进容器（已支持 `DATABASE_URL`、`REDIS_URL`、`REDIS_PREFIX`）：
+
+```bash
+DATABASE_URL=postgres://lantu:change-me@postgres:5432/lantu
+REDIS_URL=redis://redis:6379/0
+REDIS_PREFIX=lantu:
+```
+
+- 所有实例共享同一个 PostgreSQL 数据库、同一个 Redis，以及对象存储（`STORAGE_DRIVER=s3`）或同一台主机上的共享 `data` 卷；前面用负载均衡/反向代理分发请求。
+- 启动时自动执行迁移；多个实例同时启动会用 PostgreSQL advisory lock 串行执行。
+- 需要在同一台主机上运行多个应用容器时，可以 `docker compose ... up -d --build --scale lantu=2`，但 Caddy 默认只连 `lantu` 服务名，按需改成显式上游或使用外部负载均衡。
+- Redis 只放在内网并启用认证；Redis 不可达时服务回退为单实例限流与推送，仍可继续服务。
 
 ## 4. 日常维护
 

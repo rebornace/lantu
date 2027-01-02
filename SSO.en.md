@@ -40,7 +40,7 @@ After restarting the server, the login page shows the SSO entry automatically wh
 
 ### Security notes
 
-- Authorization Code Flow with PKCE (S256) and `nonce`; state and PKCE verifier live only in server memory for 10 minutes and are single-use (single-process deployment; multi-instance deployments must complete the callback on the same instance).
+- Authorization Code Flow with PKCE (S256) and `nonce`; state and PKCE verifier live in the `sso_login_states` table for 10 minutes and are consumed atomically on callback with one `DELETE ... RETURNING`, so a state is single-use and a callback may land on any replica sharing the database.
 - ID tokens are verified with the provider's `jwks_uri` (RS / PS / ES 256/384/512) and checked for `iss`, `aud`, `exp`, `nbf`, `nonce` and `sub`.
 - An email/account from the ID token (or userinfo) is required; `email_verified: false` is rejected; `SSO_ALLOWED_DOMAINS` restricts email domains when set.
 - External accounts have no password and can only sign in through SSO; administrators can still give them a local password with `reset-password.js`.

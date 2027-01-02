@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import type { Db } from "../db";
+import { dbDialect, type Db } from "../db";
 
 /* Aggregate counts for /api/health; kept here so no route writes SQL. */
 export function statsRepo(db: Db) {
@@ -19,6 +19,11 @@ export function statsRepo(db: Db) {
         files: Number(row?.files || 0),
         comments: Number(row?.comments || 0)
       };
+    },
+    async databaseSize(): Promise<number | null> {
+      if (dbDialect(db) !== "postgres") return null;
+      const result = await sql<{ bytes: string }>`SELECT pg_database_size(current_database()) AS bytes`.execute(db);
+      return Number(result.rows[0]?.bytes || 0);
     }
   };
 }

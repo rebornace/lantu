@@ -34,6 +34,12 @@ export interface Config {
   publicDir: string;
   dataDir: string;
   dbPath: string;
+  /* PostgreSQL connection string. Empty means SQLite at dbPath. */
+  databaseUrl: string;
+  dbDriver: string;
+  /* Optional Redis for shared rate limits, live events and multi-instance deployments. */
+  redisUrl: string;
+  redisPrefix: string;
   port: number;
   host: string;
   sessionDays: number;
@@ -75,6 +81,10 @@ export const config: Config = {
   publicDir: process.env.PUBLIC_DIR || path.join(root, "dist"),
   dataDir: process.env.DATA_DIR || path.join(__dirname, "..", "data"),
   dbPath: "",
+  databaseUrl: "",
+  dbDriver: "sqlite",
+  redisUrl: "",
+  redisPrefix: "lantu:",
   uploadTmpDir: "",
   port: int(process.env.PORT, 8787),
   host: process.env.HOST || "0.0.0.0",
@@ -127,6 +137,10 @@ export const config: Config = {
 };
 
 config.dbPath = process.env.DB_PATH || path.join(config.dataDir, "lantu.sqlite");
+config.databaseUrl = String(process.env.DATABASE_URL || "").trim();
+config.dbDriver = config.databaseUrl ? "postgres" : "sqlite";
+config.redisUrl = String(process.env.REDIS_URL || "").trim();
+config.redisPrefix = String(process.env.REDIS_PREFIX || "lantu:").trim() || "lantu:";
 /* Next to the database, which is on the same disk as the files by default:
    a stored upload is then moved into place, not copied. */
 config.uploadTmpDir = path.join(config.dataDir, "upload-tmp");

@@ -279,20 +279,38 @@ export function createCommentService(deps: {
         status: nextStatus,
         by: input.actor.name
       });
-      if (nextStatus === "approved") {
+      const statusPayload = {
+        projectName: project.name,
+        by: input.actor.name,
+        excerpt: updated.body.slice(0, 80),
+        status: nextStatus,
+        commentId: updated.id,
+        boardIndex: updated.board_index,
+        x: updated.x,
+        y: updated.y
+      };
+      if (nextStatus === "approved" && updated.user_id !== input.actor.id) {
         await deps.notifier.notify([updated.user_id], {
           kind: "comment.approved",
           projectId: project.id,
           designId: updated.design_id,
-          payload: {
-            projectName: project.name,
-            by: input.actor.name,
-            excerpt: updated.body.slice(0, 80),
-            commentId: updated.id,
-            boardIndex: updated.board_index,
-            x: updated.x,
-            y: updated.y
-          },
+          payload: statusPayload,
+          exceptUserId: input.actor.id
+        });
+      }
+      /* Everyone else in the project hears about status changes too, so an
+         open delivery board refreshes even when the author approves their own
+         comment or someone resolves it. The author got comment.approved above. */
+      const members = await audience(project);
+      const statusTargets = members
+        .map((member) => member.userId)
+        .filter((id) => id && id !== input.actor.id && !(nextStatus === "approved" && id === updated.user_id));
+      if (statusTargets.length) {
+        await deps.notifier.notify(statusTargets, {
+          kind: "comment.status",
+          projectId: project.id,
+          designId: updated.design_id,
+          payload: statusPayload,
           exceptUserId: input.actor.id
         });
       }

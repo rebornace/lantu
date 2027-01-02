@@ -17,12 +17,6 @@ interface OidcMetadata {
   userinfo_endpoint?: string;
 }
 
-interface PendingLogin {
-  nonce: string;
-  verifier: string;
-  createdAt: number;
-}
-
 export interface SsoSession {
   token: string;
   expiresAt: string;
@@ -32,7 +26,6 @@ export interface SsoSession {
 
 const PENDING_TTL = 10 * 60 * 1000;
 const CACHE_TTL = 5 * 60 * 1000;
-const MAX_PENDING = 500;
 
 function failure<T = never>(status: number, code: string, message: string): SsoResult<T> {
   return { ok: false, failure: { status, code, message } };
@@ -77,9 +70,12 @@ function verifySignature(algorithm: string, data: Buffer, jwk: Record<string, un
   return false;
 }
 
-export function createSsoService(deps: { config: Config; auth: Auth }) {
-  const { config, auth } = deps;
-  const pending = new Map<string, PendingLogin>();
+export function createSsoService(deps: {
+  config: Config;
+  auth: Auth;
+  states: ReturnType<typeof import("../repositories/sso").ssoStatesRepo>;
+}) {
+  const { config, auth, states } = deps;
   let metadataCache: { issuer: string; metadata: OidcMetadata; expiresAt: number } | null = null;
   let jwksCache: { uri: string; keys: Array<Record<string, unknown>>; expiresAt: number } | null = null;
 
@@ -174,19 +170,6 @@ export function createSsoService(deps: { config: Config; auth: Auth }) {
     return claims;
   }
 
-  function remember(state: string, value: PendingLogin): void {
-    const now = Date.now();
-    for (const [key, item] of pending) {
-      if (now - item.createdAt > PENDING_TTL) pending.delete(key);
-    }
-    while (pending.size >= MAX_PENDING) {
-      const oldest = pending.keys().next().value;
-      if (!oldest) break;
-      pending.delete(oldest);
-    }
-    pending.set(state, value);
-  }
-
   async function begin(callbackUrl: string): Promise<SsoResult<{ url: string }>> {
     if (!enabled()) return failure(404, "sso_disabled", "没有配置 SSO 登录");
     if (!httpUrl(callbackUrl)) return failure(500, "bad_callback", "SSO 回调地址无效");
@@ -200,7 +183,18 @@ export function createSsoService(deps: { config: Config; auth: Auth }) {
     const nonce = crypto.randomBytes(24).toString("base64url");
     const verifier = crypto.randomBytes(48).toString("base64url");
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-    remember(state, { nonce, verifier, createdAt: Date.now() });
+    const createdAt = new Date();
+    try {
+      await states.put({
+        state,
+        nonce,
+        verifier,
+        createdAt: createdAt.toISOString(),
+        expiresAt: new Date(createdAt.getTime() + PENDING_TTL).toISOString()
+      });
+    } catch (error) {
+      return failure(500, "state_store_failed", "无法保存 SSO 登录状态，请稍后重试");
+    }
     const url = new URL(meta.authorization_endpoint);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", config.ssoClientId);
@@ -222,9 +216,10 @@ export function createSsoService(deps: { config: Config; auth: Auth }) {
     const state = String(params.state || "");
     const code = String(params.code || "");
     if (!state || !code) return failure(400, "bad_request", "SSO 回调缺少 code 或 state");
-    const entry = pending.get(state);
-    pending.delete(state);
-    if (!entry || Date.now() - entry.createdAt > PENDING_TTL) return failure(400, "bad_state", "SSO 登录状态无效或已过期，请重新发起登录");
+    const entry = await states.take(state);
+    if (!entry || Date.parse(entry.expires_at) <= Date.now()) {
+      return failure(400, "bad_state", "SSO 登录状态无效或已过期，请重新发起登录");
+    }
     let meta: OidcMetadata;
     try {
       meta = await metadata();
