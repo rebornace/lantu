@@ -38,6 +38,7 @@ SQLite (native `better-sqlite3` module), with the file at `server/data/lantu.sql
 | `design_search` | One search-index row per design: design/artboard/layer names, text, and colors; updated incrementally on save |
 | `webhook_deliveries` | Webhook delivery records: event, status code, attempts, duration, failure reason, raw request body; the latest 100 records are kept per project |
 | `verifications` | Implementation verification records: project/design/board, actor and source, commit/branch/label, diff result, storage keys and sizes for the three images; the newest 50 checks are kept per design |
+| `design_token_aliases` | Project token aliases: canonical `token_key` (category plus real value), lowercase alias, updater and time; aliases are unique per project |
 | `access_tokens` | Unified access tokens: project PAT, account-level PAT or user OAuth token, scopes, expiration, hash, and revocation |
 
 Inspect data:

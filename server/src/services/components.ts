@@ -115,9 +115,11 @@ export function createComponentService(deps: {
 
   /* The preview endpoint resolves a candidate from the same materialized scan
      the library just read, so it never re-parses a file. */
-  async function componentScope(userId: string, teamId = "") {
+  async function componentScope(userId: string, teamId = "", scope?: { projectId?: string; designId?: string }) {
     const allRows = await deps.projects.listLiteForUser(userId);
-    const rows = teamId ? allRows.filter((row) => row.team_id === teamId) : allRows;
+    const projectId = String(scope && scope.projectId || "").trim();
+    const designId = String(scope && scope.designId || "").trim();
+    const rows = allRows.filter((row) => (!teamId || row.team_id === teamId) && (!projectId || row.id === projectId));
     const projectList = rows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -125,6 +127,7 @@ export function createComponentService(deps: {
     }));
     const revisions = await deps.designs.revisionsForProjects(rows.map((row) => row.id));
     const scopeKey = "v" + COMPONENT_MINER_VERSION + "|" +
+      (teamId ? "team:" + teamId : "") + "|" + (projectId ? "project:" + projectId : "") + "|" + (designId ? "design:" + designId : "") + "|" +
       projectList.map((row) => row.id + ":" + row.name).sort().join("|") + "#" +
       revisions.map((row) => row.project_id + ":" + row.n + ":" + (row.updated || "") + ":" + row.bytes + ":" + row.revision).sort().join("|");
     return { rows, projectList, revisions, scopeKey };
@@ -138,13 +141,19 @@ export function createComponentService(deps: {
     return "user:" + userId;
   }
 
-  async function componentShareScope(userId: string, teamId = "") {
-    if (teamId) {
+  async function componentShareScope(userId: string, teamId = "", projectId = "") {
+    if (teamId && !projectId) {
       const member = await deps.teams.memberRole(teamId, userId);
       return member ? teamId : "user:" + userId;
     }
-    const rows = await deps.projects.listLiteForUser(userId);
-    return shareScopeFromRows(rows, userId);
+    const allRows = await deps.projects.listLiteForUser(userId);
+    const rows = allRows.filter((row) => (!teamId || row.team_id === teamId) && (!projectId || row.id === projectId));
+    const scope = shareScopeFromRows(rows, userId);
+    if (scope.startsWith("user:") && teamId) {
+      const member = await deps.teams.memberRole(teamId, userId);
+      if (member) return teamId;
+    }
+    return scope;
   }
 
   /* Viewers can still read, export and keep a personal ignore list, but shared
@@ -207,10 +216,12 @@ export function createComponentService(deps: {
     return { ...value, candidates: page, total, limit, offset, hasMore: offset + page.length < total };
   }
 
-  async function list(userId: string, rawTeamId = "", options?: ComponentListOptions): Promise<ComponentResult<Record<string, unknown>>> {
+  async function list(userId: string, rawTeamId = "", options?: ComponentListOptions, scope?: { projectId?: string; designId?: string }): Promise<ComponentResult<Record<string, unknown>>> {
     if (!userId) return refused(401, "unauthorized", "需要先登录");
     const teamId = String(rawTeamId || "").trim();
-    const { rows, projectList, scopeKey: key } = await componentScope(userId, teamId);
+    const scopeProjectId = String(scope && scope.projectId || "").trim();
+    const scopeDesignId = String(scope && scope.designId || "").trim();
+    const { rows, projectList, scopeKey: key } = await componentScope(userId, teamId, { projectId: scopeProjectId, designId: scopeDesignId });
     const shareScope = shareScopeFromRows(rows, userId);
     const shared = !shareScope.startsWith("user:");
     const canEdit = await canCurateComponents(shareScope, userId);
@@ -273,7 +284,8 @@ export function createComponentService(deps: {
       /* A corrupt or old snapshot is treated as a cache miss. */
     }
     const projectNames = new Map(rows.map((row) => [row.id, row.name]));
-    const loaded = await deps.designs.loadForProjects(rows.map((row) => row.id));
+    const loadedAll = await deps.designs.loadForProjects(rows.map((row) => row.id));
+    const loaded = scopeDesignId ? loadedAll.filter((item) => item.id === scopeDesignId) : loadedAll;
     const mined = mineComponentCandidates(loaded.map((item) => ({
       projectId: item.projectId,
       projectName: projectNames.get(item.projectId) || "项目",
@@ -481,10 +493,10 @@ export function createComponentService(deps: {
     };
   }
 
-  async function listCodeMaps(userId: string, rawTeamId = "", options?: CodeMapListOptions): Promise<ComponentResult<{ maps: PublicCodeMap[]; canEdit: boolean; shared: boolean; total?: number; limit?: number; offset?: number; hasMore?: boolean }>> {
+  async function listCodeMaps(userId: string, rawTeamId = "", options?: CodeMapListOptions, projectId = ""): Promise<ComponentResult<{ maps: PublicCodeMap[]; canEdit: boolean; shared: boolean; total?: number; limit?: number; offset?: number; hasMore?: boolean }>> {
     if (!userId) return refused(401, "unauthorized", "需要先登录");
     const teamId = String(rawTeamId || "").trim();
-    const shareScope = await componentShareScope(userId, teamId);
+    const shareScope = await componentShareScope(userId, teamId, String(projectId || "").trim());
     const canEdit = await canCurateComponents(shareScope, userId);
     const rows = await deps.components.listCodeMaps(shareScope);
     const all = rows.map(publicCodeMap);
@@ -624,12 +636,14 @@ export function createComponentService(deps: {
   }
 
   /* Coverage of the team's component library against its code maps, and where each confirmed component is used. */
-  async function usage(userId: string, rawTeamId = ""): Promise<ComponentResult<Record<string, unknown>>> {
+  async function usage(userId: string, rawTeamId = "", options: { projectId?: unknown; designId?: unknown } = {}): Promise<ComponentResult<Record<string, unknown>>> {
     if (!userId) return refused(401, "unauthorized", "需要先登录");
-    const listResult = await list(userId, rawTeamId);
+    const projectId = String(options.projectId || "").trim();
+    const designId = String(options.designId || "").trim();
+    const listResult = await list(userId, rawTeamId, undefined, { projectId, designId });
     if (!listResult.ok) return listResult;
     const value = listResult.value as Record<string, any>;
-    const mapsResult = await listCodeMaps(userId, rawTeamId);
+    const mapsResult = await listCodeMaps(userId, rawTeamId, undefined, projectId);
     if (!mapsResult.ok) return mapsResult;
     const maps = mapsResult.value.maps;
     const candidates: any[] = Array.isArray(value.candidates) ? value.candidates : [];
@@ -728,6 +742,11 @@ export function createComponentService(deps: {
         generatedAt: now(),
         shared: Boolean(value.shared),
         canEdit: Boolean(value.canEdit),
+        filters: {
+          teamId: String(rawTeamId || "").trim() || null,
+          projectId: projectId || null,
+          designId: designId || null
+        },
         projects: value.projects || [],
         stats: value.stats || null,
         summary: {

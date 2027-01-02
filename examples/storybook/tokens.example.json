@@ -1,0 +1,29 @@
+{
+  "totals": {
+    "designs": 1,
+    "boards": 1,
+    "colors": 3,
+    "fonts": 2,
+    "radii": 1,
+    "shadows": 1
+  },
+  "colors": [
+    { "name": "color-1", "hex": "#2878FF", "alpha": 1, "count": 4 },
+    { "name": "color-2", "hex": "#FFFFFF", "alpha": 1, "count": 2 },
+    { "name": "color-3", "hex": "#1F2126", "alpha": 1, "count": 2 }
+  ],
+  "typography": [
+    {
+      "name": "text-1",
+      "family": "PingFang SC",
+      "size": 16,
+      "weight": "600",
+      "lineHeight": 24,
+      "letterSpacing": 0,
+      "color": "#1F2126",
+      "count": 2
+    }
+  ],
+  "radii": [{ "name": "radius-1", "value": "8px", "count": 3 }],
+  "shadows": [{ "name": "shadow-1", "value": "0 4px 12px rgba(0, 0, 0, 0.2)", "count": 1 }]
+}

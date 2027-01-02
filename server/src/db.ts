@@ -477,6 +477,21 @@ const migrations: Migration[] = [
       await db.schema.createIndex("idx_verifications_project_created").on("verifications").columns(["project_id", "created_at"]).execute();
       await db.schema.createIndex("idx_verifications_design").on("verifications").columns(["project_id", "design_id", "created_at"]).execute();
     }
+  },
+  {
+    id: "003_design_token_aliases",
+    async up(db) {
+      await db.schema
+        .createTable("design_token_aliases")
+        .addColumn("project_id", "text", (c) => c.notNull().references("projects.id").onDelete("cascade"))
+        .addColumn("token_key", "text", (c) => c.notNull())
+        .addColumn("alias", "text", (c) => c.notNull())
+        .addColumn("updated_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("pk_design_token_aliases", ["project_id", "token_key"])
+        .execute();
+      await db.schema.createIndex("idx_design_token_aliases_alias").on("design_token_aliases").columns(["project_id", "alias"]).unique().execute();
+    }
   }
 ];
 

@@ -164,9 +164,11 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
-| GET | `/api/v1/resources/export` | 导出设计 token（`format=dtcg|css|tailwind|tailwind4|json`，`download=1` 直接下载文件；账号级 Token） |
-| GET | `/api/v1/projects/:id/design-tokens/export` | 项目级导出设计 token（支持项目 Token；`format=dtcg|css|tailwind|tailwind4|json`，`download=1` 直接下载） |
-| POST | `/api/v1/projects/:id/design-tokens/drift` | Token 漂移检测：提交仓库里的 token 文件 `{ format, content }`，返回新增/删除/改值与最新导出 |
+| GET | `/api/v1/resources/export` | 导出设计 token（`format=dtcg|css|tailwind|tailwind4|json`，可选 `prefix`，`download=1` 直接下载文件；账号级 Token） |
+| GET | `/api/v1/projects/:id/design-tokens/export` | 项目级导出设计 token（支持项目 Token；应用项目别名，可选 `prefix`，`format=dtcg|css|tailwind|tailwind4|json`，`download=1` 直接下载） |
+| POST | `/api/v1/projects/:id/design-tokens/drift` | Token 漂移检测：提交仓库里的 token 文件 `{ format, content, prefix? }`，对比当前项目真实 token 与别名，返回新增/删除/改值与最新导出 |
+| GET | `/api/v1/projects/:id/design-tokens/aliases` | 项目 Token 别名列表与当前 Token 清单（含 `tokenKey`） |
+| PUT | `/api/v1/projects/:id/design-tokens/aliases` | 设置或删除项目 Token 别名（需 write 权限）：`{ aliases: { tokenKey: "alias" \| null } }` |
 | GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token；`teamId` 过滤团队，`q` 按名称或 key 过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore`） |
 | GET | `/api/v1/components/preview/:key` | 组件候选真实像素预览 PNG；`as=base64` 返回 JSON |
 | POST | `/api/v1/components/feedback` | 忽略 / 恢复组件候选（只影响本人；需 write 权限） |
@@ -174,7 +176,7 @@ Authorization: Bearer ytk_xxx
 | POST / DELETE | `/api/v1/components/groups`、`/api/v1/components/groups/:key` | 创建组件分组 / 拆分分组（需 write 权限） |
 | POST | `/api/v1/components/groups/suggested` | 把同名同尺寸建议保存为团队分组（需 write 权限） |
 | GET | `/api/v1/components/code-maps` | 组件代码映射列表（账号级 Token）；`q` 按组件名或结构哈希过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore` |
-| GET | `/api/v1/components/usage` | 组件覆盖率：已确认组件、使用来源与分组、已映射/未映射、按使用次数加权覆盖率与未关联 Code Map（账号级 Token） |
+| GET | `/api/v1/components/usage` | 组件覆盖率：已确认组件、使用来源与分组、已映射/未映射、按使用次数加权覆盖率与未关联 Code Map；可用 `projectId` / `designId` 过滤（账号级 Token） |
 | GET | `/api/v1/components/code-maps/export` | 导出 Code Connect 文件与映射清单 ZIP |
 | PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | 创建或更新 / 删除组件代码映射（需 write 权限） |
 | POST | `/api/v1/components/code-maps/import` | 解析 Code Connect 文件，不保存（需 write 权限） |

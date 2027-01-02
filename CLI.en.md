@@ -164,9 +164,11 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
-| GET | `/api/v1/resources/export` | Export design tokens (`format=dtcg|css|tailwind|tailwind4|json`; `download=1` returns the file directly; account-level token) |
-| GET | `/api/v1/projects/:id/design-tokens/export` | Project-scoped design token export (project tokens work; `format=dtcg|css|tailwind|tailwind4|json`; `download=1` returns the file directly) |
-| POST | `/api/v1/projects/:id/design-tokens/drift` | Token drift check: submit a repository token file `{ format, content }`, get added/removed/changed tokens and the fresh export |
+| GET | `/api/v1/resources/export` | Export design tokens (`format=dtcg|css|tailwind|tailwind4|json`, optional `prefix`; `download=1` returns the file directly; account-level token) |
+| GET | `/api/v1/projects/:id/design-tokens/export` | Project-scoped design token export (project tokens work; applies project aliases, optional `prefix`, `format=dtcg|css|tailwind|tailwind4|json`; `download=1` returns the file directly) |
+| POST | `/api/v1/projects/:id/design-tokens/drift` | Token drift check: submit a repository token file `{ format, content, prefix? }`, compare with current tokens and project aliases, get added/removed/changed tokens and the fresh export |
+| GET | `/api/v1/projects/:id/design-tokens/aliases` | Project token aliases and current token inventory with `tokenKey` values |
+| PUT | `/api/v1/projects/:id/design-tokens/aliases` | Create or remove project token aliases (write scope): `{ aliases: { tokenKey: "alias" \| null } }` |
 | GET | `/api/v1/components` | Component library: candidates (with ignored / confirmed), team groups, stats and projects (account-level token; `teamId` filters the team, `q` filters by name or key, `limit`/`offset` page, default 50, maximum 200, with `total` and `hasMore`) |
 | GET | `/api/v1/components/preview/:key` | Real pixel preview of a candidate as PNG; `as=base64` returns JSON |
 | POST | `/api/v1/components/feedback` | Ignore / restore a candidate in your own view (write scope) |
@@ -174,7 +176,7 @@ Authorization: Bearer ytk_xxx
 | POST / DELETE | `/api/v1/components/groups`, `/api/v1/components/groups/:key` | Create / split a component group (write scope) |
 | POST | `/api/v1/components/groups/suggested` | Save same-name, same-size suggestions as team groups (write scope) |
 | GET | `/api/v1/components/code-maps` | Component-to-code maps (account-level token); `q` filters by component name or structure hash, `limit`/`offset` page, default 50, maximum 200, with `total` and `hasMore` |
-| GET | `/api/v1/components/usage` | Component coverage: confirmed components, usage sources and groups, mapped/unmapped, occurrence-weighted coverage and orphan code maps (account-level token) |
+| GET | `/api/v1/components/usage` | Component coverage: confirmed components, usage sources and groups, mapped/unmapped, occurrence-weighted coverage and orphan code maps; filter with `projectId` / `designId` (account-level token) |
 | GET | `/api/v1/components/code-maps/export` | Export Code Connect files and the map list as a ZIP |
 | PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | Create or update / delete a component code map (write scope) |
 | POST | `/api/v1/components/code-maps/import` | Parse Code Connect files without saving (write scope) |

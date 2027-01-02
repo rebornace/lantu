@@ -69,6 +69,7 @@
 ├── figma-plugin/               # Figma 插件
 ├── xd-plugin/                  # Adobe XD 插件
 ├── ci/                         # GitHub Actions / Jenkins 与 Webhook relay 示例
+├── examples/                   # React、Vue、Storybook 与 Token 文件接入示例
 ├── deploy/                     # Caddyfile、backup.sh、restore.sh、reset-data.sh
 ├── test/                       # Node/无头浏览器测试脚本
 ├── build.js                    # 页面复制与解析器打包
@@ -134,7 +135,7 @@ Node 进程（Fastify API）
 - `services/agent-context.ts` 从真实设计稿生成受 token 预算约束的只读上下文（画板、文字、真实 token、评论，可选图层与原型），并对归档版本与当前版本做语义 diff（画板、图层字段、文字样式与 token 的增删改）；输出确定，不调用模型。预算同时考虑 ASCII 与中日韩字符的密度，超出时按比例裁剪数组并在必要时丢弃原型，返回 `estimatedTokens`、`truncated` 与裁剪前的完整计数。
 - `services/visual-check.ts` 复用切图服务把画板渲染为 PNG（有底板时不需要 Chromium），把实现截图与基线做逐像素对比，同时生成差异高亮图（差异像素红色叠加，差异包围盒与高差异区域画框），返回差异比例、差异包围盒、高差异区域与宽高比结果；`ok` 需要差异比例不超过阈值且宽高比一致。截图可以是 base64（最大 8 MB）或 URL：URL 复用 `checkTarget`/`fetchChecked` 的出站防护，私有地址受 `WEBHOOK_ALLOW_PRIVATE` 控制，只跟随同源跳转，流式读取最多 8 MB；`POST /api/v1/projects/:id/designs/:designId/verify` 单独放宽请求体上限以容纳 base64 截图，并限制画板与截图像素数量。
 - `services/verifications.ts` 把每次验证的基线、实现截图、差异高亮图和结果元数据保存到存储与 `verifications` 表（记录操作人、来源、提交/分支/标签），提供历史列表、详情与图片读取；页面、v1 API 与 MCP 共用同一服务。每个设计稿保留最近 50 条，项目彻底删除或设计稿删除时一并清理对应图片。项目页的「实现验证」对话框通过会话认证的 `/api/projects/:id/.../verifications` 路由调用同一服务，支持上传截图文件或填写 URL，并查看三张图片与历史。
-- `services/token-formats.ts` 把真实 token 导出为 DTCG、CSS 变量、Tailwind v3 配置、Tailwind v4 `@theme` 样式表或 JSON，支持团队级与项目级导出；`services/token-drift.ts` 解析仓库里的 token 文件（同样的五种格式）并按 token 名称与当前项目真实 token 对比，输出新增、删除、改值与最新导出内容。`services/components.ts` 的使用报告汇总已确认组件、使用来源、分组、代码映射、未映射组件、未关联 Code Map 与按使用次数加权的覆盖率。
+- `services/token-formats.ts` 把真实 token 导出为 DTCG、CSS 变量、Tailwind v3 配置、Tailwind v4 `@theme` 样式表或 JSON，支持团队级与项目级导出、项目 Token 别名（`services/token-aliases.ts` 按「类别+真实值」维护、项目内唯一）与统一前缀；`services/token-drift.ts` 解析仓库里的 token 文件（同样的五种格式）并按 token 名称与当前项目真实 token（含别名和前缀）对比，输出新增、删除、改值与最新导出内容。`services/components.ts` 的使用报告汇总已确认组件、使用来源、分组、代码映射、未映射组件、未关联 Code Map 与按使用次数加权的覆盖率，并支持按项目/设计稿限定范围。`examples/` 提供 React、Vue、Storybook 与 Token 文件接入示例。
 - 以上能力同时通过 v1 API 与 MCP 工具（`get_design_context`、`get_design_changes`、`render_design`、`compare_screenshot`、`list_verifications`、`get_verification`、`get_verification_image`、`export_design_tokens`、`check_token_drift`、`get_component_usage`）暴露；CI 集成示例见 `ci/verify-implementation.yml`（验证并评论 PR）与 `ci/token-drift.yml`（漂移检测并自动创建 PR）。
 
 ### 切图

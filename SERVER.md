@@ -41,6 +41,7 @@ SQLite（`better-sqlite3` 原生模块），文件默认在 `server/data/lantu.s
 | `design_search` | 每个设计稿一行搜索索引：设计稿/画板/图层名、文字和颜色；保存时增量更新 |
 | `webhook_deliveries` | Webhook 投递记录：事件、状态码、尝试次数、耗时、失败原因、原始请求体；项目保留最近 100 条 |
 | `verifications` | 实现验证记录：项目/设计稿/画板、操作人与来源、提交/分支/标签、差异结果、三张图片的存储键与大小；每个设计稿保留最近 50 条 |
+| `design_token_aliases` | 项目 Token 别名：规范 `token_key`（类别+真实值）、小写别名、更新人与时间；项目内别名唯一 |
 | `access_tokens` | 统一访问令牌：项目 PAT、账号级 PAT 或用户 OAuth Token、scope、过期时间、哈希和撤销状态 |
 
 查看数据：

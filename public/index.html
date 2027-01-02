@@ -1287,6 +1287,14 @@
             <div class="pj-res-summary" id="pjResSummary"></div>
             <div class="pj-res-tools">
               <input type="search" id="pjResSearch" placeholder="搜索颜色、字体、数值" aria-label="搜索资源">
+              <select id="pjResFormat" aria-label="导出 Token 格式">
+                <option value="css">CSS 变量</option>
+                <option value="dtcg">DTCG</option>
+                <option value="tailwind">Tailwind v3</option>
+                <option value="tailwind4">Tailwind v4</option>
+                <option value="json">JSON</option>
+              </select>
+              <button type="button" id="pjResExport">导出 Token</button>
               <button type="button" id="pjResCopyCss">复制 CSS 变量</button>
             </div>
           </div>

@@ -12846,7 +12846,8 @@ button.pj-check-board-head:hover {
   gap: 8px;
 }
 
-.pj-res-tools input {
+.pj-res-tools input,
+.pj-res-tools select {
   width: 190px;
   height: 30px;
   padding: 0 10px;
@@ -12855,6 +12856,11 @@ button.pj-check-board-head:hover {
   background: #fff;
   color: #2f2e3f;
   font-size: 12px;
+}
+
+.pj-res-tools select {
+  width: auto;
+  padding-right: 6px;
 }
 
 .pj-res-tools button {

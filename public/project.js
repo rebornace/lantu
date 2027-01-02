@@ -14826,6 +14826,27 @@
         copyText(window.DESIGN_TOKENS.tokensCss(resourceState.tokens), "CSS 变量已复制");
       });
     }
+    if ($("pjResExport")) {
+      $("pjResExport").addEventListener("click", async function () {
+        if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+          toast("连接服务端并登录后才能导出 Token");
+          return;
+        }
+        var format = ($("pjResFormat") && $("pjResFormat").value) || "css";
+        var names = { css: "lantu-tokens.css", dtcg: "lantu-tokens.dtcg.json", tailwind: "tailwind.config.cjs", tailwind4: "lantu-theme.css", json: "lantu-tokens.json" };
+        var button = this;
+        button.disabled = true;
+        try {
+          var blob = await window.YTCloud.exportProjectTokens(state.pid, format);
+          specTriggerDownload(blob, names[format] || ("lantu-tokens." + format));
+          toast("Token 已导出");
+        } catch (error) {
+          toast("导出失败：" + ((error && error.message) || error));
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
     if ($("pjDeliveryBtn")) $("pjDeliveryBtn").addEventListener("click", openDeliveryBoard);
     if ($("pjBoardClose")) $("pjBoardClose").addEventListener("click", closeDeliveryBoard);
     if ($("pjDeliveryBoard")) {

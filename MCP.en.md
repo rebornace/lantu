@@ -145,9 +145,11 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `list_verifications` | read | List a design's verification history newest first, filterable by board and paged, with results, commit metadata and image paths |
 | `get_verification` | read | Read one saved verification record, result and image paths |
 | `get_verification_image` | read | Read one verification image (`baseline`, `screenshot` or `diff`) as base64 PNG, up to 8 MB |
-| `export_design_tokens` | read | Export real design tokens as DTCG / CSS variables / Tailwind v3 / Tailwind v4 `@theme` / JSON, returning file name, MIME type and content; with `projectId` it exports only that project and project tokens work, without it an account-level token is needed |
-| `check_token_drift` | read | Token drift check: parse a repository token file (`dtcg` / `css` / `tailwind` / `tailwind4` / `json`) and compare it with the project's current real tokens, returning added, removed and changed tokens plus the fresh export |
-| `get_component_usage` | read | Component library coverage: confirmed components with usage sources and groups, mapped/unmapped counts, occurrence-weighted coverage and orphan code maps (needs an account-level token) |
+| `export_design_tokens` | read | Export real design tokens as DTCG / CSS variables / Tailwind v3 / Tailwind v4 `@theme` / JSON, returning file name, MIME type and content; with `projectId` it exports only that project, applies project aliases and project tokens work, without it an account-level token is needed; `prefix` prepends a common prefix to every name |
+| `list_token_aliases` | read | List a project's token aliases and current token inventory with canonical `tokenKey` values |
+| `set_token_aliases` | write | Create or remove project token aliases: `aliases` maps `tokenKey` to a lowercase alias, or `null`/empty string to remove; aliases are unique per project and cannot collide with generated numbered names |
+| `check_token_drift` | read | Token drift check: parse a repository token file (`dtcg` / `css` / `tailwind` / `tailwind4` / `json`) and compare it with the project's current real tokens (including project aliases and optional `prefix`), returning added, removed and changed tokens plus the fresh export |
+| `get_component_usage` | read | Component library coverage: confirmed components with usage sources and groups, mapped/unmapped counts, occurrence-weighted coverage and orphan code maps; scope it with `projectId` / `designId` (needs an account-level token) |
 | `list_comments` | read | Project comments: all of them, or only those with a status (open / resolved / approved) or on one design; at most the newest N |
 | `get_components` | read | Confirmed component list |
 | `list_files` | read | Original file list |
@@ -210,7 +212,7 @@ When a tool fails, the first text block is the error message and the second is J
 - Start with `get_design_context` (with a `maxTokens` budget) for a compact brief; call `get_design` / `get_delivery` only when specific details are needed.
 - After a design changes, read only the semantic delta with `get_design_changes` (text, colours, layers, tokens) instead of reloading the whole payload.
 - To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; it saves history that you can inspect with `list_verifications` and `get_verification_image`. CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly and use `ci/verify-implementation.yml` to comment on pull requests.
-- For design-system sync, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind v3/v4 / JSON), compare a repository file with `check_token_drift`, and check coverage with `get_component_usage`; see `ci/token-drift.yml` for the automatic PR example.
+- For design-system sync, manage project aliases with `list_token_aliases` / `set_token_aliases`, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind v3/v4 / JSON, optional `prefix`), compare a repository file with `check_token_drift`, and check scoped coverage with `get_component_usage`; see `ci/token-drift.yml` for the automatic PR example and `examples/` for frontend integration examples.
 
 ## Security notes
 

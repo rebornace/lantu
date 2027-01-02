@@ -1,12 +1,18 @@
-import { tokensCss, type DesignTokens, type TokenColor } from "./design-tokens";
+import type { DesignTokens, TokenColor, TokenType, TokenValue } from "./design-tokens";
 
-/* Design token exports for agents and codebases: W3C Design Tokens (DTCG), CSS variables, a Tailwind theme
-   extension and plain JSON. Names are deterministic: rank by real usage count, then value. */
+/* Design token exports for agents and codebases: W3C Design Tokens (DTCG), CSS variables, Tailwind v3 and v4
+   themes and plain JSON. Names are deterministic: rank by real usage count, then value, unless a project alias
+   or prefix overrides them. */
 
 export type TokenFormat = "dtcg" | "css" | "tailwind" | "tailwind4" | "json";
 
 export type TokenExportFailure = { status: number; code: string; message: string };
 export type TokenExportResult = ({ ok: true; value: TokenExport } | { ok: false; failure: TokenExportFailure });
+
+export interface TokenNamingOptions {
+  aliases?: Record<string, string>;
+  prefix?: string;
+}
 
 export interface TokenExport {
   format: TokenFormat;
@@ -16,6 +22,69 @@ export interface TokenExport {
   generatedAt: string;
   projects: Array<{ id: string; name: string; teamId: string }>;
   totals: DesignTokens["totals"];
+}
+
+interface NamingContext {
+  aliases: Record<string, string>;
+  prefix: string;
+}
+
+const PREFIX_PATTERN = /^[a-z][a-z0-9-]{0,23}$/;
+const ALIAS_PATTERN = /^[a-z](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
+const RESERVED_ALIASES = /^(?:(?:color|text|typography|radius|shadow)-\d+|lantu-(?:color|radius|shadow|text|font)-\d+)$/;
+
+export function normalizeTokenPrefix(raw: unknown): { ok: true; value: string } | { ok: false; message: string } {
+  const value = String(raw == null ? "" : raw).trim().toLowerCase();
+  if (!value) return { ok: true, value: "" };
+  if (!PREFIX_PATTERN.test(value) || value.includes("--")) {
+    return { ok: false, message: "prefix 只能由小写字母、数字和单个连字符组成，以字母开头，最长 24 个字符" };
+  }
+  return { ok: true, value };
+}
+
+export function normalizeTokenAlias(raw: unknown): { ok: true; value: string } | { ok: false; message: string } {
+  const value = String(raw == null ? "" : raw).trim().toLowerCase();
+  if (!value) return { ok: false, message: "别名不能为空" };
+  if (!ALIAS_PATTERN.test(value)) {
+    return { ok: false, message: "别名只能由小写字母、数字和单个连字符组成，以字母开头和结尾，最长 48 个字符" };
+  }
+  if (value.includes("--")) return { ok: false, message: "别名不能包含连续的连字符" };
+  if (RESERVED_ALIASES.test(value)) return { ok: false, message: "别名不能与自动生成的编号名冲突：" + value };
+  return { ok: true, value };
+}
+
+export function colorTokenKey(row: Pick<TokenColor, "hex" | "alpha">): string {
+  return "color:" + row.hex.toUpperCase() + "|" + row.alpha;
+}
+
+export function typographyTokenKey(row: Pick<TokenType, "family" | "size" | "weight" | "lineHeight" | "letterSpacing" | "color">): string {
+  return "typography:" + [row.family, row.size, row.weight, row.lineHeight, row.letterSpacing, row.color.toUpperCase()].join("|");
+}
+
+export function radiusTokenKey(row: Pick<TokenValue, "value">): string {
+  return "radius:" + row.value;
+}
+
+export function shadowTokenKey(row: Pick<TokenValue, "value">): string {
+  return "shadow:" + row.value;
+}
+
+function contextFor(options: TokenNamingOptions = {}): NamingContext {
+  const aliases: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(options.aliases || {})) {
+    const checked = normalizeTokenAlias(raw);
+    if (checked.ok) aliases[key] = checked.value;
+  }
+  const prefix = normalizeTokenPrefix(options.prefix);
+  return { aliases, prefix: prefix.ok ? prefix.value : "" };
+}
+
+function aliasOf(context: NamingContext, key: string): string {
+  return context.aliases[key] || "";
+}
+
+function prefixed(name: string, prefix: string): string {
+  return prefix ? prefix + "-" + name : name;
 }
 
 function pad(index: number): string {
@@ -121,11 +190,23 @@ function dtcgShadow(value: string): unknown {
   return shadows.length === 1 ? shadows[0] : shadows;
 }
 
-function compactTokens(tokens: DesignTokens) {
+function dtcgName(context: NamingContext, key: string, fallback: string): string {
+  return prefixed(aliasOf(context, key) || fallback, context.prefix);
+}
+
+function compactTokens(tokens: DesignTokens, context: NamingContext) {
+  const nameOf = (contextValue: NamingContext, key: string, fallback: string) =>
+    prefixed(aliasOf(contextValue, key) || fallback, contextValue.prefix);
   return {
     totals: tokens.totals,
-    colors: tokens.colors.map((row) => ({ hex: row.hex, alpha: row.alpha, count: row.count })),
-    typography: tokens.typography.map((row) => ({
+    colors: tokens.colors.map((row, index) => ({
+      name: nameOf(context, colorTokenKey(row), "color-" + (index + 1)),
+      hex: row.hex,
+      alpha: row.alpha,
+      count: row.count
+    })),
+    typography: tokens.typography.map((row, index) => ({
+      name: nameOf(context, typographyTokenKey(row), "text-" + (index + 1)),
       family: row.family,
       size: row.size,
       weight: row.weight,
@@ -134,15 +215,23 @@ function compactTokens(tokens: DesignTokens) {
       color: row.color,
       count: row.count
     })),
-    radii: tokens.radii.map((row) => ({ value: row.value, count: row.count })),
-    shadows: tokens.shadows.map((row) => ({ value: row.value, count: row.count }))
+    radii: tokens.radii.map((row, index) => ({
+      name: nameOf(context, radiusTokenKey(row), "radius-" + (index + 1)),
+      value: row.value,
+      count: row.count
+    })),
+    shadows: tokens.shadows.map((row, index) => ({
+      name: nameOf(context, shadowTokenKey(row), "shadow-" + (index + 1)),
+      value: row.value,
+      count: row.count
+    }))
   };
 }
 
-function dtcg(tokens: DesignTokens): string {
+function dtcg(tokens: DesignTokens, context: NamingContext): string {
   const color: Record<string, unknown> = {};
   tokens.colors.forEach((row, index) => {
-    color["color-" + pad(index)] = {
+    color[dtcgName(context, colorTokenKey(row), "color-" + pad(index))] = {
       $type: "color",
       $value: colorComponents(row.hex, row.alpha),
       $description: row.hex + " · used " + row.count + " times"
@@ -160,7 +249,7 @@ function dtcg(tokens: DesignTokens): string {
     if (row.letterSpacing) value.letterSpacing = { value: row.letterSpacing, unit: "px" } as DimensionValue;
     const parsedColor = parseCssColor(row.color);
     if (parsedColor) value.color = colorComponents(parsedColor.hex, parsedColor.alpha);
-    typography["text-" + pad(index)] = {
+    typography[dtcgName(context, typographyTokenKey(row), "text-" + pad(index))] = {
       $type: "typography",
       $value: value,
       $description: "used " + row.count + " times"
@@ -168,7 +257,7 @@ function dtcg(tokens: DesignTokens): string {
   });
   const radius: Record<string, unknown> = {};
   tokens.radii.forEach((row, index) => {
-    radius["radius-" + pad(index)] = {
+    radius[dtcgName(context, radiusTokenKey(row), "radius-" + pad(index))] = {
       $type: "dimension",
       $value: { value: parseFloat(row.value) || 0, unit: "px" } as DimensionValue,
       $description: row.value + " · used " + row.count + " times"
@@ -176,7 +265,7 @@ function dtcg(tokens: DesignTokens): string {
   });
   const shadow: Record<string, unknown> = {};
   tokens.shadows.forEach((row, index) => {
-    shadow["shadow-" + pad(index)] = {
+    shadow[dtcgName(context, shadowTokenKey(row), "shadow-" + pad(index))] = {
       $type: "shadow",
       $value: dtcgShadow(row.value),
       $description: "used " + row.count + " times",
@@ -186,24 +275,71 @@ function dtcg(tokens: DesignTokens): string {
   return JSON.stringify({ color, typography, radius, shadow }, null, 2) + "\n";
 }
 
-function tailwind(tokens: DesignTokens): string {
+function cssVariableName(context: NamingContext, key: string, category: string, fallbackIndex: number): string {
+  const alias = aliasOf(context, key);
+  const base = alias ? category + "-" + alias : category + "-" + fallbackIndex;
+  return "--" + prefixed(base, context.prefix);
+}
+
+function tokensCssStyled(tokens: DesignTokens, context: NamingContext): string {
+  const lines: string[] = [":root {"];
+  tokens.colors.forEach((color, index) => {
+    lines.push("  " + cssVariableName(context, colorTokenKey(color), "color", index + 1) + ": " + colorValue(color) + ";");
+  });
+  const families: string[] = [];
+  const sizes: number[] = [];
+  const weights: string[] = [];
+  const lineHeights: number[] = [];
+  tokens.typography.forEach((type) => {
+    if (families.indexOf(type.family) < 0) families.push(type.family);
+    if (sizes.indexOf(type.size) < 0) sizes.push(type.size);
+    if (weights.indexOf(type.weight) < 0) weights.push(type.weight);
+    if (type.lineHeight > 0 && lineHeights.indexOf(type.lineHeight) < 0) lineHeights.push(type.lineHeight);
+  });
+  families.forEach((family, index) => lines.push("  " + cssVariableName(context, "", "font-family", index + 1) + ': "' + family.replace(/"/g, "") + '";'));
+  sizes.forEach((size, index) => lines.push("  " + cssVariableName(context, "", "font-size", index + 1) + ": " + size + "px;"));
+  weights.forEach((weight, index) => lines.push("  " + cssVariableName(context, "", "font-weight", index + 1) + ": " + weight + ";"));
+  lineHeights.forEach((lineHeight, index) => lines.push("  " + cssVariableName(context, "", "line-height", index + 1) + ": " + lineHeight + "px;"));
+  tokens.radii.forEach((radius, index) => lines.push("  " + cssVariableName(context, radiusTokenKey(radius), "radius", index + 1) + ": " + radius.value + ";"));
+  tokens.shadows.forEach((shadowRow, index) => lines.push("  " + cssVariableName(context, shadowTokenKey(shadowRow), "shadow", index + 1) + ": " + shadowRow.value + ";"));
+  lines.push("}", "");
+  tokens.typography.forEach((type, index) => {
+    const alias = aliasOf(context, typographyTokenKey(type));
+    const suffix = prefixed(alias || String(index + 1), context.prefix);
+    lines.push(".text-" + suffix + " {");
+    lines.push('  font-family: "' + type.family.replace(/"/g, "") + '", "Noto Sans SC", sans-serif;');
+    lines.push("  font-size: " + type.size + "px;");
+    lines.push("  font-weight: " + type.weight + ";");
+    if (type.lineHeight > 0) lines.push("  line-height: " + type.lineHeight + "px;");
+    if (type.letterSpacing) lines.push("  letter-spacing: " + type.letterSpacing + "px;");
+    if (type.color) lines.push("  color: " + type.color + ";");
+    lines.push("}", "");
+  });
+  return lines.join("\n").trim() + "\n";
+}
+
+function tailwindKey(context: NamingContext, key: string, fallback: string): string {
+  return prefixed(aliasOf(context, key) || fallback, context.prefix);
+}
+
+function tailwind(tokens: DesignTokens, context: NamingContext): string {
   const colors: Record<string, string> = {};
-  tokens.colors.forEach((row, index) => { colors["lantu-color-" + (index + 1)] = colorValue(row); });
+  tokens.colors.forEach((row, index) => { colors[tailwindKey(context, colorTokenKey(row), "lantu-color-" + (index + 1))] = colorValue(row); });
   const radius: Record<string, string> = {};
-  tokens.radii.forEach((row, index) => { radius["lantu-radius-" + (index + 1)] = row.value; });
+  tokens.radii.forEach((row, index) => { radius[tailwindKey(context, radiusTokenKey(row), "lantu-radius-" + (index + 1))] = row.value; });
   const shadow: Record<string, string> = {};
-  tokens.shadows.forEach((row, index) => { shadow["lantu-shadow-" + (index + 1)] = row.value; });
+  tokens.shadows.forEach((row, index) => { shadow[tailwindKey(context, shadowTokenKey(row), "lantu-shadow-" + (index + 1))] = row.value; });
   const fontFamily: Record<string, string[]> = {};
   const families: string[] = [];
   tokens.typography.forEach((row) => { if (families.indexOf(row.family) < 0) families.push(row.family); });
-  families.forEach((family, index) => { fontFamily["lantu-font-" + (index + 1)] = [family]; });
+  families.forEach((family, index) => { fontFamily[prefixed("lantu-font-" + (index + 1), context.prefix)] = [family]; });
   const fontSize: Record<string, unknown> = {};
   tokens.typography.forEach((row, index) => {
     const options: Record<string, unknown> = {};
     if (row.lineHeight > 0) options.lineHeight = row.lineHeight + "px";
     if (row.letterSpacing) options.letterSpacing = row.letterSpacing + "px";
     if (row.weight) options.fontWeight = /^\d+$/.test(row.weight) ? Number(row.weight) : row.weight;
-    fontSize["lantu-text-" + (index + 1)] = Object.keys(options).length ? [row.size + "px", options] : row.size + "px";
+    fontSize[tailwindKey(context, typographyTokenKey(row), "lantu-text-" + (index + 1))] = Object.keys(options).length ? [row.size + "px", options] : row.size + "px";
   });
   return [
     "/** @type {import('tailwindcss').Config} */",
@@ -222,24 +358,24 @@ function tailwind(tokens: DesignTokens): string {
   ].join("\n");
 }
 
-function tailwind4(tokens: DesignTokens): string {
+function tailwind4(tokens: DesignTokens, context: NamingContext): string {
   const lines: string[] = ["@theme {"];
   tokens.colors.forEach((row, index) => {
-    lines.push("  --color-lantu-color-" + (index + 1) + ": " + colorValue(row) + ";");
+    lines.push("  --color-" + tailwindKey(context, colorTokenKey(row), "lantu-color-" + (index + 1)) + ": " + colorValue(row) + ";");
   });
   tokens.radii.forEach((row, index) => {
-    lines.push("  --radius-lantu-radius-" + (index + 1) + ": " + row.value + ";");
+    lines.push("  --radius-" + tailwindKey(context, radiusTokenKey(row), "lantu-radius-" + (index + 1)) + ": " + row.value + ";");
   });
   tokens.shadows.forEach((row, index) => {
-    lines.push("  --shadow-lantu-shadow-" + (index + 1) + ": " + row.value + ";");
+    lines.push("  --shadow-" + tailwindKey(context, shadowTokenKey(row), "lantu-shadow-" + (index + 1)) + ": " + row.value + ";");
   });
   const families: string[] = [];
   tokens.typography.forEach((row) => { if (families.indexOf(row.family) < 0) families.push(row.family); });
   families.forEach((family, index) => {
-    lines.push('  --font-lantu-font-' + (index + 1) + ': "' + family.replace(/"/g, "") + '";');
+    lines.push('  --font-' + prefixed("lantu-font-" + (index + 1), context.prefix) + ': "' + family.replace(/"/g, "") + '";');
   });
   tokens.typography.forEach((row, index) => {
-    const key = "--text-lantu-text-" + (index + 1);
+    const key = "--text-" + tailwindKey(context, typographyTokenKey(row), "lantu-text-" + (index + 1));
     lines.push("  " + key + ": " + row.size + "px;");
     if (row.lineHeight > 0) lines.push("  " + key + "--line-height: " + row.lineHeight + "px;");
     if (row.weight) lines.push("  " + key + "--font-weight: " + row.weight + ";");
@@ -249,11 +385,20 @@ function tailwind4(tokens: DesignTokens): string {
   return lines.join("\n");
 }
 
-export function formatDesignTokens(tokens: DesignTokens, rawFormat: unknown, projects: Array<{ id: string; name: string; teamId: string }>, generatedAt: string): TokenExportResult {
+export function formatDesignTokens(
+  tokens: DesignTokens,
+  rawFormat: unknown,
+  projects: Array<{ id: string; name: string; teamId: string }>,
+  generatedAt: string,
+  naming: TokenNamingOptions = {}
+): TokenExportResult {
   const format = String(rawFormat || "dtcg").toLowerCase();
   if (format !== "dtcg" && format !== "css" && format !== "tailwind" && format !== "tailwind4" && format !== "json") {
     return { ok: false, failure: { status: 400, code: "bad_format", message: "format 只能是 dtcg、css、tailwind、tailwind4 或 json" } };
   }
+  const prefix = normalizeTokenPrefix(naming.prefix);
+  if (!prefix.ok) return { ok: false, failure: { status: 400, code: "bad_prefix", message: prefix.message } };
+  const context = contextFor(naming);
   const files: Record<TokenFormat, { fileName: string; mime: string }> = {
     dtcg: { fileName: "lantu-tokens.dtcg.json", mime: "application/json" },
     css: { fileName: "lantu-tokens.css", mime: "text/css" },
@@ -262,14 +407,14 @@ export function formatDesignTokens(tokens: DesignTokens, rawFormat: unknown, pro
     json: { fileName: "lantu-tokens.json", mime: "application/json" }
   };
   const content = format === "dtcg"
-    ? dtcg(tokens)
+    ? dtcg(tokens, context)
     : format === "css"
-      ? tokensCss(tokens)
+      ? tokensCssStyled(tokens, context)
       : format === "tailwind"
-        ? tailwind(tokens)
+        ? tailwind(tokens, context)
         : format === "tailwind4"
-          ? tailwind4(tokens)
-          : JSON.stringify(compactTokens(tokens), null, 2) + "\n";
+          ? tailwind4(tokens, context)
+          : JSON.stringify(compactTokens(tokens, context), null, 2) + "\n";
   return {
     ok: true,
     value: {

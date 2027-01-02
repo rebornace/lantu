@@ -5,6 +5,7 @@ import type { Context } from "../context";
 import type { ProjectRow } from "../types";
 import { parseProjectCanvas } from "../services/projects";
 import { VISUAL_MAX_IMAGE_BYTES } from "../services/visual-check";
+import { formatDesignTokens } from "../services/token-formats";
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, components, files, comments, shares, events, slices, renderer, teams } = ctx;
@@ -830,6 +831,29 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const result = await ctx.verificationService.get(found.project.id, decodeURIComponent(req.params.verificationId));
     if (!result.ok) return verificationFailure(reply, result.failure);
     return reply.header("cache-control", "no-store").send({ verification: result.value });
+  });
+
+  /* The page's token export uses the same service as the v1 API, with project aliases and prefix. */
+  app.get<{ Params: { id: string }; Querystring: { format?: string; prefix?: string; download?: string } }>("/api/projects/:id/design-tokens/export", async (req, reply) => {
+    const user = await currentUser(req);
+    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+    const found = await projectFor(user.id, req.params.id, "read");
+    if (!found.project) return projectFailure(reply, found.status);
+    const resources = await ctx.resourceService.forUser(user.id, "", found.project.id);
+    const aliases = await ctx.tokenAliasService.mapForProject(found.project.id);
+    const result = formatDesignTokens(resources.tokens, req.query.format || "dtcg", resources.projects, resources.generatedAt, {
+      aliases,
+      prefix: req.query.prefix
+    });
+    if (!result.ok) return verificationFailure(reply, result.failure);
+    if (String(req.query.download || "") === "1") {
+      return reply
+        .header("content-type", result.value.mime + "; charset=utf-8")
+        .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(result.value.fileName))
+        .header("cache-control", "no-store")
+        .send(result.value.content);
+    }
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   app.get<{ Params: { id: string; verificationId: string; kind: string }; Querystring: { as?: string } }>(

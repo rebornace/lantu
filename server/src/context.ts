@@ -13,6 +13,7 @@ import { tokensRepo } from "./repositories/tokens";
 import { webhooksRepo } from "./repositories/webhooks";
 import { oauthClientsRepo } from "./repositories/oauth";
 import { verificationsRepo } from "./repositories/verifications";
+import { tokenAliasesRepo } from "./repositories/token-aliases";
 import { createNotifier } from "./services/notifier";
 import { createSliceService } from "./services/slices";
 import { createRenderer } from "./services/renderer";
@@ -37,6 +38,7 @@ import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
 import { createAgentContextService, type AgentContextService } from "./services/agent-context";
 import { createVisualCheckService, type VisualCheckService } from "./services/visual-check";
 import { createVerificationService, type VerificationService } from "./services/verifications";
+import { createTokenAliasService, type TokenAliasService } from "./services/token-aliases";
 
 export interface Context {
   config: Config;
@@ -80,6 +82,8 @@ export interface Context {
   visualCheckService: VisualCheckService;
   verifications: ReturnType<typeof verificationsRepo>;
   verificationService: VerificationService;
+  tokenAliases: ReturnType<typeof tokenAliasesRepo>;
+  tokenAliasService: TokenAliasService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -96,6 +100,7 @@ export async function createContext(): Promise<Context> {
   const notifications = notificationsRepo(db);
   const designs = designsRepo(db);
   const verifications = verificationsRepo(db);
+  const tokenAliases = tokenAliasesRepo(db);
   const components = componentsRepo(db);
   const renderer = createRenderer({ port: config.port });
   const storage = createStorage(config.storage);
@@ -158,6 +163,7 @@ export async function createContext(): Promise<Context> {
   const agentContextService = createAgentContextService({ designs, comments });
   const visualCheckService = createVisualCheckService({ designs, slices });
   const verificationService = createVerificationService({ designs, visualCheckService, repo: verifications, storage, uploads });
+  const tokenAliasService = createTokenAliasService({ repo: tokenAliases, events });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
   const shareService = createShareService({ projects, shares, files, comments, designs, storage, events });
@@ -174,6 +180,7 @@ export async function createContext(): Promise<Context> {
     files,
     designs,
     verifications,
+    tokenAliases,
     components,
     comments,
     shares,
@@ -203,6 +210,7 @@ export async function createContext(): Promise<Context> {
     agentContextService,
     visualCheckService,
     verificationService,
+    tokenAliasService,
     slices,
     renderer,
     notifier,

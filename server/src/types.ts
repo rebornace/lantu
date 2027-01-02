@@ -143,6 +143,7 @@ export interface Database {
   webhooks: WebhookRow;
   webhook_deliveries: WebhookDeliveryRow;
   verifications: VerificationRow;
+  design_token_aliases: DesignTokenAliasRow;
   component_snapshots: ComponentSnapshotRow;
   component_feedback: ComponentFeedbackRow;
   component_shared_confirmations: ComponentSharedConfirmationRow;
@@ -377,6 +378,14 @@ export interface VerificationRow {
   screenshot_bytes: number;
   baseline_bytes: number;
   diff_bytes: number;
+}
+
+export interface DesignTokenAliasRow {
+  project_id: string;
+  token_key: string;
+  alias: string;
+  updated_by: string | null;
+  updated_at: string;
 }
 
 export interface AccessTokenRow {

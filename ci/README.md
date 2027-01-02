@@ -158,9 +158,10 @@ Pipeline 会执行 `lantu pull`，检查 manifest，并归档 `design-export/**`
 |---|---|---|
 | `format` | `css` | `dtcg`、`css`、`tailwind`、`tailwind4` 或 `json` |
 | `token_path` | `lantu-tokens.css` | 仓库里的 token 文件路径 |
+| `prefix` | 空 | 可选统一前缀（如 `ds`），导出与漂移检测会同时使用 |
 | `branch` | `lantu/design-tokens` | 自动创建的 PR 分支 |
 
-工作流调用 `GET /api/v1/projects/:id/design-tokens/export`（项目 Token 即可）获取当前 token，再用 `POST /api/v1/projects/:id/design-tokens/drift` 对比仓库旧文件，输出新增 / 删除 / 改值报告；如果文件有变化，会强制更新 `lantu/design-tokens` 分支并创建或更新 PR。没有变化时不创建 PR，仍上传 `lantu-token-drift.json` / `.md` artifact。需要给 `GITHUB_TOKEN` 写 Contents 和 Pull requests 的权限（工作流已声明）。可以在工作流里取消注释 `schedule` 定时检查。
+工作流调用 `GET /api/v1/projects/:id/design-tokens/export`（项目 Token 即可，自动应用项目别名）获取当前 token，再用 `POST /api/v1/projects/:id/design-tokens/drift` 对比仓库旧文件，输出新增 / 删除 / 改值报告；如果文件有变化，会强制更新 `lantu/design-tokens` 分支并创建或更新 PR。没有变化时不创建 PR，仍上传 `lantu-token-drift.json` / `.md` artifact。需要给 `GITHUB_TOKEN` 写 Contents 和 Pull requests 的权限（工作流已声明）。可以在工作流里取消注释 `schedule` 定时检查。
 
 也可以手动导出某个项目的 token（可用项目 Token，`format` 支持 `dtcg`、`css`、`tailwind`、`tailwind4`、`json`）：
 

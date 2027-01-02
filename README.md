@@ -35,7 +35,7 @@
 - **代码工作台**：整页与图层代码生成，支持 HTML/CSS、Vue 3、React、Tailwind，以及 Objective-C、Swift、Android XML、Jetpack Compose、Flutter 等移动端目标；输出设计令牌，支持组件到代码组件的映射（Code Connect）。
 - **资源与组件**：项目/团队资源库汇总真实颜色、字体、圆角和阴影；组件候选库从现有设计稿挖掘组件，支持确认、合并、忽略和导出。
 - **Agent 上下文与实现验证**：按 token 预算返回精简设计上下文，对历史版本与当前设计做语义 diff；把画板渲染为 PNG，并把实现截图与画板做像素对比，返回差异比例、区域和宽高比检查。项目页内置「实现验证」面板，可上传或填写截图地址、查看基线/截图/差异高亮图与历史记录；GitHub Action 可自动在 PR 评论结果。全部由确定性规则完成，不调用模型。
-- **设计系统 ↔ 代码**：把真实设计 token 导出为 DTCG、CSS 变量、Tailwind v3/v4 主题或 JSON，支持团队级与项目级导出；Token 漂移检测对比仓库里的 token 文件并输出新增/删除/改值，GitHub Action 可自动更新并创建 PR；组件覆盖率报告汇总已确认组件、使用来源、分组、代码映射和按使用次数加权的覆盖率。
+- **设计系统 ↔ 代码**：把真实设计 token 导出为 DTCG、CSS 变量、Tailwind v3/v4 主题或 JSON，支持团队级与项目级导出、项目 Token 别名与统一前缀；团队资源库可直接导出各格式，Token 漂移检测对比仓库里的 token 文件并输出新增/删除/改值，GitHub Action 可自动更新并创建 PR；组件覆盖率报告汇总已确认组件、使用来源、分组、代码映射和按使用次数加权的覆盖率，并可按项目或设计稿过滤。React、Vue 与 Storybook 接入示例见 [examples/](examples/README.md)。
 - **自动化接口**：项目级和账号级 API Token、命令行工具、v1 OpenAPI、MCP（本地 stdio 与远程 `/mcp`，支持 OAuth 2.1 / Bearer 和按权限读写工具）、切图 API、Webhook（通用 JSON + HMAC、飞书/企微/钉钉）、Figma 插件、Adobe XD 插件（仍在验证）以及 GitHub Actions / Jenkins 集成示例。
 
 ### 部署与运维
@@ -88,6 +88,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | [figma-plugin/README.md](figma-plugin/README.md) | Figma 插件安装与使用 |
 | [xd-plugin/README.md](xd-plugin/README.md) | Adobe XD 插件安装与使用 |
 | [ci/README.md](ci/README.md) | GitHub Actions / Jenkins 集成示例 |
+| [examples/README.md](examples/README.md) | React、Vue、Storybook 与 Token 文件接入示例 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献指南、开发环境与测试 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告方式与安全范围 |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志 |

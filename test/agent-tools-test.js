@@ -338,6 +338,8 @@ function textLayer(name, content, color) {
       }
     }) : null;
     const usageAfter = await request("GET", "/api/v1/components/usage", accountToken);
+    const usageScoped = await request("GET", "/api/v1/components/usage?projectId=agent-proj&designId=agent-components", accountToken);
+    const usageMissing = await request("GET", "/api/v1/components/usage?projectId=agent-proj&designId=missing-design", accountToken);
     results.components = {
       candidate: candidate && { key: candidate.key, hash: candidate.structureHash, confirmed: candidate.confirmed },
       confirm: confirm && confirm.status,
@@ -346,7 +348,17 @@ function textLayer(name, content, color) {
       mapSaved: mapSaved && mapSaved.status,
       after: usageAfter.json && usageAfter.json.summary,
       groups: usageAfter.json && usageAfter.json.groups,
-      first: usageAfter.json && usageAfter.json.components && usageAfter.json.components[0]
+      first: usageAfter.json && usageAfter.json.components && usageAfter.json.components[0],
+      scoped: {
+        status: usageScoped.status,
+        summary: usageScoped.json && usageScoped.json.summary,
+        filters: usageScoped.json && usageScoped.json.filters
+      },
+      missingScope: {
+        status: usageMissing.status,
+        summary: usageMissing.json && usageMissing.json.summary,
+        filters: usageMissing.json && usageMissing.json.filters
+      }
     };
 
     /* ---- MCP tools ---- */
@@ -356,6 +368,7 @@ function textLayer(name, content, color) {
     const mcpCompare = await mcpTool(accountToken, "compare_screenshot", { designId: "demo-design", screenshotBase64: greenPng.toString("base64") });
     const mcpTokens = await mcpTool(accountToken, "export_design_tokens", { format: "css" });
     const mcpUsage = await mcpTool(accountToken, "get_component_usage", {});
+    const mcpUsageScoped = await mcpTool(accountToken, "get_component_usage", { projectId: "agent-proj", designId: "agent-components" });
     const mcpHistory = await mcpTool(accountToken, "list_verifications", { designId: "demo-design", limit: 2 });
     const mcpVerification = sameId ? await mcpTool(accountToken, "get_verification", { verificationId: sameId }) : null;
     const mcpDiff = sameId ? await mcpTool(accountToken, "get_verification_image", { verificationId: sameId, kind: "diff" }) : null;
@@ -367,6 +380,10 @@ function textLayer(name, content, color) {
       compare: mcpCompare.isError ? mcpCompare.text : mcpCompare.data && mcpCompare.data,
       tokens: mcpTokens.isError ? mcpTokens.text : { format: mcpTokens.data && mcpTokens.data.format, hasColor: String(mcpTokens.data && mcpTokens.data.content || "").includes("--color-1:") },
       usage: mcpUsage.isError ? mcpUsage.text : mcpUsage.data && mcpUsage.data.summary,
+      usageScoped: mcpUsageScoped.isError ? mcpUsageScoped.text : {
+        summary: mcpUsageScoped.data && mcpUsageScoped.data.summary,
+        filters: mcpUsageScoped.data && mcpUsageScoped.data.filters
+      },
       history: mcpHistory.isError ? mcpHistory.text : {
         count: mcpHistory.data && mcpHistory.data.verifications && mcpHistory.data.verifications.length,
         total: mcpHistory.data && mcpHistory.data.total
@@ -468,13 +485,24 @@ function textLayer(name, content, color) {
         results.components.first.codeMap.componentName === "Button" &&
         results.components.first.sourceCount >= 1 && results.components.first.sources.length >= 1 &&
         results.components.first.sources[0].designId === "agent-components" &&
-        results.components.first.group && results.components.first.group.name === "按钮组",
+        results.components.first.group && results.components.first.group.name === "按钮组" &&
+        results.components.scoped.status === 200 && results.components.scoped.summary &&
+        results.components.scoped.summary.candidates >= 1 && results.components.scoped.summary.mapped >= 1 &&
+        results.components.scoped.filters && results.components.scoped.filters.projectId === "agent-proj" &&
+        results.components.scoped.filters.designId === "agent-components" &&
+        results.components.missingScope.status === 200 && results.components.missingScope.summary &&
+        results.components.missingScope.summary.candidates === 0 && results.components.missingScope.summary.confirmed === 0 &&
+        results.components.missingScope.summary.mapped === 0 && results.components.missingScope.summary.coverage === 0 &&
+        results.components.missingScope.filters && results.components.missingScope.filters.designId === "missing-design",
       mcpTools: results.mcp.context === "demo-design" && results.mcp.changes === true &&
         results.mcp.render && results.mcp.render.width === 40 && results.mcp.render.bytes > 100 &&
         results.mcp.compare && results.mcp.compare.ok === false && results.mcp.compare.diffRatio >= 0.99 &&
         results.mcp.compare.id && results.mcp.compare.images && results.mcp.compare.images.diff &&
         results.mcp.tokens && results.mcp.tokens.format === "css" && results.mcp.tokens.hasColor === true &&
         results.mcp.usage && results.mcp.usage.mapped >= 1 && results.mcp.usage.unmapped === 0 &&
+        results.mcp.usageScoped && results.mcp.usageScoped.summary && results.mcp.usageScoped.summary.mapped >= 1 &&
+        results.mcp.usageScoped.filters && results.mcp.usageScoped.filters.projectId === "agent-proj" &&
+        results.mcp.usageScoped.filters.designId === "agent-components" &&
         results.mcp.history && results.mcp.history.count === 2 && results.mcp.history.total >= 5 &&
         results.mcp.verification && results.mcp.verification.id === results.verify.sameId && results.mcp.verification.ok === true &&
         results.mcp.diff && results.mcp.diff.mime === "image/png" && results.mcp.diff.prefix === "iVBORw0K" &&

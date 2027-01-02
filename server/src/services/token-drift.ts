@@ -1,4 +1,4 @@
-import { formatDesignTokens, parseCssColor, type TokenExport, type TokenFormat } from "./token-formats";
+import { formatDesignTokens, parseCssColor, type TokenExport, type TokenFormat, type TokenNamingOptions } from "./token-formats";
 import type { DesignTokens } from "./design-tokens";
 
 /* Token drift: compare a token file already in a repository with what the project's designs currently produce.
@@ -177,11 +177,14 @@ function parseCss(content: string, map: Snapshot): string | null {
   const vars = parseCssVariables(content);
   if (!vars.size && !/\.text-\d+\s*\{/.test(content)) return "没有找到 CSS 变量或文字样式";
   for (const [name, value] of vars) {
-    if (/^color-\d+$/.test(name)) add(map, "color", "--" + name, normalizeColor(value));
-    else if (/^radius-\d+$/.test(name)) add(map, "radius", "--" + name, dimension(value));
-    else if (/^shadow-\d+$/.test(name)) add(map, "shadow", "--" + name, shadow(value));
+    const colorMatch = /^(?:[a-z0-9]+-)*color-(.+)$/.exec(name);
+    const radiusMatch = /^(?:[a-z0-9]+-)*radius-(.+)$/.exec(name);
+    const shadowMatch = /^(?:[a-z0-9]+-)*shadow-(.+)$/.exec(name);
+    if (colorMatch) add(map, "color", "--" + name, normalizeColor(value));
+    else if (radiusMatch) add(map, "radius", "--" + name, dimension(value));
+    else if (shadowMatch) add(map, "shadow", "--" + name, shadow(value));
   }
-  const classRe = /\.text-(\d+)\s*\{([^}]*)\}/g;
+  const classRe = /\.text-([a-z0-9-]+)\s*\{([^}]*)\}/g;
   let match: RegExpExecArray | null;
   while ((match = classRe.exec(content))) {
     add(map, "typography", "text-" + match[1], typographyCss(parseDeclarations(match[2])));
@@ -316,10 +319,13 @@ function parseJson(content: string, map: Snapshot): string | null {
     if (!Array.isArray(list)) continue;
     list.forEach((row, index) => {
       found = true;
-      if (category === "color") add(map, category, "color-" + (index + 1), normalizeColor(row));
-      else if (category === "typography") add(map, category, "text-" + (index + 1), typographyJson(row));
-      else if (category === "radius") add(map, category, "radius-" + (index + 1), dimension((row as any) && (row as any).value));
-      else add(map, category, "shadow-" + (index + 1), shadow((row as any) && (row as any).value));
+      const recordRow = row && typeof row === "object" ? row as Record<string, unknown> : {};
+      const fallback = (category === "color" ? "color-" : category === "typography" ? "text-" : category === "radius" ? "radius-" : "shadow-") + (index + 1);
+      const name = typeof recordRow.name === "string" && recordRow.name.trim() ? recordRow.name.trim() : fallback;
+      if (category === "color") add(map, category, name, normalizeColor(row));
+      else if (category === "typography") add(map, category, name, typographyJson(row));
+      else if (category === "radius") add(map, category, name, dimension(recordRow.value));
+      else add(map, category, name, shadow(recordRow.value));
     });
   }
   if (!found) return "没有找到 colors / typography / radii / shadows 数组";
@@ -346,7 +352,8 @@ export function checkTokenDrift(
   rawFormat: unknown,
   baselineContent: unknown,
   projects: Array<{ id: string; name: string; teamId: string }>,
-  generatedAt: string
+  generatedAt: string,
+  naming: TokenNamingOptions = {}
 ): TokenDriftResult {
   const format = String(rawFormat || "dtcg").toLowerCase() as TokenFormat;
   if (["dtcg", "css", "tailwind", "tailwind4", "json"].indexOf(format) < 0) {
@@ -355,7 +362,7 @@ export function checkTokenDrift(
   const content = typeof baselineContent === "string" ? baselineContent : "";
   if (!content.trim()) return refused(400, "bad_content", "请提供仓库里的 token 文件内容");
   if (content.length > 5 * 1024 * 1024) return refused(413, "too_large", "token 文件超过 5 MB");
-  const currentExport = formatDesignTokens(tokens, format, projects, generatedAt);
+  const currentExport = formatDesignTokens(tokens, format, projects, generatedAt, naming);
   if (!currentExport.ok) return currentExport;
   const baseline = parseSnapshot(format, content);
   if ("error" in baseline) return refused(400, "bad_content", "无法解析 token 文件：" + baseline.error);

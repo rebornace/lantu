@@ -1098,6 +1098,15 @@
     if (typeof fn === "function") state.listeners.push(fn);
   }
 
+  async function exportProjectTokens(projectId, format, prefix) {
+    if (!state.online) throw new Error("连接服务端并登录后才能导出 Token");
+    var query = new URLSearchParams();
+    query.set("format", format || "css");
+    query.set("download", "1");
+    if (prefix) query.set("prefix", String(prefix));
+    return requestBlob("/api/projects/" + encodeURIComponent(projectId) + "/design-tokens/export?" + query.toString());
+  }
+
   /* Implementation verification in the project page: the legacy page routes use the
      signed-in session and the same service as the v1 API. Images are fetched as blobs
      so the Authorization header works even when the session lives in localStorage. */
@@ -1181,6 +1190,7 @@
     listVerifications: listVerifications,
     getVerification: getVerification,
     verificationImage: verificationImage,
+    exportProjectTokens: exportProjectTokens,
     openEvents: openEvents,
     closeEvents: closeEvents,
     eventsState: eventsState,

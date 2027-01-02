@@ -741,27 +741,59 @@ const TOOLS = [
   {
     name: "export_design_tokens",
     title: "Export design tokens",
-    description: "Export real design tokens as W3C Design Tokens (dtcg), CSS variables, a Tailwind v3 config (tailwind), a Tailwind v4 @theme stylesheet (tailwind4) or plain JSON. With projectId it exports only that project (project tokens work); without it, it exports all accessible projects and needs an account-level token.",
+    description: "Export real design tokens as W3C Design Tokens (dtcg), CSS variables, a Tailwind v3 config (tailwind), a Tailwind v4 @theme stylesheet (tailwind4) or plain JSON. With projectId it exports only that project, applies the project's token aliases and works with project tokens; without it, it exports all accessible projects and needs an account-level token. An optional prefix is prepended to every token name.",
     inputSchema: {
       type: "object",
       properties: {
         format: { type: "string", enum: ["dtcg", "css", "tailwind", "tailwind4", "json"], description: "Output format; default dtcg." },
         teamId: { type: "string", description: "Only this team's projects; leave out for all accessible projects." },
-        projectId: { type: "string", description: "Only this project; defaults to the token's project when one is set." }
+        projectId: { type: "string", description: "Only this project; defaults to the token's project when one is set. Applies project token aliases." },
+        prefix: { type: "string", description: "Optional lowercase prefix prepended to every token name, e.g. ds -> ds-color-1." }
       }
     },
     annotations: { readOnlyHint: true }
   },
   {
+    name: "list_token_aliases",
+    title: "List token aliases",
+    description: "List a project's custom design token aliases together with the current token inventory and canonical token keys. Needs read scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "set_token_aliases",
+    title: "Set token aliases",
+    description: "Create, update or remove custom names for a project's design tokens. Pass an object mapping canonical token keys (from list_token_aliases) to aliases; use null or an empty string to remove an alias. Aliases are lowercase and unique per project. Needs write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        aliases: {
+          type: "object",
+          additionalProperties: { type: ["string", "null"] },
+          description: "Map of tokenKey to alias (or null/empty to remove)."
+        }
+      },
+      required: ["aliases"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
     name: "check_token_drift",
     title: "Check design token drift",
-    description: "Compare a token file already in a repository with the project's current real tokens. Parses dtcg, css, tailwind, tailwind4 or json and reports added, removed and changed tokens plus the freshly generated file content.",
+    description: "Compare a token file already in a repository with the project's current real tokens, applying the project's aliases and optional prefix. Parses dtcg, css, tailwind, tailwind4 or json and reports added, removed and changed tokens plus the freshly generated file content.",
     inputSchema: {
       type: "object",
       properties: {
         projectId: { type: "string", description: "Project id; defaults to the token's project." },
         format: { type: "string", enum: ["dtcg", "css", "tailwind", "tailwind4", "json"], description: "Format of the repository token file; default dtcg." },
-        content: { type: "string", description: "The repository token file content to compare (up to 5 MB)." }
+        content: { type: "string", description: "The repository token file content to compare (up to 5 MB)." },
+        prefix: { type: "string", description: "Optional token name prefix; must match the prefix used when the repository file was generated." }
       },
       required: ["content"]
     },
@@ -770,11 +802,13 @@ const TOOLS = [
   {
     name: "get_component_usage",
     title: "Get component usage and coverage",
-    description: "Team component library coverage against code maps: confirmed components, mapped/unmapped counts, orphan code maps, and each confirmed component's usage across designs and projects. Needs an account-level token.",
+    description: "Component library coverage against code maps: confirmed components with their usage sources and groups, mapped/unmapped counts, occurrence coverage, orphan code maps and group coverage. Optionally scope the report to one project or design. Needs an account-level token.",
     inputSchema: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." }
+        teamId: { type: "string", description: "Only this team's library; leave out for all accessible teams." },
+        projectId: { type: "string", description: "Only this project's designs and components." },
+        designId: { type: "string", description: "Only this design's components (combine with projectId when design ids may repeat)." }
       }
     },
     annotations: { readOnlyHint: true }
@@ -2087,6 +2121,7 @@ async function callTool(api, name, args) {
   if (name === "export_design_tokens") {
     const query = new URLSearchParams();
     if (input.format !== undefined) query.set("format", String(input.format));
+    if (input.prefix !== undefined && input.prefix !== null && input.prefix !== "") query.set("prefix", String(input.prefix));
     const projectId = String(input.projectId || api.defaultProject || "").trim();
     if (projectId) {
       const text = query.toString();
@@ -2096,17 +2131,31 @@ async function callTool(api, name, args) {
     const text = query.toString();
     return api.request("/api/v1/resources/export" + (text ? "?" + text : ""));
   }
+  if (name === "list_token_aliases") {
+    const projectId = await resolveProjectId(api, input);
+    return api.request(projectPrefix(projectId) + "/design-tokens/aliases");
+  }
+  if (name === "set_token_aliases") {
+    const projectId = await resolveProjectId(api, input);
+    if (!input.aliases || typeof input.aliases !== "object" || Array.isArray(input.aliases)) {
+      throw new Error("aliases must be an object mapping token keys to aliases");
+    }
+    return api.request(projectPrefix(projectId) + "/design-tokens/aliases", { method: "PUT", body: { aliases: input.aliases } });
+  }
   if (name === "check_token_drift") {
     const projectId = await resolveProjectId(api, input);
     const body = {
       format: input.format === undefined ? "dtcg" : String(input.format),
       content: String(input.content == null ? "" : input.content)
     };
+    if (input.prefix !== undefined && input.prefix !== null && input.prefix !== "") body.prefix = String(input.prefix);
     return api.request(projectPrefix(projectId) + "/design-tokens/drift", { method: "POST", body });
   }
   if (name === "get_component_usage") {
     const query = new URLSearchParams();
-    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    for (const key of ["teamId", "projectId", "designId"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") query.set(key, String(input[key]));
+    }
     const text = query.toString();
     return api.request("/api/v1/components/usage" + (text ? "?" + text : ""));
   }
@@ -2471,7 +2520,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verifies an implementation against a board and saves history (list_verifications, get_verification, get_verification_image), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verifies an implementation against a board and saves history (list_verifications, get_verification, get_verification_image), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, list_token_aliases and set_token_aliases manage custom token names, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

@@ -158,11 +158,13 @@ export function apiWorkspaceRoutes(app: FastifyInstance, ctx: Context, shared: A
     return reply.send(await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim()));
   });
 
-  app.get<{ Querystring: { teamId?: string; format?: string; download?: string } }>("/api/v1/resources/export", async (req, reply) => {
+  app.get<{ Querystring: { teamId?: string; format?: string; download?: string; prefix?: string } }>("/api/v1/resources/export", async (req, reply) => {
     const token = await personToken(req, reply);
     if (!token) return;
     const resources = await ctx.resourceService.forUser(token.user_id, String(req.query.teamId || "").trim());
-    const result = formatDesignTokens(resources.tokens, req.query.format || "dtcg", resources.projects, resources.generatedAt);
+    const result = formatDesignTokens(resources.tokens, req.query.format || "dtcg", resources.projects, resources.generatedAt, {
+      prefix: req.query.prefix
+    });
     if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
     if (String(req.query.download || "") === "1") {
       return reply

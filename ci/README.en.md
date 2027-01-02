@@ -158,9 +158,10 @@ Manual runs accept `design`, `preview_url`, `board` and `pr`; `board` defaults t
 |---|---|---|
 | `format` | `css` | `dtcg`, `css`, `tailwind`, `tailwind4` or `json` |
 | `token_path` | `lantu-tokens.css` | token file path in the repo |
+| `prefix` | empty | optional common prefix (e.g. `ds`) used by both export and drift checks |
 | `branch` | `lantu/design-tokens` | branch used for the update PR |
 
-The workflow calls `GET /api/v1/projects/:id/design-tokens/export` (a project token works) for current tokens, then `POST /api/v1/projects/:id/design-tokens/drift` to compare the old repository file and report added / removed / changed tokens. When the file changes it force-updates the `lantu/design-tokens` branch and opens or updates a pull request; with no drift it creates no PR but still uploads the `lantu-token-drift.json` / `.md` artifacts. `GITHUB_TOKEN` needs Contents and Pull requests write permission, which the workflow declares. Uncomment `schedule` in the workflow to check periodically.
+The workflow calls `GET /api/v1/projects/:id/design-tokens/export` (a project token works and project aliases are applied) for current tokens, then `POST /api/v1/projects/:id/design-tokens/drift` to compare the old repository file and report added / removed / changed tokens. When the file changes it force-updates the `lantu/design-tokens` branch and opens or updates a pull request; with no drift it creates no PR but still uploads the `lantu-token-drift.json` / `.md` artifacts. `GITHUB_TOKEN` needs Contents and Pull requests write permission, which the workflow declares. Uncomment `schedule` in the workflow to check periodically.
 
 You can also export one project's tokens by hand (project tokens work; formats `dtcg`, `css`, `tailwind`, `tailwind4`, `json`):
 

@@ -204,6 +204,17 @@ let browser = null;
     await ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); true");
     await waitFor("document.getElementById('pjVerifyDialog').hidden");
     check("Escape closes the verification dialog", await ev("document.getElementById('pjVerifyDialog').hidden === true"));
+
+    await ev("window.YTCloud.exportProjectTokens = async function(pid, format) { window.__tokenExport = { pid: pid, format: format }; return new Blob(['@theme { --color-1: #fff; }'], { type: 'text/css' }); }; true");
+    await ev("document.getElementById('pjMoreBtn').click(); true");
+    await waitFor("!document.getElementById('pjMoreMenu').hidden");
+    await ev("document.querySelector('[data-pj-menu=\"resource\"]').click(); true");
+    await waitFor("!document.getElementById('pjResourceDialog').hidden");
+    await ev("(() => { const s=document.getElementById('pjResFormat'); s.value='tailwind4'; s.dispatchEvent(new Event('change',{bubbles:true})); document.getElementById('pjResExport').click(); return true; })()");
+    await waitFor("window.__tokenExport && window.__tokenExport.format === 'tailwind4'");
+    results.exportButton = await ev("({ called: window.__tokenExport, toast: document.getElementById('pjToast').textContent, formatValue: document.getElementById('pjResFormat').value })");
+    check("resource library export button downloads the chosen token format", results.exportButton.called && results.exportButton.called.pid === "verify-ui-proj" && results.exportButton.called.format === "tailwind4" && results.exportButton.formatValue === "tailwind4" && results.exportButton.toast.indexOf("已导出") > -1);
+    await ev("document.getElementById('pjResClose').click(); true");
     check("no uncaught page errors", errors.length === 0);
   } catch (error) {
     console.error("TEST FAILED", error && error.stack || error);

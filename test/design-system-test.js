@@ -216,6 +216,106 @@ function designV2(previewSrc) {
       }
     };
 
+    /* ---- token aliases, prefix and aliased drift ---- */
+    const aliasList = await request("GET", "/api/v1/projects/design-proj/design-tokens/aliases", projectToken);
+    const aliasTokens = (aliasList.json && aliasList.json.tokens) || [];
+    const colorToken = aliasTokens.filter((t) => t.category === "color")[0];
+    const radiusToken = aliasTokens.filter((t) => t.category === "radius")[0];
+    const typographyToken = aliasTokens.filter((t) => t.category === "typography")[0];
+    const aliasBody = {};
+    if (colorToken) aliasBody[colorToken.key] = "brand-surface";
+    if (radiusToken) aliasBody[radiusToken.key] = "card";
+    if (typographyToken) aliasBody[typographyToken.key] = "body";
+    const aliasSaved = await request("PUT", "/api/v1/projects/design-proj/design-tokens/aliases", accountToken, { aliases: aliasBody });
+    const aliasConflict = await request("PUT", "/api/v1/projects/design-proj/design-tokens/aliases", accountToken, {
+      aliases: { [colorToken.key]: "same-name", [radiusToken.key]: "same-name" }
+    });
+    const aliasBad = await request("PUT", "/api/v1/projects/design-proj/design-tokens/aliases", accountToken, {
+      aliases: { [colorToken.key]: "Bad Name" }
+    });
+    const aliasReserved = await request("PUT", "/api/v1/projects/design-proj/design-tokens/aliases", accountToken, {
+      aliases: { [colorToken.key]: "color-1" }
+    });
+    const aliasReadonlyDenied = await request("PUT", "/api/v1/projects/design-proj/design-tokens/aliases", projectToken, {
+      aliases: { [colorToken.key]: "readonly-denied" }
+    });
+    const aliasedExports = {};
+    for (const format of formats) {
+      const exported = await request("GET", "/api/v1/projects/design-proj/design-tokens/export?format=" + format, projectToken);
+      aliasedExports[format] = { status: exported.status, content: exported.json && exported.json.content || "" };
+    }
+    const prefixedCss = await request("GET", "/api/v1/projects/design-proj/design-tokens/export?format=css&prefix=ds", projectToken);
+    const badPrefix = await request("GET", "/api/v1/projects/design-proj/design-tokens/export?format=css&prefix=Bad_Prefix", projectToken);
+    const aliasDriftClean = await request("POST", "/api/v1/projects/design-proj/design-tokens/drift", projectToken, {
+      format: "css", content: aliasedExports.css.content
+    });
+    const prefixDriftClean = await request("POST", "/api/v1/projects/design-proj/design-tokens/drift", projectToken, {
+      format: "css", content: prefixedCss.json && prefixedCss.json.content, prefix: "ds"
+    });
+    const jsonDriftClean = await request("POST", "/api/v1/projects/design-proj/design-tokens/drift", projectToken, {
+      format: "json", content: aliasedExports.json.content
+    });
+    const tailwind4DriftClean = await request("POST", "/api/v1/projects/design-proj/design-tokens/drift", projectToken, {
+      format: "tailwind4", content: aliasedExports.tailwind4.content
+    });
+    const legacyTokenExport = await request("GET", "/api/projects/design-proj/design-tokens/export?format=tailwind4&download=1", session);
+    const mcpAliases = await mcpTool(projectToken, "list_token_aliases", {});
+    const mcpSetAlias = radiusToken ? await mcpTool(accountToken, "set_token_aliases", {
+      projectId: "design-proj", aliases: { [radiusToken.key]: "card-lg" }
+    }) : null;
+    const mcpPrefixed = await mcpTool(accountToken, "export_design_tokens", { projectId: "design-proj", format: "tailwind4", prefix: "ui" });
+    let aliasedDtcg = null;
+    let aliasedJson = null;
+    try { aliasedDtcg = JSON.parse(aliasedExports.dtcg.content); } catch (error) { aliasedDtcg = null; }
+    try { aliasedJson = JSON.parse(aliasedExports.json.content); } catch (error) { aliasedJson = null; }
+    results.aliases = {
+      listStatus: aliasList.status,
+      tokens: aliasTokens.length,
+      colorKey: colorToken && colorToken.key,
+      radiusKey: radiusToken && radiusToken.key,
+      typographyKey: typographyToken && typographyToken.key,
+      saveStatus: aliasSaved.status,
+      savedCount: aliasSaved.json && aliasSaved.json.aliases && aliasSaved.json.aliases.length,
+      readonlyDenied: aliasReadonlyDenied.status,
+      conflict: aliasConflict.status,
+      bad: aliasBad.status,
+      reserved: aliasReserved.status,
+      exports: {
+        dtcgColor: Boolean(aliasedDtcg && aliasedDtcg.color && aliasedDtcg.color["brand-surface"]),
+        dtcgRadius: Boolean(aliasedDtcg && aliasedDtcg.radius && aliasedDtcg.radius.card),
+        dtcgType: Boolean(aliasedDtcg && aliasedDtcg.typography && aliasedDtcg.typography.body),
+        cssColor: aliasedExports.css.content.includes("--color-brand-surface:"),
+        cssRadius: aliasedExports.css.content.includes("--radius-card:"),
+        cssClass: aliasedExports.css.content.includes(".text-body {"),
+        tailwindColor: aliasedExports.tailwind.content.includes('"brand-surface":'),
+        tailwindType: aliasedExports.tailwind.content.includes('"body":'),
+        tailwind4Color: aliasedExports.tailwind4.content.includes("--color-brand-surface:"),
+        tailwind4Radius: aliasedExports.tailwind4.content.includes("--radius-card:"),
+        tailwind4Text: aliasedExports.tailwind4.content.includes("--text-body:"),
+        jsonColor: Boolean(aliasedJson && aliasedJson.colors && aliasedJson.colors.some((row) => row.name === "brand-surface")),
+        jsonRadius: Boolean(aliasedJson && aliasedJson.radii && aliasedJson.radii.some((row) => row.name === "card")),
+        jsonType: Boolean(aliasedJson && aliasedJson.typography && aliasedJson.typography.some((row) => row.name === "body"))
+      },
+      prefix: {
+        status: prefixedCss.status,
+        cssColor: String(prefixedCss.json && prefixedCss.json.content || "").includes("--ds-color-brand-surface:"),
+        cssRadius: String(prefixedCss.json && prefixedCss.json.content || "").includes("--ds-radius-card:"),
+        cssClass: String(prefixedCss.json && prefixedCss.json.content || "").includes(".text-ds-body {"),
+        badStatus: badPrefix.status
+      },
+      driftClean: { status: aliasDriftClean.status, drifted: aliasDriftClean.json && aliasDriftClean.json.drifted },
+      prefixDriftClean: { status: prefixDriftClean.status, drifted: prefixDriftClean.json && prefixDriftClean.json.drifted },
+      jsonDriftClean: { status: jsonDriftClean.status, drifted: jsonDriftClean.json && jsonDriftClean.json.drifted },
+      tailwind4DriftClean: { status: tailwind4DriftClean.status, drifted: tailwind4DriftClean.json && tailwind4DriftClean.json.drifted },
+      legacy: { status: legacyTokenExport.status, type: String(legacyTokenExport.headers["content-type"] || ""), hasTheme: String(legacyTokenExport.text || "").includes("@theme {") },
+      mcp: {
+        listStatus: mcpAliases.isError ? 0 : 200,
+        count: !mcpAliases.isError && mcpAliases.data && mcpAliases.data.aliases && mcpAliases.data.aliases.length,
+        setStatus: mcpSetAlias && (mcpSetAlias.isError ? null : 200),
+        prefixed: mcpPrefixed.isError ? mcpPrefixed.text : String(mcpPrefixed.data && mcpPrefixed.data.content || "")
+      }
+    };
+
     /* ---- page verification routes and cleanup when a design is deleted ---- */
     const cleanupDesign = designV1(previewSrc);
     cleanupDesign.id = "verify-cleanup";
@@ -308,6 +408,21 @@ function designV2(previewSrc) {
         results.mcp.drift && results.mcp.drift.drifted === true &&
         results.mcp.drift.newFile === "lantu-tokens.dtcg.json" &&
         results.mcp.drift.summary && (results.mcp.drift.summary.added + results.mcp.drift.summary.removed + results.mcp.drift.summary.changed) >= 1,
+      aliases: results.aliases.listStatus === 200 && results.aliases.tokens >= 4 &&
+        results.aliases.saveStatus === 200 && results.aliases.savedCount === 3 && results.aliases.readonlyDenied === 403 &&
+        results.aliases.conflict === 400 && results.aliases.bad === 400 && results.aliases.reserved === 400 &&
+        Object.values(results.aliases.exports).every(Boolean) &&
+        results.aliases.prefix.status === 200 && results.aliases.prefix.cssColor &&
+        results.aliases.prefix.cssRadius && results.aliases.prefix.cssClass && results.aliases.prefix.badStatus === 400 &&
+        results.aliases.driftClean.status === 200 && results.aliases.driftClean.drifted === false &&
+        results.aliases.prefixDriftClean.status === 200 && results.aliases.prefixDriftClean.drifted === false &&
+        results.aliases.jsonDriftClean.status === 200 && results.aliases.jsonDriftClean.drifted === false &&
+        results.aliases.tailwind4DriftClean.status === 200 && results.aliases.tailwind4DriftClean.drifted === false &&
+        results.aliases.legacy.status === 200 && results.aliases.legacy.type.includes("text/css") && results.aliases.legacy.hasTheme === true &&
+        results.aliases.mcp.listStatus === 200 && results.aliases.mcp.count === 3 && results.aliases.mcp.setStatus === 200 &&
+        results.aliases.mcp.prefixed.includes("--color-ui-brand-surface:") &&
+        results.aliases.mcp.prefixed.includes("--radius-ui-card-lg:") &&
+        results.aliases.mcp.prefixed.includes("--text-ui-body:"),
       pageVerification: results.page.verifyStatus === 200 && Boolean(results.page.id) &&
         results.page.ok === true && results.page.createdBy === "设计系统测试" &&
         results.page.commit === "abc1234567890" && results.page.label === "page check" &&

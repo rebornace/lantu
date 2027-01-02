@@ -12,6 +12,7 @@
 # Optional repository variables / workflow inputs:
 #   format            dtcg, css, tailwind, tailwind4 or json (default css)
 #   token_path        token file in the repo (default lantu-tokens.css)
+#   prefix            optional token name prefix used for the export (default empty)
 #   branch            PR branch name (default lantu/design-tokens)
 
 name: Lantu token drift
@@ -27,6 +28,10 @@ on:
         options: [css, dtcg, tailwind, tailwind4, json]
       token_path:
         description: Path of the token file in the repository
+        required: false
+        default: ""
+      prefix:
+        description: Optional token name prefix (e.g. ds)
         required: false
         default: ""
   # Uncomment to check for design token drift on a schedule.
@@ -57,6 +62,7 @@ jobs:
           LANTU_PROJECT: ${{ vars.LANTU_PROJECT || secrets.LANTU_PROJECT }}
           FORMAT: ${{ inputs.format || vars.LANTU_TOKEN_FORMAT || 'css' }}
           TOKEN_PATH: ${{ inputs.token_path || vars.LANTU_TOKEN_PATH || 'lantu-tokens.css' }}
+          PREFIX: ${{ inputs.prefix || vars.LANTU_TOKEN_PREFIX || '' }}
         run: |
           node - <<'NODE'
           const fs = require("fs");
@@ -65,14 +71,16 @@ jobs:
           const token = String(process.env.LANTU_TOKEN || "");
           const project = String(process.env.LANTU_PROJECT || "");
           const format = String(process.env.FORMAT || "css");
+          const prefix = String(process.env.PREFIX || "");
           const target = path.resolve(process.cwd(), String(process.env.TOKEN_PATH || "lantu-tokens.css"));
           const root = process.cwd().endsWith(path.sep) ? process.cwd() : process.cwd() + path.sep;
           if (!target.startsWith(root)) throw new Error("token_path must stay inside the repository");
           if (!base || !token || !project) throw new Error("Set LANTU_BASE, LANTU_TOKEN and LANTU_PROJECT.");
           const headers = { authorization: `Bearer ${token}` };
           (async () => {
+            const exportQuery = `format=${encodeURIComponent(format)}${prefix ? `&prefix=${encodeURIComponent(prefix)}` : ""}`;
             const exportRes = await fetch(
-              `${base}/api/v1/projects/${encodeURIComponent(project)}/design-tokens/export?format=${encodeURIComponent(format)}`,
+              `${base}/api/v1/projects/${encodeURIComponent(project)}/design-tokens/export?${exportQuery}`,
               { headers }
             );
             const exported = await exportRes.json().catch(() => null);
@@ -85,7 +93,7 @@ jobs:
                 {
                   method: "POST",
                   headers: { ...headers, "content-type": "application/json" },
-                  body: JSON.stringify({ format, content: oldContent })
+                  body: JSON.stringify({ format, content: oldContent, ...(prefix ? { prefix } : {}) })
                 }
               );
               const drift = await driftRes.json().catch(() => null);
@@ -99,6 +107,7 @@ jobs:
               format,
               fileName: exported.fileName,
               tokenPath: path.relative(process.cwd(), target),
+              prefix: prefix || null,
               drifted: report ? report.drifted : !oldContent.trim(),
               summary,
               changes: report ? report.changes : null,
@@ -164,6 +173,7 @@ jobs:
           LANTU_BASE: ${{ secrets.LANTU_BASE }}
           FORMAT: ${{ inputs.format || vars.LANTU_TOKEN_FORMAT || 'css' }}
           TOKEN_PATH: ${{ inputs.token_path || vars.LANTU_TOKEN_PATH || 'lantu-tokens.css' }}
+          PREFIX: ${{ inputs.prefix || vars.LANTU_TOKEN_PREFIX || '' }}
           BRANCH: ${{ vars.LANTU_TOKEN_BRANCH || 'lantu/design-tokens' }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
@@ -177,7 +187,7 @@ jobs:
           cp lantu-token-drift.md pr-body.md
           {
             echo
-            echo "由 [蓝兔](${LANTU_BASE}) 自动生成；格式 \`${FORMAT}\`，文件 \`${TOKEN_PATH}\`。"
+            echo "由 [蓝兔](${LANTU_BASE}) 自动生成；格式 \`${FORMAT}\`，文件 \`${TOKEN_PATH}\`${PREFIX:+，前缀 \`${PREFIX}\`}。"
           } >> pr-body.md
           EXISTING=$(gh pr list --head "$BRANCH" --base "$BASE_BRANCH" --json number --jq '.[0].number')
           if [ -n "$EXISTING" ]; then
