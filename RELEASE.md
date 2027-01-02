@@ -36,8 +36,8 @@ node server/smoke.js --base https://你的域名 \
 - [ ] **备份恢复演练（SQLite 与 PostgreSQL）**：
   - `npm run test:backup` 覆盖 SQLite 在线备份、加密、恢复和恢复前副本；
   - `npm run test:postgres` 覆盖 PostgreSQL `pg_dump`、加密备份、`pg_restore` 恢复到新库、双实例并发保存；
-  - 在服务器上另做一次真实演练：`deploy/backup.sh` 备份，恢复到临时卷或临时 PostgreSQL 数据库，核对用户/项目/原始文件，再清理临时数据；记录恢复耗时。
-- [ ] **SSO / SCIM 真实提供方联调**：至少用一个真实 IdP（Keycloak、Auth0、Entra ID、Okta 等）验证：
+  - 在服务器上另做一次真实演练：运行 `deploy/backup-drill.sh --yes` 自动创建备份、在临时容器恢复并核对计数（SQLite）；PostgreSQL 用 `pg_restore` 恢复到临时库核对；记录恢复耗时。
+- [ ] **SSO / SCIM 真实提供方联调**：按 [`deploy/idp/README.md`](deploy/idp/README.md) 清单，至少用一个真实 IdP（Keycloak、Auth0、Entra ID、Okta 等）验证：
   - OIDC 登录、回调地址 `https://域名/api/auth/sso/callback`、邮箱/名称映射、`SSO_ALLOWED_DOMAINS`、新用户加入（邀请/`SSO_TEAM_ID`/首个用户）、重放与错误提示；
   - SCIM Base URL `https://域名/scim/v2`、Bearer `SCIM_TOKEN`、创建/更新/停用/恢复用户、用户组同步、所有者不可停用；
   - 把验证结果记录到 issue 或内部文档，不只依赖 mock OIDC 测试。
@@ -46,7 +46,7 @@ node server/smoke.js --base https://你的域名 \
   - 企业：SSO 登录 → SCIM 同步 → 团队/项目权限 → 审计 → 备份；
   - Agent：远程 `/mcp` 连接 → `get_design_context` / `get_design_changes` → `compare_screenshot` → Token 导出与漂移检查；`npm run test:agent-eval` 通过。
 - [ ] **性能与稳定性基线**：记录大设计稿保存、并发 SSE、上传大文件、PostgreSQL+Redis 双实例的 CPU/内存/P95；至少验证一次 Redis 断线回退与恢复。测试结果写进发布说明，不要求追求极限数字。
-- [ ] **监控与告警**：`/metrics` 可由 Prometheus 抓取（设置 `METRICS_TOKEN`）；配置 `up`、`lantu_backup_ok`、`lantu_backup_age_seconds`、5xx 和健康检查告警；确认磁盘、`/data`、`backups/` 容量。
+- [ ] **监控与告警**：`/metrics` 可由 Prometheus 抓取（设置 `METRICS_TOKEN`）；按 [`deploy/monitoring/README.md`](deploy/monitoring/README.md) 启动 Prometheus/Alertmanager 或接入现有监控，配置 `up`、`lantu_backup_ok`、`lantu_backup_age_seconds`、`lantu_http_5xx_total` 和健康检查告警；确认磁盘、`/data`、`backups/` 容量。
 - [ ] **浏览器与界面检查**：桌面 Chrome/Edge 完整走一遍；移动端分享查看页；分享密码/过期/下载限制；空状态、错误提示、SSO 回调和禁用 SSO 时的登录页。
 - [ ] **法务与文案**：确认域名跳转仍符合既有约定（例如 `www.raai.cloud` 301 到目标页、`raai.cloud` 跳到 `www`，备案期间不要改动）；检查 README/登录页/分享页的对外文案和许可证。
 
@@ -85,4 +85,6 @@ node server/smoke.js --base https://你的域名 \
 - [SERVER.md](SERVER.md)：环境变量、PostgreSQL/Redis/多实例、安全边界
 - [SSO.md](SSO.md)：OIDC 与 SCIM 配置和真实提供方对接
 - [AGENT.md](AGENT.md)：Agent 工作流与评测
+- [deploy/idp/README.md](deploy/idp/README.md)：真实 IdP 联调清单
+- [deploy/monitoring/README.md](deploy/monitoring/README.md)：Prometheus 与 Alertmanager 配置
 - [SECURITY.md](SECURITY.md)：漏洞报告与安全范围

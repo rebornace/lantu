@@ -1,0 +1,43 @@
+# Optional Prometheus + Alertmanager stack for Lantu.
+# Run from deploy/monitoring after creating ./lantu-token, see README.md.
+name: lantu-monitoring
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./lantu-token:/etc/prometheus/lantu-token:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - lantu
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks:
+      - lantu
+    restart: unless-stopped
+
+networks:
+  lantu:
+    external: true
+    name: lantu_default
+
+volumes:
+  prometheus-data:
+  alertmanager-data:

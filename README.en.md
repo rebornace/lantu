@@ -83,6 +83,8 @@ Documentation is available in Simplified Chinese and English; each document has 
 | --- | --- |
 | [ARCHITECTURE.en.md](ARCHITECTURE.en.md) | Architecture, technology stack, repository layout, data flow, and permission model |
 | [deploy/README.en.md](deploy/README.en.md) | Docker + Caddy deployment, HTTPS, backup/restore, monitoring, upgrades, and troubleshooting |
+| [deploy/idp/README.en.md](deploy/idp/README.en.md) | Real IdP OIDC/SCIM integration and acceptance checklist |
+| [deploy/monitoring/README.en.md](deploy/monitoring/README.en.md) | Prometheus and Alertmanager monitoring stack |
 | [SERVER.en.md](SERVER.en.md) | Server configuration, database, storage, APIs, security boundaries, and operations |
 | [CLI.en.md](CLI.en.md) | Command-line tool and v1 API guide |
 | [MCP.en.md](MCP.en.md) | Local stdio, remote `/mcp`, OAuth, and MCP tools |

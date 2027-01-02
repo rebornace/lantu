@@ -1,0 +1,15 @@
+# Minimal Alertmanager configuration. Alerts are visible in its UI; add a
+# webhook_configs or email_configs receiver under receivers.default to deliver
+# notifications to your own channel.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default
+  group_by: [alertname]
+  repeat_interval: 4h
+
+receivers:
+  - name: default
+    # webhook_configs:
+    #   - url: "https://hooks.example.com/alert"

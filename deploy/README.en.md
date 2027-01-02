@@ -115,6 +115,14 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
 
 This produces `backups/<time>/lantu.sqlite`, `files/`, and `manifest.json`. Backups are online SQLite snapshots, safe while the server is running; with PostgreSQL the database file is `lantu.dump` (`pg_dump --format=custom`) and restore uses `pg_restore`. The latest backup status is also written to `/data/backup-status.json` for `/api/health` and `/metrics`.
 
+Restore drill without touching live data:
+
+```bash
+deploy/backup-drill.sh --yes
+```
+
+It creates a `backups/drill-<time>` backup, restores the SQLite backup in a temporary container/directory via `server/restore.js`, checks `PRAGMA integrity_check`, migrations and user/project/comment/design counts against live data, then removes the temporary directory (PostgreSQL backups ask you to verify with `pg_restore` into a temporary database).
+
 Backups are unencrypted by default and contain accounts, password hashes, comments and original design files: keep `./backups` on an encrypted disk with restricted read permissions, and enable server-side encryption and access control when uploading to an S3-compatible bucket. You can also set `BACKUP_ENCRYPTION_KEY` in `.env.production` to encrypt backups with AES-256-GCM; restoring requires the same passphrase. See “Backup and restore” in [`SERVER.en.md`](../SERVER.en.md).
 
 ### Off-site backup (S3-compatible)
@@ -230,10 +238,11 @@ When signed in (or when reading from the server's own address), `/api/health` re
 - process RSS / heap
 - `lantu_renderer_available`
 - `lantu_backup_ok`, `lantu_backup_age_seconds`, `lantu_backup_last_success_timestamp_seconds`
+- `lantu_http_requests_total{method,status}`, `lantu_http_5xx_total`
 
 When `METRICS_TOKEN=...` is set in `.env.production`, `/metrics` only accepts `Authorization: Bearer <token>`; when unset, it only allows direct reads from the server's own address — both the peer and client address must be loopback, for example accessing `127.0.0.1:8787` inside the container. Requests proxied through Caddy are rejected, and spoofing `X-Forwarded-For: 127.0.0.1` from an internal client does not count, preventing public exposure.
 
-Prometheus example:
+The repository includes an optional Prometheus + Alertmanager setup and startup guide in [`deploy/monitoring/README.en.md`](monitoring/README.en.md). Rules cover instance down, HTTP 5xx, backup failure/staleness and missing headless renderer. You can also connect an existing Prometheus, for example:
 
 ```yaml
 scrape_configs:
@@ -250,6 +259,7 @@ Suggested alerts:
 - `up == 0`: service unreachable;
 - `lantu_backup_age_seconds > 129600`: no successful backup for over 36 hours;
 - `lantu_backup_ok == 0`: latest backup failed;
+- `increase(lantu_http_5xx_total[5m]) > 0`: 5xx responses;
 - `lantu_renderer_available == 0`: when pure-vector headless slicing is needed.
 
 Logs go to stdout by default, and Docker limits them to 5 × 10 MB; connect Loki/ELK on the host if needed. Request logs are one JSON line each with time/level/method/path/status/ms/ip and never record tokens, passwords, or design content.

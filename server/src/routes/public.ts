@@ -56,7 +56,7 @@ function metricLine(name: string, value: number, help: string, type = "gauge"): 
 type MetricRow = { name: string; value: number; help: string; type: string };
 
 async function metricsSnapshot(ctx: Context) {
-  const { config, stats, startedAt, renderer } = ctx;
+  const { config, stats, startedAt, renderer, httpMetrics } = ctx;
   const counts = await stats.counts();
   const memory = process.memoryUsage();
   const backup = backupStatus(ctx);
@@ -85,6 +85,15 @@ async function metricsSnapshot(ctx: Context) {
     ["lantu_backup_last_success_timestamp_seconds", backup.ok && backup.finishedAt ? Math.round(new Date(backup.finishedAt).getTime() / 1000) : 0, "Unix timestamp of the last successful backup"]
   ];
   const rows: MetricRow[] = definitions.map(([name, value, help]) => ({ name, value, help, type: "gauge" }));
+  const http = httpMetrics.snapshot();
+  let httpText = "";
+  if (http.entries.length) {
+    httpText += "# HELP lantu_http_requests_total Total HTTP requests by method and status class\n# TYPE lantu_http_requests_total counter\n";
+    for (const entry of http.entries) {
+      httpText += 'lantu_http_requests_total{method="' + entry.method + '",status="' + entry.status + '"} ' + entry.count + "\n";
+    }
+  }
+  httpText += "# HELP lantu_http_5xx_total Total HTTP 5xx responses\n# TYPE lantu_http_5xx_total counter\nlantu_http_5xx_total " + http.errors5xx + "\n";
   return {
     counts,
     memory: { rss: memory.rss, heapUsed: memory.heapUsed },
@@ -94,8 +103,9 @@ async function metricsSnapshot(ctx: Context) {
     uptimeSeconds,
     rendererAvailable,
     rendererReason: renderer.reason(),
+    http,
     rows,
-    text: rows.map((row) => metricLine(row.name, row.value, row.help, row.type)).join("")
+    text: rows.map((row) => metricLine(row.name, row.value, row.help, row.type)).join("") + httpText
   };
 }
 

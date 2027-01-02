@@ -86,6 +86,8 @@ https://你的域名/scim/v2
 - 用户删除/停用不会删除其全局账号或历史数据，只移除该团队中的成员关系。
 - SCIM 变更会写入团队审计（`scim.user.*`、`scim.group.*`）。
 
+真实提供方的配置步骤与联调验收清单见 [`deploy/idp/README.md`](deploy/idp/README.md)。
+
 ## 相关环境变量示例
 
 ```bash

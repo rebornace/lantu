@@ -43,11 +43,13 @@ import { createSsoService, type SsoService } from "./services/sso";
 import { createScimService, type ScimService } from "./services/scim";
 import { ssoStatesRepo } from "./repositories/sso";
 import { connectRedis, type RedisHub } from "./redis";
+import { createHttpMetrics, type HttpMetrics } from "./services/http-metrics";
 
 export interface Context {
   config: Config;
   db: Db;
   redis: RedisHub | null;
+  httpMetrics: HttpMetrics;
   auth: Auth;
   storage: StorageDriver;
   uploads: UploadSpool;
@@ -100,6 +102,7 @@ export interface Context {
 export async function createContext(): Promise<Context> {
   const db = await openDatabase({ databaseUrl: config.databaseUrl, dbPath: config.dbPath });
   const redis = await connectRedis(config.redisUrl, config.redisPrefix);
+  const httpMetrics = createHttpMetrics();
   const users = usersRepo(db);
   const sessions = sessionsRepo(db);
   const teams = teamsRepo(db);
@@ -183,6 +186,7 @@ export async function createContext(): Promise<Context> {
     config,
     db,
     redis,
+    httpMetrics,
     auth,
     storage,
     uploads,

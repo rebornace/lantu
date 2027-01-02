@@ -86,6 +86,8 @@ Notes:
 - Deleting/deactivating a user removes only that team's membership, not the global account or history.
 - SCIM changes are written to the team audit log (`scim.user.*`, `scim.group.*`).
 
+Provider setup steps and the integration acceptance checklist are in [`deploy/idp/README.en.md`](deploy/idp/README.en.md).
+
 ## Example environment variables
 
 ```bash

@@ -38,3 +38,6 @@ render-log.txt
 # OS/editor noise
 .DS_Store
 Thumbs.db
+
+# monitoring secrets
+deploy/monitoring/lantu-token

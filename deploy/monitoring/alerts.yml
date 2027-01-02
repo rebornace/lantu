@@ -1,0 +1,47 @@
+groups:
+  - name: lantu
+    rules:
+      - alert: LantuDown
+        expr: up{job="lantu"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Lantu 实例不可达"
+          description: "Prometheus 无法抓取 Lantu /metrics 已超过 2 分钟，请检查容器、Caddy 和磁盘。"
+
+      - alert: LantuHttp5xx
+        expr: increase(lantu_http_5xx_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lantu 出现 HTTP 5xx 响应"
+          description: "最近 5 分钟出现 {{ $value }} 次 5xx 响应，请检查应用日志和数据库。"
+
+      - alert: LantuBackupFailed
+        expr: lantu_backup_ok == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Lantu 最近一次备份失败"
+          description: "检查 /data/backup-status.json、/backups 权限、磁盘空间和备份输出。"
+
+      - alert: LantuBackupStale
+        expr: lantu_backup_age_seconds > 129600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Lantu 超过 36 小时没有成功备份"
+          description: "最近成功备份已经过去 {{ $value }} 秒，请检查定时任务 deploy/backup.sh。"
+
+      - alert: LantuRendererUnavailable
+        expr: lantu_renderer_available == 0
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "Lantu 没有可用的 Headless 渲染器"
+          description: "纯矢量画板重绘与组件真实位图预览不可用；需要时用 WITH_CHROMIUM=1 重建镜像。"

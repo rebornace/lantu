@@ -115,6 +115,14 @@ docker compose --env-file .env.production -f docker-compose.prod.yml exec -T --u
 
 会得到 `backups/<时间>/lantu.sqlite`、`files/` 和 `manifest.json`。备份是 SQLite 在线快照，服务运行时也可以做；使用 PostgreSQL 时得到 `lantu.dump`（`pg_dump --format=custom`），恢复脚本使用 `pg_restore`。同时会在 `/data/backup-status.json` 写入最近一次备份状态，供 `/api/health` 和 `/metrics` 读取。
 
+不修改线上数据的恢复演练：
+
+```bash
+deploy/backup-drill.sh --yes
+```
+
+它会创建一份 `backups/drill-<时间>` 备份，在临时容器/临时目录里用 `server/restore.js` 恢复 SQLite 备份，校验 `PRAGMA integrity_check`、迁移记录以及账号/项目/评论/设计稿计数是否与线上一致，结束后清理临时目录（PostgreSQL 备份会提示改用 `pg_restore` 临时库核对）。
+
 备份默认不加密，里面有账号、密码哈希、评论和原始设计文件：`./backups` 请放在加密的磁盘上并限制读取权限，上传到 S3 兼容桶时给桶开服务端加密和访问控制。也可以在 `.env.production` 设置 `BACKUP_ENCRYPTION_KEY` 让备份用 AES-256-GCM 加密，恢复时必须设置同一个口令。详见 [`SERVER.md`](../SERVER.md)「备份与恢复」。
 
 ### 异地备份（S3 兼容）
@@ -230,10 +238,11 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs -f cad
 - 进程 RSS / heap
 - `lantu_renderer_available`
 - `lantu_backup_ok`、`lantu_backup_age_seconds`、`lantu_backup_last_success_timestamp_seconds`
+- `lantu_http_requests_total{method,status}`、`lantu_http_5xx_total`
 
 在 `.env.production` 设置 `METRICS_TOKEN=...` 后，`/metrics` 只接受 `Authorization: Bearer <token>`；不设置时只允许从服务器自己的地址直接读取——连接对端和客户端地址都得是回环，例如在容器里访问 `127.0.0.1:8787`；经过 Caddy 反代的请求会被拒绝，内网客户端伪造 `X-Forwarded-For: 127.0.0.1` 也不算，避免公网裸奔。
 
-Prometheus 示例：
+仓库自带可选的 Prometheus + Alertmanager 配置与一键启动说明，见 [`deploy/monitoring/README.md`](monitoring/README.md)。告警规则包含实例不可达、HTTP 5xx、备份失败/过期和 Headless 渲染器缺失。也可以自行接入已有 Prometheus，示例：
 
 ```yaml
 scrape_configs:
@@ -250,6 +259,7 @@ scrape_configs:
 - `up == 0`：服务不可达；
 - `lantu_backup_age_seconds > 129600`：超过 36 小时没有成功备份；
 - `lantu_backup_ok == 0`：最近一次备份失败；
+- `increase(lantu_http_5xx_total[5m]) > 0`：出现 5xx；
 - `lantu_renderer_available == 0`：如果需要纯矢量 Headless 切图。
 
 日志默认写到 stdout，Docker 已限制为 5 × 10MB；宿主机可再接 Loki/ELK。请求日志每条一行 JSON，包含 time/level/method/path/status/ms/ip，不记录 token、密码和设计稿内容。

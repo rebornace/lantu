@@ -164,6 +164,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
 
   app.addHook("onResponse", async (req, reply) => {
+    ctx.httpMetrics.record(req.method, reply.statusCode);
     if (!config.accessLog) return;
     const apiPath = req.url.split("?")[0];
     if (!apiPath.startsWith("/api/")) return;

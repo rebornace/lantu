@@ -148,6 +148,23 @@ function preflight(file, extra) {
       smokeOutput.includes("静态脚本 /project.js") && smokeOutput.includes("跳转 http://127.0.0.1:" + redirectPort + "/") &&
       smokeOutput.includes("8/8 通过")]);
 
+    const metricsResponse = await fetch("http://127.0.0.1:" + port + "/metrics");
+    const metricsText = await metricsResponse.text();
+    checks.push(["metrics expose HTTP request counters and 5xx total", metricsResponse.status === 200 &&
+      metricsText.includes('lantu_http_requests_total{method="GET",status="2xx"}') &&
+      /^lantu_http_5xx_total 0$/m.test(metricsText)]);
+    checks.push(["smoke requests produce no server error logs", !serverOutput.includes('"level":"error"')]);
+
+    const monitoringFiles = ["prometheus.yml", "alerts.yml", "alertmanager.yml", "docker-compose.yml"]
+      .map((name) => path.join(appDir, "deploy", "monitoring", name));
+    const alertsText = fs.existsSync(monitoringFiles[1]) ? fs.readFileSync(monitoringFiles[1], "utf8") : "";
+    const prometheusText = fs.existsSync(monitoringFiles[0]) ? fs.readFileSync(monitoringFiles[0], "utf8") : "";
+    const drillSyntax = spawnSync("sh", ["-n", path.join(appDir, "deploy", "backup-drill.sh")], { encoding: "utf8" });
+    checks.push(["monitoring stack configs and backup drill script are valid", monitoringFiles.every((file) => fs.existsSync(file)) &&
+      prometheusText.includes("lantu:8787") && prometheusText.includes("alerts.yml") &&
+      ["LantuDown", "LantuHttp5xx", "LantuBackupFailed", "LantuBackupStale", "LantuRendererUnavailable"].every((name) => alertsText.includes(name)) &&
+      drillSyntax.status === 0]);
+
     const badRedirect = await runNode("server/smoke.js", [
       "--base", "http://127.0.0.1:" + port,
       "--redirect", "http://127.0.0.1:" + redirectPort + "/=https://wrong.test/"
@@ -160,7 +177,7 @@ function preflight(file, extra) {
       if (!ok) failed += 1;
     }
     if (failed) {
-      console.log(JSON.stringify({ checks, server: serverOutput.slice(-300) }, null, 2));
+      console.log(JSON.stringify({ checks, metricsStatus: metricsResponse && metricsResponse.status, metricsText: metricsText && metricsText.slice(0, 300), server: serverOutput.slice(-2000) }, null, 2));
       process.exitCode = 1;
     }
   } catch (error) {

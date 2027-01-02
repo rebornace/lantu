@@ -36,79 +36,79 @@ export function scimRoutes(app: FastifyInstance, ctx: Context) {
   }
 
   app.get("/scim/v2/ServiceProviderConfig", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, { ok: true, value: service.serviceProviderConfig(publicOrigin(req, ctx.config)) });
   });
 
   app.get("/scim/v2/ResourceTypes", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, { ok: true, value: service.resourceTypes() });
   });
 
   app.get("/scim/v2/Schemas", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, { ok: true, value: service.schemas() });
   });
 
   app.get<{ Querystring: { filter?: string; startIndex?: string; count?: string } }>("/scim/v2/Users", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.listUsers(req.query));
   });
 
   app.get<{ Params: { id: string } }>("/scim/v2/Users/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.getUser(decodeURIComponent(req.params.id)));
   });
 
   app.post<{ Body: unknown }>("/scim/v2/Users", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.createUser(req.body), 201);
   });
 
   app.put<{ Params: { id: string }; Body: unknown }>("/scim/v2/Users/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.replaceUser(decodeURIComponent(req.params.id), req.body));
   });
 
   app.patch<{ Params: { id: string }; Body: unknown }>("/scim/v2/Users/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.patchUser(decodeURIComponent(req.params.id), req.body));
   });
 
   app.delete<{ Params: { id: string } }>("/scim/v2/Users/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     const result = await service.deleteUser(decodeURIComponent(req.params.id));
     if (!result.ok) return sendFailure(reply, result.failure);
     return reply.code(204).send();
   });
 
   app.get<{ Querystring: { filter?: string; startIndex?: string; count?: string } }>("/scim/v2/Groups", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.listGroups(req.query));
   });
 
   app.get<{ Params: { id: string } }>("/scim/v2/Groups/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.getGroup(decodeURIComponent(req.params.id)));
   });
 
   app.post<{ Body: unknown }>("/scim/v2/Groups", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.createGroup(req.body), 201);
   });
 
   app.put<{ Params: { id: string }; Body: unknown }>("/scim/v2/Groups/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.replaceGroup(decodeURIComponent(req.params.id), req.body));
   });
 
   app.patch<{ Params: { id: string }; Body: unknown }>("/scim/v2/Groups/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     return answer(reply, await service.patchGroup(decodeURIComponent(req.params.id), req.body));
   });
 
   app.delete<{ Params: { id: string } }>("/scim/v2/Groups/:id", async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!guard(req, reply)) return reply;
     const result = await service.deleteGroup(decodeURIComponent(req.params.id));
     if (!result.ok) return sendFailure(reply, result.failure);
     return reply.code(204).send();

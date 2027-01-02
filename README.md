@@ -83,6 +83,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 系统架构、技术栈、项目目录结构、数据流与权限模型 |
 | [deploy/README.md](deploy/README.md) | Docker + Caddy 部署、HTTPS、备份恢复、监控、升级与故障排查 |
+| [deploy/idp/README.md](deploy/idp/README.md) | 真实 IdP 的 OIDC/SCIM 联调配置与验收清单 |
+| [deploy/monitoring/README.md](deploy/monitoring/README.md) | Prometheus 与 Alertmanager 监控告警栈 |
 | [SERVER.md](SERVER.md) | 服务端配置、数据库、存储、接口、安全边界与运维 |
 | [CLI.md](CLI.md) | 命令行工具与 v1 API 使用说明 |
 | [MCP.md](MCP.md) | 本地 stdio、远程 `/mcp`、OAuth 与 MCP 工具说明 |
