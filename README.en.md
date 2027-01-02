@@ -31,6 +31,7 @@ Lantu is an independent open-source project, not affiliated with or endorsed by 
 
 ### Delivery and development
 
+- After first sign-in, create a sample project with a sample design and comment in one click, or import your own design; the empty project page also offers a sample design.
 - **Delivery checks and board**: Check each design for gaps in colors, fonts, slices, and annotations. The delivery board summarizes the status of multiple designs. Includes a previewable cleanup assistant and delivery JSON/ZIP export.
 - **Code workbench**: Generate page and layer code for HTML/CSS, Vue 3, React, Tailwind, and mobile targets including Objective-C, Swift, Android XML, Jetpack Compose, and Flutter. Outputs design tokens and supports mapping components to code components (Code Connect).
 - **Resources and components**: Project/team resource libraries summarize real colors, fonts, radii, and shadows. The component candidate library mines components from existing designs and supports confirmation, merging, ignoring, and export.

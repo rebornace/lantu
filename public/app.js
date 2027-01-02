@@ -1815,6 +1815,136 @@
       : wbState.type === "all" ? "中没有内容" : "中没有" + WB_TYPE_LABEL[wbState.type];
 
     $("wbListHead").hidden = !(wbState.view === "list" && list.length > 0);
+    renderWbOnboarding();
+  }
+
+  /* --------------------------- first-run onboarding ------------------- */
+
+  var wbSampleBusy = false;
+
+  function wbOnboardStorageKey() {
+    var account = state.account || readSavedAccount() || "local";
+    return "yt_onboard_dismissed_" + account;
+  }
+
+  function wbOnboardDismissed() {
+    try {
+      return window.localStorage.getItem(wbOnboardStorageKey()) === "1";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function renderWbOnboarding() {
+    var box = $("wbOnboard");
+    if (!box) return;
+    var online = Boolean(window.YTCloud && window.YTCloud.status && window.YTCloud.status().online);
+    var show = false;
+    if (online && wbCloudSession() && state.cloudReady && !wbOnboardDismissed()) {
+      var hasProject = wbProjects.some(function (project) {
+        return project && project.cloud && !project.hidden &&
+          (!state.teamId || !project.teamId || project.teamId === state.teamId);
+      });
+      show = !hasProject;
+    }
+    box.hidden = !show;
+  }
+
+  function wbDismissOnboarding() {
+    try {
+      window.localStorage.setItem(wbOnboardStorageKey(), "1");
+    } catch (error) { /* storage can be unavailable */ }
+    renderWbOnboarding();
+    showWbToast("以后可以在「新建项目」里创建项目");
+  }
+
+  async function wbCreateSampleProject(button) {
+    if (wbSampleBusy) return;
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      showWbToast("连接服务端后才能创建示例项目");
+      return;
+    }
+    if (!window.DI || !window.DI.sampleFile || !window.DI.parseFile) {
+      showWbToast("示例设计稿还没有准备好，请刷新页面后重试");
+      return;
+    }
+    wbSampleBusy = true;
+    var originalLabel = button ? button.textContent : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在准备示例项目…";
+    }
+    var project = null;
+    var createdCloud = false;
+    var succeeded = false;
+    try {
+      var file = window.DI.sampleFile();
+      var design = await window.DI.parseFile(file, function (step) {
+        if (button) button.textContent = (step || "正在解析") + "…";
+      });
+      var id = "sample-" + Date.now().toString(36);
+      var folder = wbState.folder && wbState.folder !== "all" ? wbState.folder : "all";
+      project = {
+        id: id,
+        name: "示例项目：设计评审",
+        type: "project",
+        folder: folder,
+        cover: "phone",
+        teamId: state.teamId || "",
+        creator: "我",
+        updated: "刚刚",
+        updatedRank: 999,
+        openedRank: 999,
+        createdRank: 999,
+        demo: false,
+        created: true
+      };
+      var saved = await window.YTCloud.saveProject(project);
+      if (!saved) throw new Error("项目创建失败，请重试");
+      createdCloud = true;
+      project.cloud = true;
+      project.teamId = saved.teamId || project.teamId;
+      design.projectId = id;
+      if (button) button.textContent = "正在保存示例设计稿…";
+      await window.YTCloud.putDesign(id, design);
+      try {
+        if (window.DI.save) await window.DI.save(id, [design]);
+        if (window.DI.saveSource) window.DI.saveSource(id, design, file).catch(function () { /* optional source copy */ });
+      } catch (error) { /* the server copy is enough */ }
+      try {
+        await window.YTCloud.addComment(id, {
+          body: "示例评论：点击气泡可以查看评论、回复或标记解决。",
+          designId: design.id,
+          boardIndex: 0,
+          x: 50,
+          y: 24
+        });
+      } catch (error) { /* the sample project still works without the comment */ }
+      wbProjects.unshift(project);
+      window.WB_PROJECTS = wbProjects;
+      wbSaveStoredProjects();
+      renderWbTree();
+      renderWbCards();
+      showWbToast("示例项目已创建，正在打开…");
+      succeeded = true;
+      var target = "/item/project/stage?tid=" + encodeURIComponent(project.teamId || state.teamId || "demo-team") +
+        "&pid=" + encodeURIComponent(id);
+      window.setTimeout(function () { go(target); }, 300);
+    } catch (error) {
+      if (createdCloud && project) {
+        try {
+          await window.YTCloud.deleteProject(project.id);
+          await pullCloudProjects();
+        } catch (cleanupError) { /* leave the project for a manual retry */ }
+      }
+      showWbToast((error && error.message) || "创建示例项目失败");
+    } finally {
+      wbSampleBusy = false;
+      if (!succeeded && button) {
+        button.disabled = false;
+        button.textContent = originalLabel;
+      }
+    }
   }
 
   /* --------------------------- project actions ------------------------ */
@@ -3753,6 +3883,8 @@
       renderWbTree();
       /* an open project page takes its name and its folder from this list */
       document.dispatchEvent(new CustomEvent("yt-projects"));
+    } else {
+      renderWbOnboarding();
     }
   }
 
@@ -11111,6 +11243,9 @@
       }
     });
     $("wbCreateConfirm").addEventListener("click", createWbItem);
+    if ($("wbOnboardSample")) $("wbOnboardSample").addEventListener("click", function () { wbCreateSampleProject(this); });
+    if ($("wbOnboardNew")) $("wbOnboardNew").addEventListener("click", function () { openWbCreate("project"); });
+    if ($("wbOnboardDismiss")) $("wbOnboardDismiss").addEventListener("click", wbDismissOnboarding);
 
     /* Bulk import */
     if ($("wbBulkImport")) $("wbBulkImport").addEventListener("click", wbImportOpen);

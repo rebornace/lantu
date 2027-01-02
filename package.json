@@ -114,7 +114,8 @@
     "release:check": "node server/preflight.js",
     "smoke": "node server/smoke.js",
     "test:agent-eval": "node --no-warnings test/agent-eval-test.js",
-    "test:release": "node --no-warnings test/release-test.js"
+    "test:release": "node --no-warnings test/release-test.js",
+    "test:onboarding": "node --no-warnings test/onboarding-test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
