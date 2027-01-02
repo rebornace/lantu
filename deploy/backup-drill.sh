@@ -54,10 +54,8 @@ RESTORED_SUMMARY=$($COMPOSE run --rm --no-deps --user node \
   -v "$TMP_HOST/drill:/drill:ro" -e DB_PATH=/drill/lantu.sqlite lantu \
   node --no-warnings -e "$CHECK_JS" 2>/dev/null | tail -n 1)
 LIVE_SUMMARY=$($COMPOSE exec -T --user node lantu node --no-warnings -e "$CHECK_JS" 2>/dev/null | tail -n 1)
-RESTORED_COUNTS=$(printf '%s' "$RESTORED_SUMMARY" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);console.log(JSON.stringify(r.counts))}catch(e){console.log("invalid:"+s.slice(0,120))}})')
-LIVE_COUNTS=$(printf '%s' "$LIVE_SUMMARY" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);console.log(JSON.stringify(r.counts))}catch(e){console.log("invalid:"+s.slice(0,120))}})')
-if [ "$RESTORED_COUNTS" != "$LIVE_COUNTS" ]; then
-  echo "恢复后的项目/账号等计数与线上不一致" >&2
+if [ -z "$RESTORED_SUMMARY" ] || [ "$RESTORED_SUMMARY" != "$LIVE_SUMMARY" ]; then
+  echo "恢复后的完整性校验/迁移/计数与线上不一致" >&2
   echo "  live:     $LIVE_SUMMARY" >&2
   echo "  restored: $RESTORED_SUMMARY" >&2
   exit 1
@@ -66,5 +64,4 @@ fi
 echo "4/4 演练通过"
 echo "  备份: $BACKUP_DIR"
 echo "  恢复校验: $RESTORED_SUMMARY"
-echo "  线上计数: $LIVE_COUNTS"
 echo "  临时恢复目录已清理；备份文件保留，确认后可手动删除 backups/$NAME。"
