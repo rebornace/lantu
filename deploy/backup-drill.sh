@@ -49,11 +49,12 @@ $COMPOSE run --rm --no-deps --user node \
   lantu node server/restore.js "/backups/$NAME" --yes
 
 echo "3/4 校验恢复结果与线上计数 ..."
-CHECK_JS='const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(process.env.DB_PATH||"/data/lantu.sqlite",{readonly:true});const integrity=db.prepare("PRAGMA integrity_check").all();const mig=db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map(r=>r.id);const tables=["users","projects","comments","designs"];const counts=tables.map(t=>db.prepare("SELECT COUNT(*) AS c FROM "+t).get().c);console.log(JSON.stringify({integrity:integrity[0]&&integrity[0].integrity_check,migrations:mig.length,counts}));if(!(integrity[0]&&integrity[0].integrity_check==="ok")||!mig.length){process.exit(1)}'
+CHECK_RESTORED_JS='const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync("/drill/lantu.sqlite",{readonly:true});const integrity=db.prepare("PRAGMA integrity_check").all();const mig=db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map(r=>r.id);const tables=["users","projects","comments","designs"];const counts=tables.map(t=>db.prepare("SELECT COUNT(*) AS c FROM "+t).get().c);console.log(JSON.stringify({integrity:integrity[0]&&integrity[0].integrity_check,migrations:mig.length,counts}));if(!(integrity[0]&&integrity[0].integrity_check==="ok")||!mig.length){process.exit(1)}'
+CHECK_LIVE_JS='const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(process.env.DB_PATH||"/data/lantu.sqlite",{readonly:true});const integrity=db.prepare("PRAGMA integrity_check").all();const mig=db.prepare("SELECT id FROM schema_migrations ORDER BY id").all().map(r=>r.id);const tables=["users","projects","comments","designs"];const counts=tables.map(t=>db.prepare("SELECT COUNT(*) AS c FROM "+t).get().c);console.log(JSON.stringify({integrity:integrity[0]&&integrity[0].integrity_check,migrations:mig.length,counts}));if(!(integrity[0]&&integrity[0].integrity_check==="ok")||!mig.length){process.exit(1)}'
 RESTORED_SUMMARY=$($COMPOSE run --rm --no-deps --user node \
-  -v "$TMP_HOST/drill:/drill:ro" -e DB_PATH=/drill/lantu.sqlite lantu \
-  node --no-warnings -e "$CHECK_JS" 2>/dev/null | tail -n 1)
-LIVE_SUMMARY=$($COMPOSE exec -T --user node lantu node --no-warnings -e "$CHECK_JS" 2>/dev/null | tail -n 1)
+  -v "$TMP_HOST/drill:/drill" lantu \
+  node --no-warnings -e "$CHECK_RESTORED_JS" 2>/dev/null | tail -n 1)
+LIVE_SUMMARY=$($COMPOSE exec -T --user node lantu node --no-warnings -e "$CHECK_LIVE_JS" 2>/dev/null | tail -n 1)
 if [ -z "$RESTORED_SUMMARY" ] || [ "$RESTORED_SUMMARY" != "$LIVE_SUMMARY" ]; then
   echo "恢复后的完整性校验/迁移/计数与线上不一致" >&2
   echo "  live:     $LIVE_SUMMARY" >&2
