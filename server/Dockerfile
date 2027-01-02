@@ -23,7 +23,7 @@ RUN if [ "$APT_MIRROR" != "deb.debian.org" ]; then \
       sed -i "s|deb.debian.org|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
     fi \
   && apt-get update \
-  && apt-get install -y --no-install-recommends gosu \
+  && apt-get install -y --no-install-recommends gosu postgresql-client \
   && if [ "$WITH_CHROMIUM" = "1" ]; then \
        apt-get install -y --no-install-recommends chromium fonts-wqy-microhei; \
      fi \
