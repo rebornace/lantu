@@ -9024,7 +9024,8 @@
     candidates: [], stats: null, projects: [], groups: [], manualGroups: [], selected: [], detail: null, codeMaps: [], codeMapCanEdit: false, codeMapHash: "", codeMapRaw: null,
     query: "", project: "", confidence: "high", hideNested: false, showIgnored: false, showConfirmedOnly: false,
     previewAvailable: false, previewVersion: "", shared: false, limit: 60, lastFilterKey: "",
-    canEdit: false, lastFocus: null, detailFocus: null, loading: false, error: ""
+    canEdit: false, lastFocus: null, detailFocus: null, loading: false, error: "",
+    usage: null, usageLoading: false, usageError: ""
   };
 
   function wbComponentMatches(candidate) {
@@ -9247,6 +9248,22 @@
         (ignoredCount ? '<span class="pj-check-chip">已忽略 <b>' + ignoredCount + "</b></span>" : "") +
         (wbComponentState.shared ? '<span class="pj-check-chip" title="确认和手动合并对所有团队成员可见；忽略只影响自己">团队共享</span>' : "") +
         (!wbComponentState.canEdit ? '<span class="pj-check-chip" title="当前角色只能查看、导出和设置个人忽略">只读</span>' : "");
+      var usage = wbComponentState.usage;
+      if (usage && usage.summary) {
+        var coverage = Math.round(Number(usage.summary.coverage || 0) * 100);
+        var occurrenceCoverage = Math.round(Number(usage.summary.occurrenceCoverage || 0) * 100);
+        summary.innerHTML +=
+          '<span class="pj-check-chip" title="已确认组件中已映射代码的比例' + (wbComponentState.project ? "（当前按项目筛选）" : "") + '">覆盖率 <b>' + coverage + "%</b></span>" +
+          '<span class="pj-check-chip" title="按使用次数加权的映射覆盖率">按使用 <b>' + occurrenceCoverage + "%</b></span>" +
+          (Number(usage.summary.mapped || 0) || Number(usage.summary.confirmed || 0)
+            ? '<span class="pj-check-chip">已映射 <b>' + Number(usage.summary.mapped || 0) + "/" + Number(usage.summary.confirmed || 0) + "</b></span>" : "") +
+          (Number(usage.summary.unmapped || 0) ? '<span class="pj-check-chip">未映射 <b>' + Number(usage.summary.unmapped) + "</b></span>" : "") +
+          (Number(usage.summary.orphanCodeMaps || 0) ? '<span class="pj-check-chip" title="有代码映射但没有匹配到已确认组件">未关联 Code Map <b>' + Number(usage.summary.orphanCodeMaps) + "</b></span>" : "");
+      } else if (wbComponentState.usageLoading) {
+        summary.innerHTML += '<span class="pj-check-chip">正在计算覆盖率…</span>';
+      } else if (wbComponentState.usageError) {
+        summary.innerHTML += '<span class="pj-check-chip" title="' + wbEscape(wbComponentState.usageError) + '">覆盖率暂不可用</span>';
+      }
     }
     var select = $("wbComponentProject");
     if (select) {
@@ -9341,6 +9358,28 @@
     wbSyncComponentSelection();
   }
 
+  async function wbLoadComponentUsage() {
+    if (!window.YTCloud || !window.YTCloud.componentUsage) return;
+    var projectId = wbComponentState.project || "";
+    wbComponentState.usageLoading = true;
+    wbComponentState.usageError = "";
+    wbRenderComponents();
+    try {
+      var payload = await window.YTCloud.componentUsage({ projectId: projectId || undefined });
+      if ((wbComponentState.project || "") !== projectId) return;
+      wbComponentState.usage = payload;
+    } catch (error) {
+      if ((wbComponentState.project || "") !== projectId) return;
+      wbComponentState.usage = null;
+      wbComponentState.usageError = (error && error.message) || "覆盖率读取失败";
+    } finally {
+      if ((wbComponentState.project || "") === projectId) {
+        wbComponentState.usageLoading = false;
+        wbRenderComponents();
+      }
+    }
+  }
+
   async function wbLoadComponents() {
     if (!window.YTCloud || !window.YTCloud.componentCandidates) {
       wbComponentState.error = "组件库需要连接服务端并登录。";
@@ -9380,6 +9419,7 @@
       wbComponentState.loading = false;
       wbRenderComponents();
     }
+    await wbLoadComponentUsage();
   }
 
   function openComponentLibrary() {
@@ -9395,6 +9435,9 @@
     wbComponentState.selected = [];
     wbComponentState.limit = 60;
     wbComponentState.lastFilterKey = "";
+    wbComponentState.usage = null;
+    wbComponentState.usageLoading = false;
+    wbComponentState.usageError = "";
     if ($("wbComponentSearch")) $("wbComponentSearch").value = "";
     if ($("wbComponentMergeName")) $("wbComponentMergeName").value = "";
     go("/components");
@@ -9788,6 +9831,7 @@
           .concat([(saved && saved.map) || next]);
         wbRenderComponents();
         wbRenderComponentDetail();
+        wbLoadComponentUsage();
         showWbToast(raw && raw.lines.length
           ? (override ? "组件映射已保存，未解析原文已保留" : "组件映射已保存，未解析部分未保留")
           : "组件映射已保存");
@@ -9798,6 +9842,7 @@
         wbComponentState.codeMapRaw = null;
         wbRenderComponents();
         wbRenderComponentDetail();
+        wbLoadComponentUsage();
         showWbToast("组件映射已删除");
       },
       onImport: async function (text, name) {
@@ -10805,8 +10850,10 @@
     if ($("wbComponentProject")) {
       $("wbComponentProject").addEventListener("change", function () {
         wbComponentState.project = this.value;
+        wbComponentState.usage = null;
         wbClearComponentSelection();
         wbRenderComponents();
+        wbLoadComponentUsage();
       });
     }
     if ($("wbComponentConfidence")) {

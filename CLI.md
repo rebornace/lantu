@@ -2,7 +2,7 @@
 
 # 蓝兔 CLI / API
 
-给前端 CI、脚本和本地交付使用。大部分命令只读；`import`、创建评论等写操作需要具有 `write` 权限的 Token。
+给前端 CI、脚本、本地交付与日常管理使用。查看命令只需要只读 Token；`import`、评论、项目、Token、Webhook、文件夹等写操作需要对应权限的 Token（详见[管理命令](#管理命令查看与写入)）。
 
 ## 1. 创建 Token
 
@@ -115,27 +115,59 @@ lantu-export/
 
 `import` 只接受已经解析好的设计稿 JSON（和 `export` / `pull` 的输出相同），不会在服务端解析 Sketch/PSD/Figma 原文件。写入 Token 覆盖同名设计稿时会保留历史版本。
 
-### 管理查看命令
+### 管理命令（查看与写入）
 
-CLI 以交付流水线和只读检查为主；完整的团队、成员、Token 等修改操作请用 v1 API 或 MCP。以下命令需要账号级 Token（`project-*` 与 `webhook*` 也可用对应项目 Token，权限按接口要求）：
+CLI 覆盖常用管理读写操作；更完整的团队、成员、审计等操作仍可用 v1 API 或 MCP。以下命令需要账号级 Token，`project-*`、`comments`、`webhook*` 也支持对应项目 Token，权限按接口与角色要求执行：
 
 ```bash
-# 账号所在团队、角色与成员（账号级 Token）
+# 项目：查看 / 新建 / 修改 / 移入回收站 / 从回收站恢复
+node cli/lantu.js projects
+node cli/lantu.js projects create --name "新项目" --category web [--team <tid>] [--folder <id>] [--cover phone]
+node cli/lantu.js projects update --project <pid> --name "改名" --approval on
+node cli/lantu.js projects delete --project <pid>
+node cli/lantu.js projects restore --project <pid>
+
+# 评论：查看 / 新建 / 解决 / 重开 / 通过验收
+node cli/lantu.js comments --project <pid>
+node cli/lantu.js comments add --project <pid> --body "文案需要调整" --design <designId> --board 0 --x 24 --y 16
+node cli/lantu.js comments resolve --project <pid> --comment <commentId>
+node cli/lantu.js comments reopen --project <pid> --comment <commentId>
+node cli/lantu.js comments approve --project <pid> --comment <commentId>
+
+# 账号级 Token：列表 / 创建（密钥只显示一次）/ 撤销
+node cli/lantu.js tokens
+node cli/lantu.js tokens create --name "CI Agent" --scopes read,write,manage,team --expires-days 30
+node cli/lantu.js tokens revoke --id <tokenId>
+
+# 项目 Token：列表 / 创建 / 撤销
+node cli/lantu.js project-tokens --project <pid>
+node cli/lantu.js project-tokens create --project <pid> --name "前端构建" --scopes read,download
+node cli/lantu.js project-tokens revoke --project <pid> --id <tokenId>
+
+# 项目 Webhook：读取 / 保存 / 测试 / 删除 / 投递记录
+node cli/lantu.js webhook --project <pid>
+node cli/lantu.js webhook set --project <pid> --url https://ci.example.com/lantu \
+  --events design.saved,design.restored --format json --enabled on
+node cli/lantu.js webhook test --project <pid>
+node cli/lantu.js webhook delete --project <pid>
+node cli/lantu.js webhook-deliveries --project <pid> --limit 20
+
+# 团队文件夹：列表 / 新建 / 重命名或移动 / 删除
+node cli/lantu.js folders --team <teamId>
+node cli/lantu.js folders create --name "活动页" --team <teamId> [--parent <folderId>]
+node cli/lantu.js folders update --id <folderId> --name "新名称"
+node cli/lantu.js folders delete --id <folderId>
+
+# 团队与通知查看
 node cli/lantu.js teams
 node cli/lantu.js team-members --team <teamId>
 node cli/lantu.js team-invites --team <teamId>
-
-# 通知：查看未读数、标记已读（加 --ids 只标记指定通知）
 node cli/lantu.js notifications
-node cli/lantu.js notifications --read
 node cli/lantu.js notifications --read --ids ntf_xxx,ntf_yyy
-
-# 项目成员、项目 Token、Webhook 与投递记录
 node cli/lantu.js project-members --project <pid>
-node cli/lantu.js project-tokens --project <pid>
-node cli/lantu.js webhook --project <pid>
-node cli/lantu.js webhook-deliveries --project <pid> --limit 20
 ```
+
+写入命令失败时以非 0 退出码结束并在 stderr 输出服务端返回的错误；`tokens create` 与 `project-tokens create` 输出的密钥只出现一次，请立即保存到 Secret 管理器。
 
 ## 5. v1 API
 

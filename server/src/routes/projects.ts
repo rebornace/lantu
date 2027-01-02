@@ -80,6 +80,17 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     return reply.send(result.value);
   });
 
+  app.get<{ Querystring: { teamId?: string; projectId?: string; designId?: string } }>("/api/components/usage", async (req, reply) => {
+    const user = await currentUser(req);
+    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+    const result = await ctx.componentService.usage(user.id, String(req.query.teamId || "").trim(), {
+      projectId: req.query.projectId,
+      designId: req.query.designId
+    });
+    if (!result.ok) return componentFailure(reply, result);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
   /* Real pixel preview for one candidate: render the representative board and
      crop the candidate's box. The UI keeps the SVG structure sketch as a
      fallback when this endpoint is unavailable or fails. */
@@ -831,6 +842,29 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
     const result = await ctx.verificationService.get(found.project.id, decodeURIComponent(req.params.verificationId));
     if (!result.ok) return verificationFailure(reply, result.failure);
     return reply.header("cache-control", "no-store").send({ verification: result.value });
+  });
+
+  /* Project token aliases from the page: same validation and storage as the v1 API. */
+  app.get<{ Params: { id: string } }>("/api/projects/:id/design-tokens/aliases", async (req, reply) => {
+    const user = await currentUser(req);
+    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+    const found = await projectFor(user.id, req.params.id, "read");
+    if (!found.project) return projectFailure(reply, found.status);
+    const resources = await ctx.resourceService.forUser(user.id, "", found.project.id);
+    const result = await ctx.tokenAliasService.describe(found.project.id, resources.tokens);
+    if (!result.ok) return verificationFailure(reply, result.failure);
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.put<{ Params: { id: string }; Body: Record<string, unknown> }>("/api/projects/:id/design-tokens/aliases", async (req, reply) => {
+    const user = await currentUser(req);
+    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+    const found = await projectFor(user.id, req.params.id, "write");
+    if (!found.project) return projectFailure(reply, found.status);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const result = await ctx.tokenAliasService.update(found.project.id, body.aliases, user.id, requestMeta(req));
+    if (!result.ok) return verificationFailure(reply, result.failure);
+    return reply.header("cache-control", "no-store").send(result.value);
   });
 
   /* The page's token export uses the same service as the v1 API, with project aliases and prefix. */

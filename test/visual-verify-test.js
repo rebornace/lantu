@@ -214,6 +214,27 @@ let browser = null;
     await waitFor("window.__tokenExport && window.__tokenExport.format === 'tailwind4'");
     results.exportButton = await ev("({ called: window.__tokenExport, toast: document.getElementById('pjToast').textContent, formatValue: document.getElementById('pjResFormat').value })");
     check("resource library export button downloads the chosen token format", results.exportButton.called && results.exportButton.called.pid === "verify-ui-proj" && results.exportButton.called.format === "tailwind4" && results.exportButton.formatValue === "tailwind4" && results.exportButton.toast.indexOf("已导出") > -1);
+
+    await ev("document.getElementById('pjResAliases').click(); true");
+    await waitFor("!document.getElementById('pjTokenAliasDialog').hidden && document.querySelectorAll('#pjAliasBody [data-alias-key]').length >= 1");
+    const firstAliasKey = await ev("document.querySelector('#pjAliasBody [data-alias-key]').getAttribute('data-alias-key')");
+    await ev("(() => { const input=document.querySelector('#pjAliasBody [data-alias-key]'); input.value='Bad Alias'; document.getElementById('pjAliasSave').click(); return true; })()");
+    await waitFor("document.querySelector('#pjAliasBody .pj-alias-error') && !document.querySelector('#pjAliasBody .pj-alias-error').hidden");
+    const aliasError = await ev("document.querySelector('#pjAliasBody .pj-alias-error').textContent");
+    await ev("(() => { const input=document.querySelector('#pjAliasBody [data-alias-key]'); input.value='brand-red'; document.getElementById('pjAliasSave').click(); return true; })()");
+    await waitFor("document.getElementById('pjAliasMeta').textContent.indexOf('已设置 1 个别名') > -1");
+    const savedAliases = await ev("(async () => await YTCloud.listTokenAliases('verify-ui-proj'))()");
+    results.aliasDialog = {
+      key: firstAliasKey,
+      error: aliasError,
+      meta: await ev("document.getElementById('pjAliasMeta').textContent"),
+      saved: savedAliases && savedAliases.aliases,
+      tokenAlias: savedAliases && savedAliases.tokens && savedAliases.tokens.filter((row) => row.key === firstAliasKey)[0]
+    };
+    check("token alias dialog validates and saves project aliases", aliasError.includes("别名") && results.aliasDialog.meta.includes("已设置 1 个别名") && results.aliasDialog.tokenAlias && results.aliasDialog.tokenAlias.alias === "brand-red" && results.aliasDialog.saved.some((row) => row.tokenKey === firstAliasKey && row.alias === "brand-red"));
+    await ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); true");
+    await waitFor("document.getElementById('pjTokenAliasDialog').hidden");
+    check("Escape closes the alias dialog before the resource dialog", await ev("!document.getElementById('pjResourceDialog').hidden"));
     await ev("document.getElementById('pjResClose').click(); true");
     check("no uncaught page errors", errors.length === 0);
   } catch (error) {

@@ -2,7 +2,7 @@
 
 # Lantu CLI / API
 
-For frontend CI, scripts, and local delivery workflows. Most commands are read-only; write operations such as `import` and creating comments require a token with `write` permission.
+For frontend CI, scripts, local delivery and everyday management. Read commands need a read-only token; writes such as `import`, comments, projects, tokens, webhooks and folders need a token with the matching permissions (see [Management commands](#management-commands-read-and-write)).
 
 ## 1. Create a token
 
@@ -115,27 +115,59 @@ lantu-export/
 
 `import` accepts only pre-parsed design JSON (the same format produced by `export` / `pull`); it does not parse Sketch/PSD/Figma files on the server. Overwriting a design with a write token keeps version history.
 
-### Management views
+### Management commands (read and write)
 
-The CLI focuses on the delivery pipeline and read-only inspection; for full management edits (teams, members, tokens and so on) use the v1 API or MCP. These commands need an account-level token (`project-*` and `webhook*` also accept the matching project token, subject to the API's permission rules):
+The CLI covers common management reads and writes; for the complete team, member and audit operations use the v1 API or MCP. These commands need an account-level token; `project-*`, `comments` and `webhook*` also work with the matching project token, and permissions follow the API and project roles:
 
 ```bash
-# Teams, roles and members (account-level token)
+# Projects: list / create / update / move to trash / restore
+node cli/lantu.js projects
+node cli/lantu.js projects create --name "New project" --category web [--team <tid>] [--folder <id>] [--cover phone]
+node cli/lantu.js projects update --project <pid> --name "Renamed" --approval on
+node cli/lantu.js projects delete --project <pid>
+node cli/lantu.js projects restore --project <pid>
+
+# Comments: list / create / resolve / reopen / approve
+node cli/lantu.js comments --project <pid>
+node cli/lantu.js comments add --project <pid> --body "Copy needs work" --design <designId> --board 0 --x 24 --y 16
+node cli/lantu.js comments resolve --project <pid> --comment <commentId>
+node cli/lantu.js comments reopen --project <pid> --comment <commentId>
+node cli/lantu.js comments approve --project <pid> --comment <commentId>
+
+# Account-level tokens: list / create (secret shown once) / revoke
+node cli/lantu.js tokens
+node cli/lantu.js tokens create --name "CI Agent" --scopes read,write,manage,team --expires-days 30
+node cli/lantu.js tokens revoke --id <tokenId>
+
+# Project tokens: list / create / revoke
+node cli/lantu.js project-tokens --project <pid>
+node cli/lantu.js project-tokens create --project <pid> --name "Frontend build" --scopes read,download
+node cli/lantu.js project-tokens revoke --project <pid> --id <tokenId>
+
+# Project webhook: read / set / test / delete / deliveries
+node cli/lantu.js webhook --project <pid>
+node cli/lantu.js webhook set --project <pid> --url https://ci.example.com/lantu \
+  --events design.saved,design.restored --format json --enabled on
+node cli/lantu.js webhook test --project <pid>
+node cli/lantu.js webhook delete --project <pid>
+node cli/lantu.js webhook-deliveries --project <pid> --limit 20
+
+# Team folders: list / create / rename or move / delete
+node cli/lantu.js folders --team <teamId>
+node cli/lantu.js folders create --name "Campaign" --team <teamId> [--parent <folderId>]
+node cli/lantu.js folders update --id <folderId> --name "New name"
+node cli/lantu.js folders delete --id <folderId>
+
+# Team and notification views
 node cli/lantu.js teams
 node cli/lantu.js team-members --team <teamId>
 node cli/lantu.js team-invites --team <teamId>
-
-# Notifications: unread count and marking read (--ids marks only those)
 node cli/lantu.js notifications
-node cli/lantu.js notifications --read
 node cli/lantu.js notifications --read --ids ntf_xxx,ntf_yyy
-
-# Project members, project tokens, webhook and deliveries
 node cli/lantu.js project-members --project <pid>
-node cli/lantu.js project-tokens --project <pid>
-node cli/lantu.js webhook --project <pid>
-node cli/lantu.js webhook-deliveries --project <pid> --limit 20
 ```
+
+Write commands exit non-zero and print the server error to stderr on failure; the secrets printed by `tokens create` and `project-tokens create` appear once, so store them in a secret manager immediately.
 
 ## 5. v1 API
 

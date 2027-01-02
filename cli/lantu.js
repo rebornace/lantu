@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Read-only 蓝兔 CLI for CI and local export.
+/* 蓝兔 CLI for CI, delivery export and common management writes.
 
    Usage:
      node cli/lantu.js login --base https://design.example.com --token ytk_...
@@ -100,6 +100,23 @@ function safeName(value) {
   return String(value || "file").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 120);
 }
 
+function csv(value) {
+  return String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+function flag(value, fallback) {
+  if (value === undefined) return fallback;
+  if (typeof value === "boolean") return value;
+  return !/^(0|false|off|no)$/i.test(String(value).trim());
+}
+
+function numberOption(value) {
+  if (value === undefined || value === "") return undefined;
+  const number = Number(value);
+  if (!Number.isFinite(number)) throw new Error("数值参数无效：" + value);
+  return number;
+}
+
 async function download(cfg, pathname, file) {
   const response = await fetch(cfg.base + pathname, {
     headers: { authorization: "Bearer " + cfg.token }
@@ -161,13 +178,17 @@ async function main() {
       "  node cli/lantu.js login --base <url> --token ytk_xxx [--project <pid>]",
       "  node cli/lantu.js whoami",
       "  node cli/lantu.js logout",
-      "  node cli/lantu.js projects",
+      "  node cli/lantu.js projects [create --name <name> [--team <tid>] [--folder <id>] [--category mobile|web]]",
+      "  node cli/lantu.js projects update --project <pid> [--name <name>] [--folder <id>] [--category mobile|web] [--approval on|off]",
+      "  node cli/lantu.js projects delete --project <pid> | projects restore --project <pid>",
       "  node cli/lantu.js teams",
       "  node cli/lantu.js team-members [--team <tid>]",
       "  node cli/lantu.js team-invites [--team <tid>]",
       "  node cli/lantu.js notifications [--read] [--ids id1,id2]",
       "  node cli/lantu.js designs --project <pid>",
       "  node cli/lantu.js comments --project <pid>",
+      "  node cli/lantu.js comments add --project <pid> --body <text> [--design <id>] [--board 0] [--x 0] [--y 0]",
+      "  node cli/lantu.js comments resolve|reopen|approve --project <pid> --comment <commentId>",
       "  node cli/lantu.js components --project <pid> [--out dir] [--json]",
       "  node cli/lantu.js export --project <pid> --design <designId> [--out dir]",
       "  node cli/lantu.js delivery --project <pid> --design <designId> [--out dir]",
@@ -178,8 +199,12 @@ async function main() {
       "      [--render auto|plate|full] [--scales 1,2,3] [--box name:x,y,w,h ...] [--timeout 180] [--out dir]",
       "  node cli/lantu.js pull --project <pid> [--out dir] [--files] [--delivery]",
       "  node cli/lantu.js project-members --project <pid>",
-      "  node cli/lantu.js project-tokens --project <pid>",
+      "  node cli/lantu.js project-tokens [create --name <name> --scopes <scopes> | revoke --id <tokenId>] --project <pid>",
+      "  node cli/lantu.js tokens [list | create --name <name> [--scopes read,write,manage,team] [--expires-days N] | revoke --id <tokenId>]",
       "  node cli/lantu.js webhook --project <pid>",
+      "  node cli/lantu.js webhook set --project <pid> --url <url> [--secret <secret>] [--events a,b] [--format json] [--enabled on|off]",
+      "  node cli/lantu.js webhook test|delete --project <pid>",
+      "  node cli/lantu.js folders [list | create --name <name> [--parent <id>] | update --id <id> [--name <name>] [--parent <id>] | delete --id <id>]",
       "  node cli/lantu.js webhook-deliveries --project <pid> [--limit 20] [--event design.saved] [--ok 1|0]"
     ].join("\n"));
     return;
@@ -221,9 +246,126 @@ async function main() {
   }
 
   if (input.command === "projects") {
-    const payload = await request(cfg, "/api/v1/projects");
-    (payload.projects || []).forEach((project) => console.log(project.id + "\t" + project.name));
-    return;
+    const sub = input.extra[0] || "list";
+    if (sub === "list") {
+      const payload = await request(cfg, "/api/v1/projects");
+      (payload.projects || []).forEach((project) => console.log(project.id + "\t" + project.name));
+      return;
+    }
+    if (sub === "create") {
+      if (!input.name) throw new Error("请用 --name <name> 指定项目名称");
+      const body = { name: input.name };
+      if (input.team) body.teamId = input.team;
+      if (input.folder) body.folder = input.folder;
+      if (input.category) body.category = input.category;
+      if (input.cover) body.cover = input.cover;
+      const created = await request(cfg, "/api/v1/projects", { method: "POST", body });
+      const project = created.project || {};
+      console.log("已创建项目 " + project.id + "\t" + project.name);
+      return;
+    }
+    if (sub === "update") {
+      const target = await projectId(cfg, input);
+      const body = {};
+      ["name", "folder", "category", "cover"].forEach((key) => {
+        if (input[key] !== undefined) body[key] = input[key];
+      });
+      if (input.approval !== undefined) body.approvalEnabled = flag(input.approval, false);
+      if (!Object.keys(body).length) throw new Error("请至少指定 --name、--folder、--category、--cover 或 --approval");
+      const updated = await request(cfg, "/api/v1/projects/" + encodeURIComponent(target), { method: "PATCH", body });
+      const project = updated.project || {};
+      console.log("已更新项目 " + project.id + "\t" + project.name + "\t" + (project.category || "") + (project.approvalEnabled ? "\t评论验收开启" : ""));
+      return;
+    }
+    if (sub === "delete") {
+      const target = await projectId(cfg, input);
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(target), { method: "DELETE" });
+      console.log("已移入回收站 " + target + "，保留 " + (result.retentionDays || 30) + " 天");
+      return;
+    }
+    if (sub === "restore") {
+      const target = String(input.project || cfg.project || "").trim();
+      if (!target) throw new Error("请用 --project <pid> 指定要恢复的项目");
+      const result = await request(cfg, "/api/v1/trash/" + encodeURIComponent(target) + "/restore", { method: "POST" });
+      const project = result.project || {};
+      console.log("已恢复项目 " + project.id + "\t" + project.name);
+      return;
+    }
+    throw new Error("未知 projects 子命令：" + sub + "（可用 list / create / update / delete / restore）");
+  }
+
+  if (input.command === "tokens") {
+    const sub = input.extra[0] || "list";
+    if (sub === "list") {
+      const payload = await request(cfg, "/api/v1/tokens");
+      (payload.tokens || []).forEach((token) => {
+        const scopes = Array.isArray(token.scopes) ? token.scopes.join(",") : String(token.scopes || "");
+        console.log(token.id + "\t" + token.name + "\t" + scopes + "\t" + (token.expiresAt ? token.expiresAt.slice(0, 10) : "永久") + (token.revokedAt ? "\t已撤销" : ""));
+      });
+      return;
+    }
+    if (sub === "create") {
+      const body = { name: input.name || "CLI", scopes: csv(input.scopes || "read") };
+      const days = numberOption(input["expires-days"]);
+      if (days !== undefined) body.expiresInDays = days;
+      const result = await request(cfg, "/api/v1/tokens", { method: "POST", body });
+      const record = result.record || {};
+      console.log("Token\t" + record.id);
+      console.log("名称\t" + (record.name || body.name));
+      console.log("权限\t" + (Array.isArray(record.scopes) ? record.scopes.join(",") : body.scopes.join(",")));
+      console.log("密钥\t" + result.token);
+      return;
+    }
+    if (sub === "revoke") {
+      const id = String(input.id || input.extra[1] || "").trim();
+      if (!id) throw new Error("请用 --id <tokenId> 指定要撤销的 Token");
+      await request(cfg, "/api/v1/tokens/" + encodeURIComponent(id), { method: "DELETE" });
+      console.log("已撤销 Token " + id);
+      return;
+    }
+    throw new Error("未知 tokens 子命令：" + sub + "（可用 list / create / revoke）");
+  }
+
+  if (input.command === "folders") {
+    const sub = input.extra[0] || "list";
+    const team = String(input.team || "").trim();
+    if (sub === "list") {
+      const payload = await request(cfg, "/api/v1/folders" + (team ? "?teamId=" + encodeURIComponent(team) : ""));
+      (payload.folders || []).forEach((folder) => {
+        console.log(folder.id + "\t" + folder.name + "\t" + (folder.parentId || "-") + "\t" + Number(folder.projectCount || 0));
+      });
+      return;
+    }
+    if (sub === "create") {
+      if (!input.name) throw new Error("请用 --name <name> 指定文件夹名称");
+      const body = { name: input.name };
+      if (team) body.teamId = team;
+      if (input.parent) body.parentId = input.parent;
+      const result = await request(cfg, "/api/v1/folders", { method: "POST", body });
+      const folder = result.folder || {};
+      console.log("已创建文件夹 " + folder.id + "\t" + folder.name);
+      return;
+    }
+    if (sub === "update") {
+      const id = String(input.id || input.extra[1] || "").trim();
+      if (!id) throw new Error("请用 --id <folderId> 指定文件夹");
+      const body = {};
+      if (input.name !== undefined) body.name = input.name;
+      if (input.parent !== undefined) body.parentId = input.parent;
+      if (!Object.keys(body).length) throw new Error("请至少指定 --name 或 --parent");
+      const result = await request(cfg, "/api/v1/folders/" + encodeURIComponent(id), { method: "PATCH", body });
+      const folder = result.folder || {};
+      console.log("已更新文件夹 " + folder.id + "\t" + folder.name);
+      return;
+    }
+    if (sub === "delete" || sub === "remove") {
+      const id = String(input.id || input.extra[1] || "").trim();
+      if (!id) throw new Error("请用 --id <folderId> 指定文件夹");
+      await request(cfg, "/api/v1/folders/" + encodeURIComponent(id), { method: "DELETE" });
+      console.log("已删除文件夹 " + id);
+      return;
+    }
+    throw new Error("未知 folders 子命令：" + sub + "（可用 list / create / update / delete）");
   }
 
   if (input.command === "teams") {
@@ -279,27 +421,79 @@ async function main() {
   }
 
   if (input.command === "project-tokens") {
-    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/tokens");
-    (payload.tokens || []).forEach((token) => {
-      const scopes = Array.isArray(token.scopes) ? token.scopes.join(",") : "";
-      const expiry = token.expiresAt ? token.expiresAt.slice(0, 10) : "永久";
-      const revoked = token.revokedAt ? "\t已撤销" : "";
-      console.log(token.id + "\t" + token.name + "\t" + scopes + "\t" + expiry + revoked);
-    });
-    return;
+    const sub = input.extra[0] || "list";
+    if (sub === "list") {
+      const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/tokens");
+      (payload.tokens || []).forEach((token) => {
+        const scopes = Array.isArray(token.scopes) ? token.scopes.join(",") : "";
+        const expiry = token.expiresAt ? token.expiresAt.slice(0, 10) : "永久";
+        const revoked = token.revokedAt ? "\t已撤销" : "";
+        console.log(token.id + "\t" + token.name + "\t" + scopes + "\t" + expiry + revoked);
+      });
+      return;
+    }
+    if (sub === "create") {
+      const body = { name: input.name || "CLI", scopes: csv(input.scopes || "read") };
+      const days = numberOption(input["expires-days"]);
+      if (days !== undefined) body.expiresInDays = days;
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/tokens", { method: "POST", body });
+      const record = result.record || {};
+      console.log("Token\t" + record.id);
+      console.log("名称\t" + (record.name || body.name));
+      console.log("权限\t" + (Array.isArray(record.scopes) ? record.scopes.join(",") : body.scopes.join(",")));
+      console.log("密钥\t" + result.token);
+      return;
+    }
+    if (sub === "revoke") {
+      const id = String(input.id || input.extra[1] || "").trim();
+      if (!id) throw new Error("请用 --id <tokenId> 指定要撤销的 Token");
+      await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/tokens/" + encodeURIComponent(id), { method: "DELETE" });
+      console.log("已撤销项目 Token " + id);
+      return;
+    }
+    throw new Error("未知 project-tokens 子命令：" + sub + "（可用 list / create / revoke）");
   }
 
   if (input.command === "webhook") {
-    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook");
-    const hook = payload.webhook;
-    if (!hook) {
-      console.log("尚未配置 Webhook");
+    const sub = input.extra[0] || "show";
+    if (sub === "show" || sub === "get") {
+      const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook");
+      const hook = payload.webhook;
+      if (!hook) {
+        console.log("尚未配置 Webhook");
+        return;
+      }
+      console.log("地址\t" + hook.url);
+      console.log("状态\t" + (hook.enabled ? "已启用" : "已停用") + "\t格式 " + hook.format);
+      console.log("事件\t" + (Array.isArray(hook.events) ? hook.events.join(",") : ""));
       return;
     }
-    console.log("地址\t" + hook.url);
-    console.log("状态\t" + (hook.enabled ? "已启用" : "已停用") + "\t格式 " + hook.format);
-    console.log("事件\t" + (Array.isArray(hook.events) ? hook.events.join(",") : ""));
-    return;
+    if (sub === "set") {
+      if (!input.url) throw new Error("请用 --url <url> 指定 Webhook 地址");
+      const body = { url: input.url };
+      if (input.secret !== undefined) body.secret = input.secret;
+      if (input.events !== undefined) body.events = csv(input.events);
+      if (input.format !== undefined) body.format = input.format;
+      if (input.enabled !== undefined) body.enabled = flag(input.enabled, true);
+      if (input["notify-failures"] !== undefined) body.notifyFailures = flag(input["notify-failures"], true);
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook", { method: "PUT", body });
+      const hook = result.webhook || {};
+      console.log("已保存 Webhook\t" + hook.url + "\t" + (hook.enabled ? "已启用" : "已停用") + "\t" + hook.format);
+      return;
+    }
+    if (sub === "delete" || sub === "remove") {
+      await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook", { method: "DELETE" });
+      console.log("已删除 Webhook");
+      return;
+    }
+    if (sub === "test") {
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/webhook/test", { method: "POST" });
+      const sent = result.result || {};
+      if (!sent.ok) throw new Error("Webhook 测试失败：" + (sent.error || ("HTTP " + (sent.status || 0))));
+      console.log("Webhook 测试成功\tHTTP " + sent.status);
+      return;
+    }
+    throw new Error("未知 webhook 子命令：" + sub + "（可用 show / set / delete / test）");
   }
 
   if (input.command === "webhook-deliveries") {
@@ -326,11 +520,39 @@ async function main() {
   }
 
   if (input.command === "comments") {
-    const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments");
-    (payload.comments || []).forEach((comment) => {
-      console.log(comment.createdAt + "\t" + (comment.userName || "成员") + "\t" + comment.body);
-    });
-    return;
+    const sub = input.extra[0] || "list";
+    if (sub === "list") {
+      const payload = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments");
+      (payload.comments || []).forEach((comment) => {
+        console.log(comment.createdAt + "\t" + (comment.userName || "成员") + "\t" + comment.body);
+      });
+      return;
+    }
+    if (sub === "add" || sub === "create") {
+      if (!input.body) throw new Error("请用 --body <text> 指定评论内容");
+      const body = { body: input.body };
+      if (input.design) body.designId = input.design;
+      if (input.board !== undefined) body.boardIndex = numberOption(input.board);
+      if (input.x !== undefined) body.x = numberOption(input.x);
+      if (input.y !== undefined) body.y = numberOption(input.y);
+      if (input.parent) body.parentId = input.parent;
+      if (input.reviewer) body.reviewerId = input.reviewer;
+      if (input.mentions !== undefined) body.mentions = csv(input.mentions);
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments", { method: "POST", body });
+      const comment = result.comment || {};
+      console.log("已创建评论\t" + comment.id + "\t" + (comment.status || "open"));
+      return;
+    }
+    if (sub === "resolve" || sub === "reopen" || sub === "approve") {
+      const commentId = String(input.comment || input.id || input.extra[1] || "").trim();
+      if (!commentId) throw new Error("请用 --comment <commentId> 指定评论");
+      const status = sub === "resolve" ? "resolved" : sub === "approve" ? "approved" : "open";
+      const result = await request(cfg, "/api/v1/projects/" + encodeURIComponent(pid) + "/comments/" + encodeURIComponent(commentId), { method: "PATCH", body: { status } });
+      const comment = result.comment || {};
+      console.log("已更新评论\t" + comment.id + "\t" + (comment.status || status));
+      return;
+    }
+    throw new Error("未知 comments 子命令：" + sub + "（可用 list / add / resolve / reopen / approve）");
   }
 
   if (input.command === "components") {

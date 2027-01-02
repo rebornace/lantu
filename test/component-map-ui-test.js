@@ -48,6 +48,9 @@ let browser = null;
       { name: "背景", kind: "shape", x: 20, y: 100, w: 160, h: 44, depth: 2, parent: 0, radius: 8, fill: { hex: "#2878FF", alpha: 1 } },
       { name: "文字", kind: "text", x: 40, y: 112, w: 60, h: 20, depth: 2, parent: 0, text: { content: "按钮", size: 14, family: "PingFang SC", lineHeight: 20, color: { hex: "#FFFFFF", alpha: 1 } } }
     ] }] });
+    const libraryBefore = await request("GET", "/api/components", token);
+    const buttonCandidate = (libraryBefore.json && libraryBefore.json.candidates || []).find((item) => item.name === "Button/Primary") || (libraryBefore.json && libraryBefore.json.candidates || [])[0];
+    if (buttonCandidate) await request("POST", "/api/components/confirm", token, { key: buttonCandidate.key, confirmed: true });
     browser = spawn(edge, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=" + debugPort, "--window-size=1440,900", "--user-data-dir=" + path.join(temp, "edge"), base + "/#/item"], { stdio: "ignore" });
     let page;
     for (let i = 0; i < 80 && !page; i++) { try { page = (await getJson("/json/list")).find(p => p.type === "page"); } catch (e) {} if (!page) await sleep(150); }
@@ -64,11 +67,17 @@ let browser = null;
     await ev("document.querySelector('[data-components]').click(); true");
     await ev("(() => { const select=document.getElementById('wbComponentConfidence'); select.value='all'; select.dispatchEvent(new Event('change',{bubbles:true})); return true; })()");
     await waitFor("document.querySelector('.wb-comp-card')");
+    await waitFor("document.getElementById('wbComponentSummary').textContent.indexOf('覆盖率') > -1");
+    const coverageBefore = await ev("document.getElementById('wbComponentSummary').textContent");
     await ev("(() => { const card=Array.from(document.querySelectorAll('.wb-comp-card')).find(n=>n.textContent.indexOf('Button/Primary')>-1) || document.querySelector('.wb-comp-card'); card.querySelector('[data-component-open]').click(); return true; })()");
     await waitFor("document.getElementById('wbComponentCodeMap') && document.querySelector('[data-cm-field=\"componentName\"]')");
     await ev("(() => { const set=(sel,val)=>{const el=document.querySelector(sel); el.value=val; el.dispatchEvent(new Event('input',{bubbles:true}));}; set('[data-cm-field=\"componentName\"]','主按钮'); set('[data-cm-target=\"react\"] [data-cm-field=\"component\"]','Button'); set('[data-cm-target=\"react\"] [data-cm-field=\"importPath\"]','./Button'); return true; })()");
     await ev("document.querySelector('[data-cm-save]').click(); true");
     await waitFor("document.querySelector('.wb-comp-mapped')");
+    await waitFor("document.getElementById('wbComponentSummary').textContent.indexOf('已映射 1/1') > -1");
+    const coverageAfter = await ev("document.getElementById('wbComponentSummary').textContent");
+    results.coverage = { before: coverageBefore, after: coverageAfter };
+    check("the component library shows coverage and updates it after mapping", coverageBefore.indexOf("覆盖率 0%") > -1 && coverageAfter.indexOf("覆盖率 100%") > -1 && coverageAfter.indexOf("按使用 100%") > -1 && coverageAfter.indexOf("已映射 1/1") > -1);
     check("the component library saves a code mapping", true);
     const saved = await request("GET", "/api/components/code-maps", token);
     check("the mapping is stored for the team", (saved.json.maps || []).some((map) => map.componentName === "主按钮" && map.targets.react.component === "Button"));

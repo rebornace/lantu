@@ -1295,11 +1295,31 @@
                 <option value="json">JSON</option>
               </select>
               <button type="button" id="pjResExport">导出 Token</button>
+              <button type="button" id="pjResAliases">Token 别名</button>
               <button type="button" id="pjResCopyCss">复制 CSS 变量</button>
             </div>
           </div>
           <div class="pj-res-body" id="pjResBody"></div>
           <div class="pj-res-foot" id="pjResFoot"></div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-alias-dialog" id="pjTokenAliasDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjAliasTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjAliasTitle">Token 别名</b>
+              <p class="pj-dialog-sub">给项目 Token 设置语义别名；导出与漂移检测会自动使用，留空则使用默认编号名。</p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjAliasClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-alias-body" id="pjAliasBody"></div>
+          <div class="pj-alias-foot">
+            <span id="pjAliasMeta">别名使用小写字母、数字和单个连字符，项目内唯一。</span>
+            <div class="pj-alias-actions">
+              <button type="button" id="pjAliasSave" class="pj-btn pj-btn-primary">保存别名</button>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -10365,6 +10365,101 @@
   /* ------------------------- project design tokens ------------------------- */
 
   var resourceState = { tokens: null, query: "" };
+  var tokenAliasState = { tokens: [], loading: false, saving: false, error: "" };
+  var ALIAS_CATEGORY_LABELS = { color: "颜色", typography: "字体", radius: "圆角", shadow: "阴影" };
+
+  function renderTokenAliases() {
+    var body = $("pjAliasBody");
+    if (!body) return;
+    var save = $("pjAliasSave");
+    var meta = $("pjAliasMeta");
+    if (tokenAliasState.loading) {
+      body.innerHTML = '<div class="pj-alias-empty">正在读取项目 Token…</div>';
+      if (save) { save.disabled = true; save.textContent = "保存别名"; }
+      if (meta) meta.textContent = "别名使用小写字母、数字和单个连字符，项目内唯一。";
+      return;
+    }
+    var html = "";
+    if (tokenAliasState.error) html += '<div class="pj-alias-error">' + esc(tokenAliasState.error) + "</div>";
+    var tokens = tokenAliasState.tokens || [];
+    if (!tokens.length) {
+      html += '<div class="pj-alias-empty">当前项目还没有可设置别名的 Token。</div>';
+    } else {
+      html += tokens.map(function (token) {
+        var category = String(token.category || "color");
+        var label = ALIAS_CATEGORY_LABELS[category] || category;
+        return '<div class="pj-alias-row">' +
+          '<span class="pj-alias-cat is-' + esc(category) + '">' + esc(label) + "</span>" +
+          '<code class="pj-alias-value" title="' + esc(token.key) + '">' + esc(token.value) + "</code>" +
+          '<input type="text" maxlength="48" autocomplete="off" spellcheck="false" data-alias-key="' + esc(token.key) +
+          '" value="' + esc(token.alias || "") + '" placeholder="留空使用默认名" aria-label="' + esc(label) + '别名">' +
+          "</div>";
+      }).join("");
+    }
+    body.innerHTML = html;
+    var aliased = tokens.filter(function (token) { return Boolean(token.alias); }).length;
+    if (meta) meta.textContent = tokens.length ? "共 " + tokens.length + " 个 Token，已设置 " + aliased + " 个别名；留空并保存可删除别名。" : "别名使用小写字母、数字和单个连字符，项目内唯一。";
+    if (save) { save.disabled = tokenAliasState.saving || !tokens.length; save.textContent = tokenAliasState.saving ? "正在保存…" : "保存别名"; }
+  }
+
+  async function loadTokenAliases() {
+    tokenAliasState.loading = true;
+    tokenAliasState.error = "";
+    renderTokenAliases();
+    try {
+      var payload = await window.YTCloud.listTokenAliases(state.pid);
+      tokenAliasState.tokens = (payload && payload.tokens) || [];
+    } catch (error) {
+      tokenAliasState.tokens = [];
+      tokenAliasState.error = "读取 Token 别名失败：" + ((error && error.message) || error);
+    } finally {
+      tokenAliasState.loading = false;
+      renderTokenAliases();
+    }
+  }
+
+  function openTokenAliasDialog() {
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      toast("连接服务端并登录后才能编辑 Token 别名");
+      return;
+    }
+    tokenAliasState.tokens = [];
+    tokenAliasState.saving = false;
+    tokenAliasState.error = "";
+    renderTokenAliases();
+    $("pjTokenAliasDialog").hidden = false;
+    loadTokenAliases();
+  }
+
+  function closeTokenAliasDialog() {
+    if ($("pjTokenAliasDialog")) $("pjTokenAliasDialog").hidden = true;
+    tokenAliasState.loading = false;
+    tokenAliasState.saving = false;
+  }
+
+  async function saveTokenAliases() {
+    if (tokenAliasState.saving) return;
+    var aliases = {};
+    Array.prototype.forEach.call(document.querySelectorAll("#pjAliasBody [data-alias-key]"), function (input) {
+      var key = input.getAttribute("data-alias-key");
+      if (!key) return;
+      var value = String(input.value || "").trim().toLowerCase();
+      aliases[key] = value || null;
+    });
+    tokenAliasState.saving = true;
+    tokenAliasState.error = "";
+    renderTokenAliases();
+    try {
+      await window.YTCloud.setTokenAliases(state.pid, aliases);
+      tokenAliasState.saving = false;
+      await loadTokenAliases();
+      toast("Token 别名已保存");
+    } catch (error) {
+      tokenAliasState.saving = false;
+      tokenAliasState.error = "保存失败：" + ((error && error.message) || error);
+      renderTokenAliases();
+    }
+  }
 
   function resourceMatch(value) {
     var query = resourceState.query.trim().toLowerCase();
@@ -14826,6 +14921,14 @@
         copyText(window.DESIGN_TOKENS.tokensCss(resourceState.tokens), "CSS 变量已复制");
       });
     }
+    if ($("pjResAliases")) $("pjResAliases").addEventListener("click", openTokenAliasDialog);
+    if ($("pjAliasClose")) $("pjAliasClose").addEventListener("click", closeTokenAliasDialog);
+    if ($("pjTokenAliasDialog")) {
+      $("pjTokenAliasDialog").addEventListener("click", function (event) {
+        if (event.target === $("pjTokenAliasDialog")) closeTokenAliasDialog();
+      });
+    }
+    if ($("pjAliasSave")) $("pjAliasSave").addEventListener("click", saveTokenAliases);
     if ($("pjResExport")) {
       $("pjResExport").addEventListener("click", async function () {
         if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
@@ -17125,6 +17228,10 @@
           closePrototypeDemo();
           return;
         }
+        if ($("pjTokenAliasDialog") && !$("pjTokenAliasDialog").hidden) {
+          closeTokenAliasDialog();
+          return;
+        }
         if ($("pjVerifyDialog") && !$("pjVerifyDialog").hidden) {
           closeVerifyDialog();
           return;
@@ -17491,6 +17598,7 @@
       window.YTCloud.recordProjectVisit(pid).catch(function () { /* local mode */ });
     }
 
+    if ($("pjTokenAliasDialog")) closeTokenAliasDialog();
     if ($("pjVerifyDialog")) {
       closeVerifyDialog();
       state.verify.designId = "";
@@ -17792,6 +17900,7 @@
     if ($("pjContext")) closeBoardContext();
     closeMenus();
     closeShare();
+    closeTokenAliasDialog();
     closeVerifyDialog();
     closeCommentPop();
     closeTreeDrawer();

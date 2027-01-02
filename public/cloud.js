@@ -752,6 +752,17 @@
     return request("/api/components" + (state.teamId ? "?teamId=" + encodeURIComponent(state.teamId) : ""));
   }
 
+  async function componentUsage(options) {
+    if (!state.online && !(await probe())) throw new Error("服务端未连接");
+    options = options || {};
+    var query = new URLSearchParams();
+    if (state.teamId) query.set("teamId", state.teamId);
+    if (options.projectId) query.set("projectId", String(options.projectId));
+    if (options.designId) query.set("designId", String(options.designId));
+    var text = query.toString();
+    return request("/api/components/usage" + (text ? "?" + text : ""));
+  }
+
   async function componentFeedback(key, ignored) {
     if (!state.online) throw new Error("服务端未连接");
     return request("/api/components/feedback", { method: "POST", body: { key, ignored: ignored !== false, teamId: state.teamId } });
@@ -1098,6 +1109,19 @@
     if (typeof fn === "function") state.listeners.push(fn);
   }
 
+  async function listTokenAliases(projectId) {
+    if (!state.online) throw new Error("连接服务端并登录后才能编辑 Token 别名");
+    return request("/api/projects/" + encodeURIComponent(projectId) + "/design-tokens/aliases");
+  }
+
+  async function setTokenAliases(projectId, aliases) {
+    if (!state.online) throw new Error("连接服务端并登录后才能保存 Token 别名");
+    return request("/api/projects/" + encodeURIComponent(projectId) + "/design-tokens/aliases", {
+      method: "PUT",
+      body: { aliases: aliases || {} }
+    });
+  }
+
   async function exportProjectTokens(projectId, format, prefix) {
     if (!state.online) throw new Error("连接服务端并登录后才能导出 Token");
     var query = new URLSearchParams();
@@ -1191,6 +1215,8 @@
     getVerification: getVerification,
     verificationImage: verificationImage,
     exportProjectTokens: exportProjectTokens,
+    listTokenAliases: listTokenAliases,
+    setTokenAliases: setTokenAliases,
     openEvents: openEvents,
     closeEvents: closeEvents,
     eventsState: eventsState,
@@ -1224,6 +1250,7 @@
     joinPreview: joinPreview,
     joinTeamByToken: joinTeamByToken,
     componentCandidates: componentCandidates,
+    componentUsage: componentUsage,
     componentFeedback: componentFeedback,
     componentGroup: componentGroup,
     componentConfirm: componentConfirm,
