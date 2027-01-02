@@ -64,7 +64,10 @@ async function request(pathname, options) {
     const message = payload && payload.error && payload.error.message
       ? payload.error.message
       : "HTTP " + response.status;
-    throw new Error(message);
+    const error = new Error(message);
+    error.code = payload && payload.error && payload.error.code ? String(payload.error.code) : "http_" + response.status;
+    error.status = response.status;
+    throw error;
   }
   return payload;
 }

@@ -36,6 +36,12 @@ export interface ComponentListOptions {
   offset?: string | number;
 }
 
+export interface CodeMapListOptions {
+  q?: string;
+  limit?: string | number;
+  offset?: string | number;
+}
+
 interface CodeMapRow {
   structure_hash: string;
   candidate_key: string | null;
@@ -475,19 +481,26 @@ export function createComponentService(deps: {
     };
   }
 
-  async function listCodeMaps(userId: string, rawTeamId = ""): Promise<ComponentResult<{ maps: PublicCodeMap[]; canEdit: boolean; shared: boolean }>> {
+  async function listCodeMaps(userId: string, rawTeamId = "", options?: CodeMapListOptions): Promise<ComponentResult<{ maps: PublicCodeMap[]; canEdit: boolean; shared: boolean; total?: number; limit?: number; offset?: number; hasMore?: boolean }>> {
     if (!userId) return refused(401, "unauthorized", "需要先登录");
     const teamId = String(rawTeamId || "").trim();
     const shareScope = await componentShareScope(userId, teamId);
     const canEdit = await canCurateComponents(shareScope, userId);
     const rows = await deps.components.listCodeMaps(shareScope);
+    const all = rows.map(publicCodeMap);
+    const base = { canEdit, shared: !shareScope.startsWith("user:") };
+    if (!options) return { ok: true, value: { maps: all, ...base } };
+    const q = String(options.q || "").trim().toLowerCase();
+    const filtered = q
+      ? all.filter((map) => map.componentName.toLowerCase().includes(q) || map.structureHash.toLowerCase().includes(q))
+      : all;
+    const total = filtered.length;
+    const limit = Math.max(1, Math.min(200, Number(options.limit) || 50));
+    const offset = Math.max(0, Number(options.offset) || 0);
+    const maps = filtered.slice(offset, offset + limit);
     return {
       ok: true,
-      value: {
-        maps: rows.map(publicCodeMap),
-        canEdit,
-        shared: !shareScope.startsWith("user:")
-      }
+      value: { maps, ...base, total, limit, offset, hasMore: offset + maps.length < total }
     };
   }
 

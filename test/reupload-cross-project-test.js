@@ -220,5 +220,5 @@ const getJson = (p) => new Promise((res, rej) => http.get({ host: "127.0.0.1", p
     server.kill();
   }
   console.log(JSON.stringify(results, null, 2));
-  process.exitCode = results.ok ? 0 : 1;
+  setTimeout(() => process.exit(results.ok ? 0 : 1), 200);
 })();

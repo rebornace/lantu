@@ -70,7 +70,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 
 | Tool | Permission | Purpose |
 | --- | --- | --- |
-| `list_projects` | read | List projects visible to the token |
+| `list_projects` | read | List projects visible to the token; paged (default 100, maximum 500) with `total` and `hasMore` |
 | `get_project` | read | Basic project information |
 | `get_project_overview` | read | Project overview: designs, recent comments, component and file counts |
 | `create_project` | manage | Create a project; needs an account-level token |
@@ -101,7 +101,7 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `create_component_group` | write | Merge up to 50 candidates into one team group (candidates already grouped absorb their existing groups) |
 | `suggest_component_groups` | write | Save same-name, same-size suggestions as team groups; scan the library first |
 | `delete_component_group` | write | Split (delete) a team group; the candidates stay |
-| `list_component_code_maps` | read | Component-to-code maps with targets, props and generated Code Connect files (needs an account-level token) |
+| `list_component_code_maps` | read | Component-to-code maps with targets, props and generated Code Connect files; paged (default 50, maximum 200) with `q` on component name or structure hash, `total` and `hasMore` (needs an account-level token) |
 | `save_component_code_map` | write | Create or update a component code map; React / Vue Code Connect files are generated unless overridden with `codeConnect` |
 | `delete_component_code_map` | write | Delete a component code map |
 | `import_code_connect` | write (parse only) | Parse Code Connect files (up to 20) without saving; save with `save_component_code_map` |
@@ -192,6 +192,8 @@ Component library tools need an account-level token: reads only need `read`, and
 Team tools all need an account-level token. Ordinary reads (team list, details, members and groups) only need the `read` scope every token carries; management reads (invitations, join links, join requests, access matrix, team audit) and every change (making a team, settings, members and groups, invitations and join links, deciding join requests, transferring ownership) also need the `team` scope. Even then, what the token may do is bounded by the account's current role in the team: only the owner can transfer ownership or remove an owner other than the last one, admins manage only members below them, and members and viewers only read. A project token calling a team route gets 403.
 
 The usual life of a comment: `list_comments` with `status: "open"` to find what waits, `resolve_comment` once it is dealt with; where a review is wanted, `assign_reviewer` names who is to approve and that person calls `approve_comment`. There is no tool to delete a comment, as in the page.
+
+When a tool fails, the first text block is the error message and the second is JSON with `error`, `code` and `status` (for example `forbidden`, `not_found`, `project_token`, `bad_role`), so an agent can tell a missing permission from bad arguments or a missing target.
 
 ## Security notes
 

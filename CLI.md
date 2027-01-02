@@ -150,7 +150,7 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/token` | 当前 Token 元数据；项目 Token 返回所属项目 |
 | GET / POST | `/api/v1/tokens` | 账号级 Token：列表；创建（账号级 Token，需 manage 权限，权限不能超过当前 Token） |
 | DELETE | `/api/v1/tokens/:tokenId` | 撤销账号级 Token（需 manage 权限） |
-| GET / POST | `/api/v1/projects` | 项目 Token 返回所属项目，账号级 Token 返回可访问项目列表；POST 新建项目（账号级 Token，需 manage 权限） |
+| GET / POST | `/api/v1/projects` | 项目 Token 返回所属项目，账号级 Token 返回可访问项目列表（可传 `limit`/`offset` 分页）；POST 新建项目（账号级 Token，需 manage 权限） |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | 项目详情；修改名称、文件夹、类别、封面、评论验收、画布（需 manage 权限）；移进回收站（需 manage 权限，30 天内可恢复） |
 | POST | `/api/v1/projects/:id/copy` | 复制项目为模板（需 write 权限） |
 | GET / POST | `/api/v1/projects/:id/members` | 项目成员、角色与自己的权限 / 添加项目成员（需 manage 权限） |
@@ -170,7 +170,7 @@ Authorization: Bearer ytk_xxx
 | POST | `/api/v1/components/confirm` | 确认 / 取消确认候选进入团队组件库（需 write 权限；团队角色受限） |
 | POST / DELETE | `/api/v1/components/groups`、`/api/v1/components/groups/:key` | 创建组件分组 / 拆分分组（需 write 权限） |
 | POST | `/api/v1/components/groups/suggested` | 把同名同尺寸建议保存为团队分组（需 write 权限） |
-| GET | `/api/v1/components/code-maps` | 组件代码映射列表（账号级 Token） |
+| GET | `/api/v1/components/code-maps` | 组件代码映射列表（账号级 Token）；`q` 按组件名或结构哈希过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore` |
 | GET | `/api/v1/components/code-maps/export` | 导出 Code Connect 文件与映射清单 ZIP |
 | PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | 创建或更新 / 删除组件代码映射（需 write 权限） |
 | POST | `/api/v1/components/code-maps/import` | 解析 Code Connect 文件，不保存（需 write 权限） |

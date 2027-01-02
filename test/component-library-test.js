@@ -463,6 +463,9 @@ function design() {
       codeConnect: { vue: "<template><Card /></template>" }
     });
     const mcpCodeMaps = await mcpTool(ownerAccountToken, "list_component_code_maps", {});
+    const mcpCodeMapsFiltered = await mcpTool(ownerAccountToken, "list_component_code_maps", { q: "卡片", limit: 1 });
+    const mcpCodeMapsMissing = await mcpTool(ownerAccountToken, "list_component_code_maps", { q: "no-such-component" });
+    const v1CodeMapsPage = await request("GET", "/api/v1/components/code-maps?q=" + encodeURIComponent("卡片") + "&limit=1&offset=0", ownerAccountToken);
     const mcpCodeMapReadOnly = await mcpTool(readOnlyAccountToken, "save_component_code_map", {
       structureHash: mcpCodeMapHash,
       map: { componentName: "不该保存" }
@@ -520,6 +523,14 @@ function design() {
         codeMapGenerated: mcpCodeMapSaved.data && mcpCodeMapSaved.data.map && mcpCodeMapSaved.data.map.codeConnect &&
           String(mcpCodeMapSaved.data.map.codeConnect.react || "").indexOf("@figma/code-connect") > -1,
         codeMapListed: Boolean(mcpCodeMaps.data && (mcpCodeMaps.data.maps || []).some((map) => map.structureHash === mcpCodeMapHash)),
+        codeMapPaged: mcpCodeMaps.data && mcpCodeMaps.data.total === 1 && mcpCodeMaps.data.limit === 50 && mcpCodeMaps.data.hasMore === false,
+        codeMapFiltered: mcpCodeMapsFiltered.data && mcpCodeMapsFiltered.data.total === 1 &&
+          mcpCodeMapsFiltered.data.maps && mcpCodeMapsFiltered.data.maps.length === 1 &&
+          mcpCodeMapsFiltered.data.maps[0].componentName === "卡片组件" &&
+          mcpCodeMapsFiltered.data.limit === 1 && mcpCodeMapsFiltered.data.hasMore === false,
+        codeMapMissing: mcpCodeMapsMissing.data && mcpCodeMapsMissing.data.total === 0 && mcpCodeMapsMissing.data.maps.length === 0,
+        v1CodeMapsPage: v1CodeMapsPage.status === 200 && v1CodeMapsPage.json.total === 1 &&
+          v1CodeMapsPage.json.maps && v1CodeMapsPage.json.maps.length === 1 && v1CodeMapsPage.json.limit === 1,
         codeMapReadOnly: mcpCodeMapReadOnly.text,
         codeMapImport: mcpCodeMapImport.data && mcpCodeMapImport.data.parsed && mcpCodeMapImport.data.parsed[0] &&
           mcpCodeMapImport.data.parsed[0].map && mcpCodeMapImport.data.parsed[0].map.targets.react.component,
@@ -637,6 +648,8 @@ function design() {
         results.componentsApi.mcp.groupDeleted === true && results.componentsApi.mcp.suggested === true &&
         results.componentsApi.mcp.codeMapSaved === true && results.componentsApi.mcp.codeMapOverride === true &&
         results.componentsApi.mcp.codeMapGenerated === true && results.componentsApi.mcp.codeMapListed === true &&
+        results.componentsApi.mcp.codeMapPaged === true && results.componentsApi.mcp.codeMapFiltered === true &&
+        results.componentsApi.mcp.codeMapMissing === true && results.componentsApi.mcp.v1CodeMapsPage === true &&
         mcpCodeMapReadOnly.isError && mcpCodeMapReadOnly.text.includes("写入权限") &&
         results.componentsApi.mcp.codeMapImport === "Card" &&
         results.componentsApi.mcp.codeMapDeleted === true && results.componentsApi.mcp.codeMapGone === true &&

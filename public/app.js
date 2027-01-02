@@ -9023,7 +9023,7 @@
   var wbComponentState = {
     candidates: [], stats: null, projects: [], groups: [], manualGroups: [], selected: [], detail: null, codeMaps: [], codeMapCanEdit: false, codeMapHash: "", codeMapRaw: null,
     query: "", project: "", confidence: "high", hideNested: false, showIgnored: false, showConfirmedOnly: false,
-    previewAvailable: false, previewVersion: "", shared: false,
+    previewAvailable: false, previewVersion: "", shared: false, limit: 60, lastFilterKey: "",
     canEdit: false, lastFocus: null, detailFocus: null, loading: false, error: ""
   };
 
@@ -9269,6 +9269,14 @@
     var rows = (wbComponentState.candidates || []).filter(wbComponentMatches);
     var groups = wbComponentGroups(rows);
     wbComponentState.groups = groups;
+    var filterKey = [wbComponentState.query, wbComponentState.project, wbComponentState.confidence,
+      wbComponentState.hideNested, wbComponentState.showIgnored, wbComponentState.showConfirmedOnly].join("|");
+    if (wbComponentState.lastFilterKey !== filterKey) {
+      wbComponentState.lastFilterKey = filterKey;
+      wbComponentState.limit = 60;
+    }
+    if (!wbComponentState.limit || wbComponentState.limit < 1) wbComponentState.limit = 60;
+    var visibleGroups = groups.slice(0, wbComponentState.limit);
     $("wbComponentSub").textContent = (stats.designs || 0) + " 份设计稿 · " + (stats.boards || 0) +
       " 个画板 · " + (stats.groups || 0) + " 个组合，扫描出 " + (stats.candidates || wbComponentState.candidates.length) +
       " 个候选，当前 " + groups.length + " 组" +
@@ -9280,7 +9288,7 @@
       return;
     }
     empty.hidden = true;
-    body.innerHTML = '<div class="wb-comp-grid">' + groups.slice(0, 240).map(function (candidate) {
+    body.innerHTML = '<div class="wb-comp-grid">' + visibleGroups.map(function (candidate) {
       var confidenceLabel = candidate.confidence === "high" ? "高置信" : candidate.confidence === "medium" ? "中置信" : "低置信";
       var path = (candidate.namePath || []).join(" / ");
       var memberKeys = (candidate.members || []).map(function (member) { return member.key; }).join(",");
@@ -9326,7 +9334,10 @@
         (candidate.ignored ? "恢复候选" : "忽略候选") + "</button></div>" +
         "</div></article>";
     }).join("") + "</div>" +
-      (groups.length > 240 ? '<div class="wb-comp-more">还有 ' + (groups.length - 240) + " 个候选，缩小筛选范围后查看。</div>" : "");
+      (groups.length > visibleGroups.length
+        ? '<div class="wb-comp-more"><button type="button" class="wb-comp-action" data-component-more="1">显示更多（还有 ' +
+          (groups.length - visibleGroups.length) + " 个）</button></div>"
+        : "");
     wbSyncComponentSelection();
   }
 
@@ -9382,6 +9393,8 @@
     wbComponentState.showIgnored = false;
     wbComponentState.showConfirmedOnly = false;
     wbComponentState.selected = [];
+    wbComponentState.limit = 60;
+    wbComponentState.lastFilterKey = "";
     if ($("wbComponentSearch")) $("wbComponentSearch").value = "";
     if ($("wbComponentMergeName")) $("wbComponentMergeName").value = "";
     go("/components");
@@ -10827,6 +10840,11 @@
     if ($("wbComponentBody")) {
       $("wbComponentBody").addEventListener("click", function (event) {
         if (event.target.closest(".wb-comp-pick")) return;
+        if (event.target.closest("[data-component-more]")) {
+          wbComponentState.limit = (wbComponentState.limit || 60) + 60;
+          wbRenderComponents();
+          return;
+        }
         var open = event.target.closest("[data-component-open]");
         if (open) {
           openComponentDetail(open.getAttribute("data-component-open"));

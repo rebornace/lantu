@@ -902,7 +902,10 @@ function remoteTool(token) {
         remoteWriteCommentData && remoteWriteCommentData.comment && remoteWriteCommentData.comment.body === "MCP 写入评论",
       readTokenDeniedWrite: remoteReadDenied.json && remoteReadDenied.json.result &&
         remoteReadDenied.json.result.isError === true &&
-        String(remoteReadDenied.json.result.content[0].text).includes("写入权限"),
+        String(remoteReadDenied.json.result.content[0].text).includes("写入权限") &&
+        remoteReadDenied.json.result.content[1] &&
+        JSON.parse(remoteReadDenied.json.result.content[1].text).code === "forbidden" &&
+        JSON.parse(remoteReadDenied.json.result.content[1].text).status === 403,
       writeImport: remoteImport.json && remoteImport.json.result &&
         remoteImport.json.result.isError === false &&
         remoteImportData && remoteImportData.design && remoteImportData.design.id === "mcp-design-2",

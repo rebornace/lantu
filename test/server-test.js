@@ -179,7 +179,11 @@ function b64(value) {
     /* /api/v1/openapi.json names every route of the API module with its methods, describes each parameter of a
        path, and documents no route that does not exist; the two addresses of the document itself are left out. */
     const openapi = await request("/api/v1/openapi.json");
-    const apiSource = fs.readFileSync(path.join(appDir, "server", "src", "routes", "api.ts"), "utf8");
+    const apiRouteDir = path.join(appDir, "server", "src", "routes");
+    const apiSource = [path.join(apiRouteDir, "api.ts")]
+      .concat(fs.readdirSync(path.join(apiRouteDir, "api")).filter((name) => name.endsWith(".ts")).sort().map((name) => path.join(apiRouteDir, "api", name)))
+      .map((file) => fs.readFileSync(file, "utf8"))
+      .join("\n");
     const apiRoutes = new Set();
     for (const match of apiSource.matchAll(/app\.(get|post|put|patch|delete)(?:<[^>]*(?:<[^>]*>[^>]*)?>)?\(\s*(?:\{[^}]*\},\s*)?"(\/api\/v1[^"]*)"/g)) {
       apiRoutes.add(match[1].toUpperCase() + " " + match[2].replace(/:([A-Za-z]+)/g, "{$1}"));

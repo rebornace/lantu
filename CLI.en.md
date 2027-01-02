@@ -150,7 +150,7 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/token` | Current token metadata; a project token includes its project |
 | GET / POST | `/api/v1/tokens` | Account-level tokens: list; create (account-level token with manage scope, never with more scopes than the current one) |
 | DELETE | `/api/v1/tokens/:tokenId` | Revoke an account-level token (manage scope) |
-| GET / POST | `/api/v1/projects` | Project token: its project; account-level token: accessible project list; POST creates a project (account-level token with manage scope) |
+| GET / POST | `/api/v1/projects` | Project token: its project; account-level token: accessible project list (optional `limit`/`offset` paging); POST creates a project (account-level token with manage scope) |
 | GET / PATCH / DELETE | `/api/v1/projects/:id` | Project details; change name, folder, category, cover, comment approval or canvas (manage scope); move to the trash (manage scope, restorable for 30 days) |
 | POST | `/api/v1/projects/:id/copy` | Copy a project as a template (requires write scope) |
 | GET / POST | `/api/v1/projects/:id/members` | Project members, roles and your own permissions / add a project member (manage scope) |
@@ -170,7 +170,7 @@ Authorization: Bearer ytk_xxx
 | POST | `/api/v1/components/confirm` | Confirm / unconfirm a candidate into the team library (write scope; team role applies) |
 | POST / DELETE | `/api/v1/components/groups`, `/api/v1/components/groups/:key` | Create / split a component group (write scope) |
 | POST | `/api/v1/components/groups/suggested` | Save same-name, same-size suggestions as team groups (write scope) |
-| GET | `/api/v1/components/code-maps` | Component-to-code maps (account-level token) |
+| GET | `/api/v1/components/code-maps` | Component-to-code maps (account-level token); `q` filters by component name or structure hash, `limit`/`offset` page, default 50, maximum 200, with `total` and `hasMore` |
 | GET | `/api/v1/components/code-maps/export` | Export Code Connect files and the map list as a ZIP |
 | PUT / DELETE | `/api/v1/components/code-maps/:structureHash` | Create or update / delete a component code map (write scope) |
 | POST | `/api/v1/components/code-maps/import` | Parse Code Connect files without saving (write scope) |

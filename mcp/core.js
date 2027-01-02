@@ -12,8 +12,14 @@ const TOOLS = [
   {
     name: "list_projects",
     title: "List projects",
-    description: "List the Lantu projects visible to the configured project API token.",
-    inputSchema: { type: "object", properties: {} },
+    description: "List the Lantu projects visible to the configured project API token. Paged: returns up to 100 projects by default (maximum 500) with total and hasMore.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 500, description: "Projects per page; default 100, maximum 500." },
+        offset: { type: "integer", minimum: 0, description: "Projects to skip; default 0." }
+      }
+    },
     annotations: { readOnlyHint: true }
   },
   {
@@ -775,11 +781,14 @@ const TOOLS = [
   {
     name: "list_component_code_maps",
     title: "List component code maps",
-    description: "List component-to-code maps for the team, with targets, props and generated Code Connect files. Needs an account-level token.",
+    description: "List component-to-code maps for the team, with targets, props and generated Code Connect files. Paged: returns 50 maps by default (maximum 200) with total and hasMore; q filters by component name or structure hash. Needs an account-level token.",
     inputSchema: {
       type: "object",
       properties: {
-        teamId: { type: "string" }
+        teamId: { type: "string" },
+        q: { type: "string", description: "Only maps whose component name or structure hash contains this text (case-insensitive)." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Maps per page; default 50, maximum 200." },
+        offset: { type: "integer", minimum: 0, description: "Maps to skip; default 0." }
       }
     },
     annotations: { readOnlyHint: true }
@@ -1587,7 +1596,10 @@ async function callTool(api, name, args) {
   if (!TOOL_NAMES.has(name)) throw new Error("Unknown tool: " + name);
 
   if (name === "list_projects") {
-    return api.request("/api/v1/projects");
+    const params = new URLSearchParams();
+    params.set("limit", String(Math.max(1, Math.min(500, Number(input.limit) || 100))));
+    params.set("offset", String(Math.max(0, Number(input.offset) || 0)));
+    return api.request("/api/v1/projects?" + params.toString());
   }
   if (name === "get_project") {
     const projectId = await resolveProjectId(api, input);
@@ -1917,7 +1929,9 @@ async function callTool(api, name, args) {
   }
   if (name === "list_component_code_maps") {
     const query = new URLSearchParams();
-    if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
+    for (const key of ["teamId", "q", "limit", "offset"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") query.set(key, String(input[key]));
+    }
     const text = query.toString();
     return api.request("/api/v1/components/code-maps" + (text ? "?" + text : ""));
   }
@@ -2232,7 +2246,13 @@ async function handleRpc(api, message) {
         const result = await callTool(api, name, params.arguments || {});
         return { jsonrpc: "2.0", id, result: toolResult(result, false) };
       } catch (error) {
-        return { jsonrpc: "2.0", id, result: toolResult((error && error.message) || String(error), true) };
+        const message = (error && error.message) || String(error);
+        const result = toolResult(message, true);
+        result.content.push({
+          type: "text",
+          text: JSON.stringify({ error: message, code: (error && error.code) || "tool_error", status: (error && error.status) || null })
+        });
+        return { jsonrpc: "2.0", id, result };
       }
     }
     if (method === "resources/list" || method === "resources/templates/list" || method === "prompts/list") {

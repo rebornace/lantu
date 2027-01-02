@@ -25,6 +25,9 @@
 - 设计稿、项目 API Token 与项目 Webhook 的页面路由收进服务层（`services/designs.ts`、`services/project-tokens.ts`、`services/project-webhooks.ts`），页面、v1 API、插件与 MCP 共用校验、通知、Webhook 与审计；项目审计要求 `manage` scope 且为项目管理员，团队管理类读取要求 `team` scope 且为管理员，自己退出项目接受 `write` 或 `manage` scope。
 - `list_component_library` 与 `GET /api/v1/components` 增加分页与过滤：默认每页 50 个候选（最多 200），`q` 按名称或 key 过滤，返回 `total`、`limit`、`offset`、`hasMore`。
 - 蓝湖与 Figma 的外部导入明确保留在页面侧，凭证不经过 MCP，文档已说明边界。
+- 拆分 v1 API 路由：`server/src/routes/api.ts` 只保留注册，按领域拆为 `routes/api/` 下的共享访问层、项目、设计稿/切图、评论、文件、项目设置、组件库、团队、工作区、账号、插件、文档与 MCP 模块。
+- MCP 工具失败时除错误消息外，第二段文本返回 `{ error, code, status }` JSON 便于 Agent 判断权限、参数或目标问题；`list_projects` 与 `list_component_code_maps` 增加分页（默认 100/50，最大 500/200）与 `total`、`hasMore`，代码映射支持 `q` 过滤。
+- 组件库页面改为每次显示 60 组并支持「显示更多」，筛选条件变化时自动回到第一页，避免候选很多时一次渲染全部卡片。
 - CLI 增加管理查看命令：`teams`、`team-members`、`team-invites`、`notifications [--read] [--ids ...]`、`project-members`、`project-tokens`、`webhook`、`webhook-deliveries`，并新增 `test:cli` 覆盖。
 - 账号 Token 弹窗补充各 scope（下载、写入、管理、团队）的说明，提示按需最小授权。
 - 备份可选加密：设置 `BACKUP_ENCRYPTION_KEY` 后，`backup.js` 用 AES-256-GCM 加密数据库与本地文件，`restore.js` / `restore-remote.js` 恢复时需要同一口令；未设置时行为不变。

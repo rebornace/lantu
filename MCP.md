@@ -70,7 +70,7 @@ Authorization: Bearer ytk_xxx
 
 | 工具 | 权限 | 用途 |
 | --- | --- | --- |
-| `list_projects` | 读 | 列出 Token 可见的项目 |
+| `list_projects` | 读 | 列出 Token 可见的项目；分页返回（默认 100，最多 500），带 `total` 与 `hasMore` |
 | `get_project` | 读 | 项目基本信息 |
 | `get_project_overview` | 读 | 项目概览：设计稿、最近评论、组件和文件数量 |
 | `create_project` | manage | 新建项目；需要账号级 Token |
@@ -101,7 +101,7 @@ Authorization: Bearer ytk_xxx
 | `create_component_group` | 写 | 把最多 50 个候选合并为一个团队组件分组（已有分组的候选会连同原分组一起合并） |
 | `suggest_component_groups` | 写 | 把同名同尺寸的候选建议保存为团队分组；需先扫描过组件库 |
 | `delete_component_group` | 写 | 拆分（删除）团队组件分组，候选本身保留 |
-| `list_component_code_maps` | 读 | 组件到代码的映射，含目标、props 与生成的 Code Connect 文件（需要账号级 Token） |
+| `list_component_code_maps` | 读 | 组件到代码的映射，含目标、props 与生成的 Code Connect 文件；分页返回（默认 50，最多 200），支持 `q` 按组件名或结构哈希过滤，带 `total` 与 `hasMore`（需要账号级 Token） |
 | `save_component_code_map` | 写 | 创建或更新组件代码映射，自动生成 React / Vue 的 Code Connect 文件，可用 `codeConnect` 覆盖 |
 | `delete_component_code_map` | 写 | 删除组件代码映射 |
 | `import_code_connect` | 写（仅解析） | 解析 Code Connect 文件（最多 20 个），不保存；再调用 `save_component_code_map` 保存 |
@@ -192,6 +192,8 @@ Authorization: Bearer ytk_xxx
 团队管理工具都要求账号级 Token；普通读取（团队列表、详情、成员与用户组）只需 `read`，管理类读取（邀请、加入链接、加入申请、访问矩阵、团队审计）以及任何改动（建团队、改设置、成员与用户组、邀请与加入链接、审批加入申请、移交所有者）还需要 `team` scope。即使 Token 有 `team` scope，实际能做什么仍受 Token 所属账号当前团队角色约束：只有所有者可以移交团队或移除最后一位所有者之外的所有者，管理员只能管理权限比自己低的成员，普通成员和访客只能查看。项目 Token 调用团队接口会返回 403。
 
 评论的流程通常是：`list_comments`（`status: "open"`）找出待处理的评论，处理后 `resolve_comment`；需要验收的用 `assign_reviewer` 指定验收人，再由验收人 `approve_comment`。评论没有删除工具，和页面一致。
+
+工具失败时，结果里的第一段文本是错误消息，第二段文本是包含 `error`、`code`、`status` 的 JSON（例如 `forbidden`、`not_found`、`project_token`、`bad_role`），便于 Agent 判断是权限不足、参数不对还是目标不存在。
 
 ## 安全说明
 
