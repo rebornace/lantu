@@ -58,18 +58,18 @@
                   </div>
                   <span class="lanhuParent"><span class="canClick" id="agreeLabel">我已阅读并同意</span><span class="lanhu canClick" data-doc="service">服务协议</span><span>和</span><span class="lanhu canClick" data-doc="privacy">隐私协议</span></span>
                 </div>
-                <div class="thirdLogin center" hidden>
+                <div class="thirdLogin center" id="ssoLoginDivider" hidden>
                   <div class="center" style="width: 100%; height: 100%;">
                     <div class="line"></div>
                     <div class="text center">或</div>
                   </div>
                 </div>
-                <div class="open_wx_btn center login-btn" hidden>
-                  <div class="box wx-box center" data-third="wechat" role="button" tabindex="0" aria-label="微信登录">
+                <div class="open_wx_btn center login-btn" id="ssoLoginRow" hidden>
+                  <div class="box wx-box center" data-third="wechat" role="button" tabindex="0" aria-label="微信登录" hidden>
                     <div class="tips-info">微信</div>
                     <div class="tips-arrow"></div>
                   </div>
-                  <div class="box dingding-box center" data-third="dingtalk" role="button" tabindex="0" aria-label="钉钉登录">
+                  <div class="box dingding-box center" data-third="dingtalk" role="button" tabindex="0" aria-label="钉钉登录" hidden>
                     <div class="tips-info">钉钉</div>
                     <div class="tips-arrow"></div>
                   </div>
@@ -182,15 +182,10 @@
                   <span>SSO 登录</span>
                 </div>
                 <div class="sso-field">
-                  <div class="inputTitle">团队标识（可向你的团队超级管理员咨询团队标识）</div>
-                  <div class="sso-combo">
-                    <span class="sso-prefix">www.lanhuapp.com/t/</span>
-                    <input class="sso-input" id="ssoTeam" type="text" placeholder="请输入团队标识" autocomplete="off" spellcheck="false">
-                  </div>
-                  <div class="inputError" id="ssoError" hidden></div>
+                  <div class="inputTitle" id="ssoProviderHint">正在检查 SSO 配置…</div>
+                  <div class="sso-hint" id="ssoHint" hidden></div>
                 </div>
-                <div class="loginButton sso-next is-disabled" id="ssoGo" role="button" tabindex="0" aria-disabled="true"> 下一步 </div>
-                <div class="sso-hint" id="ssoHint" hidden></div>
+                <div class="loginButton sso-next is-disabled" id="ssoGo" role="button" tabindex="0" aria-disabled="true"> 使用 SSO 登录 </div>
               </section>
 
               <!-- set a new password -->

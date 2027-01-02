@@ -27,7 +27,7 @@
 - **实时协作**：通知中心、在线成员、同画板远端光标；评论、版本和评论审批状态通过服务端事件流实时刷新。
 - **版本与回收站**：版本历史与恢复、版本对比（并排 / 叠加 / 差异清单）；项目软删除进入回收站，30 天后自动清理。
 - **分享页**：外部访客无需登录即可查看只读画布与标注，支持访问密码、有效期、下载开关、历史版本和画布水印。
-- **团队管理**：团队成员、用户组、席位、加入审批、项目成员与项目级角色、项目访问矩阵、项目访问审计、团队系统审计与 CSV 导出。
+- **团队管理**：团队成员、用户组、席位、加入审批、项目成员与项目级角色、项目访问矩阵、项目访问审计、团队系统审计与 CSV 导出；支持 OIDC 单点登录（SSO）与 SCIM 2.0 自动同步成员/用户组。
 
 ### 交付与开发
 
@@ -84,6 +84,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 | [SERVER.md](SERVER.md) | 服务端配置、数据库、存储、接口、安全边界与运维 |
 | [CLI.md](CLI.md) | 命令行工具与 v1 API 使用说明 |
 | [MCP.md](MCP.md) | 本地 stdio、远程 `/mcp`、OAuth 与 MCP 工具说明 |
+| [SSO.md](SSO.md) | OIDC 单点登录、SCIM 2.0 与环境变量配置 |
 | [WEBHOOK.md](WEBHOOK.md) | Webhook 事件、签名、重试与安全策略 |
 | [figma-plugin/README.md](figma-plugin/README.md) | Figma 插件安装与使用 |
 | [xd-plugin/README.md](xd-plugin/README.md) | Adobe XD 插件安装与使用 |
@@ -99,7 +100,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 - Figma `.fig` 与链接导入会展开组件实例、蒙版和常用样式，但自动布局、画板自身溢出裁切、部分混合模式和异形蒙版仍按绝对位置近似；嵌入图片会缩到最长边 1280px，放大后的清晰度受源图限制。Figma 链接导入需要由文件所有者或可访问者提供一次只读访问令牌，令牌只保存在当前浏览器。
 - 蓝湖项目导入一次最多读取 500 张设计图；Figma 链接导入有画板、图层和内嵌图片上限，超出时可用单张画板的 `node-id` 链接补导。
 - Adobe XD 插件尚未在真实 Adobe XD + UDT 环境中完成验证。
-- 不提供设计稿在线编辑、CRDT 实时协同、多租户 SaaS 计费，也尚未接入短信验证码或第三方 OAuth 登录；跨成员更新依赖服务端保存、版本记录和 SSE 通知。
+- 不提供设计稿在线编辑、CRDT 实时协同、多租户 SaaS 计费，也尚未接入短信验证码或微信/钉钉等社交登录（支持 OIDC SSO 与 SCIM，见 [SSO.md](SSO.md)）；跨成员更新依赖服务端保存、版本记录和 SSE 通知。
 - 浏览器本地模式的数据按站点 origin 隔离，换域名或端口后需要在面板中导出并恢复本地备份；需要跨设备使用时请启用服务端。
 - 容器镜像默认不带 Chromium，纯矢量画板的 `renderMode=full` 切图和组件库真实位图预览需要自行构建带 Chromium 的镜像。
 

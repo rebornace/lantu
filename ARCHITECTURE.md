@@ -22,7 +22,7 @@
 | 数据库 | SQLite（`better-sqlite3`）+ Kysely；迁移集中在 `server/src/db.ts`，`schema_migrations` 记录版本；查询集中在 `server/src/repositories/` |
 | 文件存储 | 本地磁盘或任意 S3 兼容对象存储（AWS SDK v3：AWS S3、阿里云 OSS、MinIO、R2 等）；原始文件按内容寻址（SHA-256） |
 | 实时更新 | 服务端事件流 `GET /api/events`（SSE），用于评论、版本、通知和页面刷新；不引入 WebSocket/CRDT 服务 |
-| 鉴权 | 邮箱/手机号 + 密码；scrypt 每用户盐；会话 Cookie 与 API Token 在数据库中只存 SHA-256 哈希 |
+| 鉴权 | 邮箱/手机号 + 密码；scrypt 每用户盐；会话 Cookie 与 API Token 在数据库中只存 SHA-256 哈希；支持 OIDC SSO（PKCE + JWKS 验签）与 SCIM 2.0 目录同步 |
 | 命令行、插件与 MCP | `cli/lantu.js` 只依赖 Node.js 内置模块；`mcp/` 提供 MCP 工具层（本地 stdio 与服务端 `/mcp` 共用，写工具需要 write 权限 Token）；`figma-plugin/` 与 `xd-plugin/` 使用项目写入 Token 调用 `/api/plugin/*` |
 | 部署 | Docker 两段构建 + Docker Compose + Caddy 自动 HTTPS；备份脚本支持 SQLite 在线快照、本地文件与 S3 异地备份 |
 | 测试 | Node 测试脚本 + 无头 Chrome/Edge（经 `test/browser.js` 探测），GitHub Actions 在 Linux 上运行完整套件 |
@@ -115,6 +115,7 @@ Node 进程（Fastify API）
 - **项目角色**：`manager` 可管理项目设置、成员、分享与删除；`editor` 可上传、编辑设计稿和评论；`viewer` 只读。
 - **项目可见性**：团队管理员可访问全部项目；其他成员只能看到被加入的项目。接口逐项校验权限，列表接口按权限过滤。
 - **Access Token**：项目 PAT 继承创建者当前权限并限制在单个项目；OAuth 用户令牌按 scope（`read` / `download` / `write` / `manage` / `team`）和用户当前角色校验。令牌只保存哈希并记录使用审计。
+- **SSO 与 SCIM**：OIDC 登录按邮箱匹配账号，支持邀请、`SSO_TEAM_ID` 或首个用户自动加入；SCIM 通过静态 Bearer Token 管理指定团队的成员与用户组，SCIM 创建的用户没有本地密码，通过 SSO 登录。
 - **公开分享**：`#/share/<token>` 为只读访问，可设置密码、有效期、下载开关、历史版本和水印，不暴露登录账号。
 
 ## 关键实现说明

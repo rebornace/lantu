@@ -188,6 +188,63 @@ export function createAuth(deps: AuthDeps) {
     return { token: session.token, expiresAt: session.expiresAt, user: publicUser(user)!, team, joinPending: Boolean(pendingRequest) };
   }
 
+  /* A person coming from OIDC SSO or SCIM-provisioned identity. Accounts without a password can only sign in through
+     SSO; invitations and a configured SSO team decide who may join a private server. */
+  async function loginExternal(input: { account: unknown; name?: unknown; provider?: string; subject?: string }): Promise<SessionResult | AuthFailure> {
+    const normalized = normalizeAccount(input.account);
+    if (!validAccount(normalized)) return { error: "invalid_account", message: "SSO 返回的账号不是有效的邮箱或用户名" };
+    const invite = await teams.pendingInviteFor(normalized);
+    const role = ["admin", "member", "viewer"].indexOf(config.ssoRole) > -1 ? config.ssoRole : "member";
+    const configuredTeamId = String(config.ssoTeamId || "").trim();
+    const configuredTeam = configuredTeamId ? await teams.byId(configuredTeamId) : null;
+    if (configuredTeamId && !configuredTeam) return { error: "sso_team_missing", message: "SSO 配置的团队不存在，请检查 SSO_TEAM_ID" };
+    let user = await users.byAccount(normalized);
+    let created = false;
+    if (!user) {
+      if (!invite && !configuredTeam && (await users.count()) > 0 && !config.openRegistration) {
+        return { error: "not_invited", message: "这个 SSO 账号还没有加入团队，请让管理员先邀请你或配置 SSO_TEAM_ID" };
+      }
+      const createdAt = now();
+      user = await users.create({
+        id: uid("user"),
+        account: normalized,
+        name: String(input.name || displayName(normalized)).replace(/\s+/g, " ").trim().slice(0, 60) || displayName(normalized),
+        createdAt,
+        salt: "",
+        hash: ""
+      });
+      created = true;
+    }
+    if (invite) {
+      await teams.addMember(invite.team_id, user.id, invite.role);
+      await teams.acceptInvite(invite.id, now());
+    }
+    if (created && configuredTeam) {
+      await teams.addMember(configuredTeam.id, user.id, role);
+    }
+    if (!created) {
+      const existingTeams = await teams.allForUser(user.id);
+      if (!existingTeams.length && !invite && !config.openRegistration) {
+        return { error: "not_invited", message: "这个 SSO 账号目前不属于任何团队，请联系管理员" };
+      }
+    }
+    if (created) {
+      await teamFor(user.id);
+    }
+    await users.touch(user.id, now());
+    const session = await startSession(user.id);
+    const team = await teamFor(user.id);
+    if (created) {
+      await events.record(user.id, "user.created", { account: normalized, sso: true, provider: input.provider || "" }, now());
+    }
+    await events.record(user.id, "auth.sso", {
+      provider: input.provider || "",
+      subject: input.subject ? String(input.subject).slice(0, 120) : "",
+      created
+    }, now());
+    return { token: session.token, expiresAt: session.expiresAt, user: publicUser(user)!, team };
+  }
+
   async function changePassword(
     userId: string,
     currentToken: string,
@@ -231,6 +288,7 @@ export function createAuth(deps: AuthDeps) {
   return {
     register,
     login,
+    loginExternal,
     changePassword,
     resetPassword,
     userFromToken,

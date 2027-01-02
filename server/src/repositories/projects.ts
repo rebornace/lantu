@@ -6,6 +6,9 @@ export function teamsRepo(db: Db) {
     byId(id: string) {
       return db.selectFrom("teams").selectAll().where("id", "=", id).executeTakeFirst();
     },
+    all() {
+      return db.selectFrom("teams").selectAll().orderBy("created_at", "asc").execute();
+    },
     firstForUser(userId: string) {
       return db
         .selectFrom("teams")
@@ -257,6 +260,28 @@ export function teamsRepo(db: Db) {
     },
     async deleteGroup(teamId: string, groupId: string) {
       await db.deleteFrom("team_groups").where("team_id", "=", teamId).where("id", "=", groupId).execute();
+    },
+    async groupMembers(teamId: string) {
+      return db
+        .selectFrom("team_group_members")
+        .innerJoin("team_groups", "team_groups.id", "team_group_members.group_id")
+        .where("team_groups.team_id", "=", teamId)
+        .select(["team_group_members.group_id as groupId", "team_group_members.user_id as userId"])
+        .execute();
+    },
+    async setGroupMembers(teamId: string, groupId: string, userIds: string[]) {
+      const group = await db.selectFrom("team_groups").where("team_id", "=", teamId).where("id", "=", groupId).select("id").executeTakeFirst();
+      if (!group) return [];
+      await db.transaction().execute(async (trx) => {
+        await trx.deleteFrom("team_group_members").where("group_id", "=", groupId).execute();
+        const members = await trx.selectFrom("team_members").where("team_id", "=", teamId).select("user_id").execute();
+        const allowed = new Set(members.map((row) => row.user_id));
+        const valid = [...new Set(userIds)].filter((id) => allowed.has(id));
+        if (valid.length) {
+          await trx.insertInto("team_group_members").values(valid.map((userId) => ({ group_id: groupId, user_id: userId }))).execute();
+        }
+      });
+      return userIds.filter((id, index) => userIds.indexOf(id) === index);
     },
     /* Groups per member, so the table can show the column without N queries. */
     async groupNames(teamId: string) {

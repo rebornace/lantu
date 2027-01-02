@@ -55,6 +55,18 @@ export interface Config {
   /* Where a file is written while it is being uploaded; see
      services/upload-spool. */
   uploadTmpDir: string;
+  publicBaseUrl: string;
+  ssoIssuer: string;
+  ssoClientId: string;
+  ssoClientSecret: string;
+  ssoProviderName: string;
+  ssoScopes: string;
+  ssoAllowedDomains: string;
+  ssoTeamId: string;
+  ssoRole: string;
+  scimToken: string;
+  scimTeamId: string;
+  scimRole: string;
   version: string;
 }
 
@@ -99,6 +111,18 @@ export const config: Config = {
   metricsToken: process.env.METRICS_TOKEN || "",
   trustProxy: process.env.TRUST_PROXY || "",
   cspImageSources: process.env.CSP_IMG_SOURCES || "",
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, ""),
+  ssoIssuer: (process.env.SSO_ISSUER || "").replace(/\/+$/, ""),
+  ssoClientId: process.env.SSO_CLIENT_ID || "",
+  ssoClientSecret: process.env.SSO_CLIENT_SECRET || "",
+  ssoProviderName: process.env.SSO_PROVIDER_NAME || "SSO",
+  ssoScopes: process.env.SSO_SCOPES || "openid email profile",
+  ssoAllowedDomains: process.env.SSO_ALLOWED_DOMAINS || "",
+  ssoTeamId: process.env.SSO_TEAM_ID || "",
+  ssoRole: process.env.SSO_ROLE || "member",
+  scimToken: process.env.SCIM_TOKEN || "",
+  scimTeamId: process.env.SCIM_TEAM_ID || "",
+  scimRole: process.env.SCIM_ROLE || "member",
   version: packageVersion()
 };
 

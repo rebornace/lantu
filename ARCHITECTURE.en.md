@@ -22,7 +22,7 @@ Lantu is a self-hostable design handoff workbench: the same frontend can run sta
 | Database | SQLite (`better-sqlite3`) + Kysely. Migrations live in `server/src/db.ts`, with `schema_migrations` tracking versions; queries live in `server/src/repositories/` |
 | File storage | Local disk or any S3-compatible object storage (AWS SDK v3: AWS S3, Alibaba Cloud OSS, MinIO, R2, etc.). Original files are content-addressed by SHA-256 |
 | Real-time updates | Server event stream `GET /api/events` (SSE) for comments, versions, notifications, and page refreshes; no WebSocket/CRDT service |
-| Authentication | Email/phone + password, scrypt with per-user salt; session cookies and API tokens store only SHA-256 hashes in the database |
+| Authentication | Email/phone + password, scrypt with per-user salt; session cookies and API tokens store only SHA-256 hashes in the database; supports OIDC SSO (PKCE + JWKS verification) and SCIM 2.0 directory sync |
 | CLI, plugins, and MCP | `cli/lantu.js` uses only Node.js built-in modules; `mcp/` provides the MCP tool layer shared by local stdio and the server's `/mcp` (write tools require a write-permission token); `figma-plugin/` and `xd-plugin/` call `/api/plugin/*` with project write tokens |
 | Deployment | Multi-stage Docker build + Docker Compose + Caddy automatic HTTPS; backup scripts support online SQLite snapshots, local files, and S3 off-site backups |
 | Testing | Node test scripts + headless Chrome/Edge (detected via `test/browser.js`); GitHub Actions runs the full suite on Linux |
@@ -114,6 +114,7 @@ Local mode needs no Node server: pages store projects and parsed results in loca
 - **Project roles**: `manager` can manage project settings, members, sharing, and deletion; `editor` can upload, edit designs, and comment; `viewer` is read-only.
 - **Project visibility**: Team admins can access all projects; other members only see projects they have been added to. APIs check permissions per endpoint, and list endpoints filter by permission.
 - **Access tokens**: Project PATs inherit the creator's current permissions and are restricted to one project; user OAuth tokens are checked by scope (`read` / `download` / `write` / `manage` / `team`) and the user's current role. Only token hashes are stored, and usage is audited.
+- **SSO and SCIM**: OIDC login matches accounts by email and joins via invitation, `SSO_TEAM_ID` or first-user bootstrap; SCIM manages members and user groups of one team through a static bearer token. SCIM-created users have no local password and sign in through SSO.
 - **Public sharing**: `#/share/<token>` provides read-only access, with optional password, expiration, download toggle, version history, and watermark, without exposing login accounts.
 
 ## Key implementation notes

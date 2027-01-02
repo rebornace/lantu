@@ -76,6 +76,8 @@ npm run serve
 | GET | `/metrics` | Prometheus 文本指标（项目/文件/评论、DB/存储大小、内存、备份状态）；设置 `METRICS_TOKEN` 后需要 Bearer，未设置时只允许从服务器自己的地址直接读取 |
 | POST | `/mcp` | 远程 MCP（Streamable HTTP），支持项目 API Token Bearer 或 OAuth 2.1；工具与本地 stdio 共用，写工具需要 write 权限 Token，详见 [`MCP.md`](MCP.md) |
 | GET / POST | `/.well-known/oauth-*`、`/oauth/*` | MCP 远程连接的 OAuth 2.1 元数据、动态注册、授权和令牌端点；按授权 scope 生成用户级 Access Token |
+| GET | `/api/auth/sso/status`、`/api/auth/sso/login`、`/api/auth/sso/callback` | OIDC 单点登录：状态、跳转身份提供方与回调（Authorization Code + PKCE + JWKS 验签）；配置见 [SSO.md](SSO.md) |
+| * | `/scim/v2/Users`、`/scim/v2/Groups`、`/scim/v2/ServiceProviderConfig` 等 | SCIM 2.0 成员与用户组同步（Bearer `SCIM_TOKEN`，团队由 `SCIM_TEAM_ID` 指定）；配置见 [SSO.md](SSO.md) |
 | POST | `/api/auth/register` | 注册：**空服务器上的第一个账号**创建团队；之后默认关闭，需邀请或 `OPEN_REGISTRATION=1` |
 | POST | `/api/auth/login` | 账号 + 密码登录，返回令牌并写 `yt_session` cookie；同账号 5 次失败锁 15 分钟 |
 | POST | `/api/auth/password` | 登录后改密码（需要当前密码），其它会话失效 |
@@ -176,8 +178,8 @@ node server/reset-password.js someone@example.com 'new password'
 ### 安全边界
 
 - **谁是客户端**：`X-Forwarded-For` 只在请求来自受信任的代理时才读，并且只取代理写下的最后一跳。默认受信任的是回环地址和内网地址上的对端（同机的 Caddy / nginx、内网的网关）；`TRUST_PROXY` 可以写成 `never`（前面没有代理）、`loopback`、地址或网段（`10.0.0.5,10.0.0.0/8`）。写错的值会让服务在启动时报错，不会悄悄放行。限流、分享密码锁定和访问审计里的地址都以此为准。
-- **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，实现截图对比 60，其他写接口 180。分享页的读取（`/api/share/*`）与画板渲染（`/api/v1/.../render`）每分钟 120 次。超限返回 429 和 `Retry-After`。限流状态在进程内存里，多进程部署时各算各的。
-- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。
+- **限流**：按客户端地址分桶，每个窗口 60 秒。写接口：登录/注册/设备登录 20 次，评论 60，上传/分享设置/建项目 30，设计稿 120，通知已读 120，实现截图对比 60，SCIM 120，其他写接口 180。分享页的读取（`/api/share/*`）、画板渲染（`/api/v1/.../render`）与 SCIM 读取每分钟 120 次，SSO 状态/登录/回调每分钟 60 次。超限返回 429 和 `Retry-After`。限流状态在进程内存里，多进程部署时各算各的。
+- **密码、会话与令牌**：密码用 scrypt 加每个账号自己的盐保存。登录会话的令牌只交给客户端（HttpOnly Cookie，或页面自己带着的 `Authorization: Bearer`），数据库里只存它的 SHA-256 哈希；给 CI 用的 API 令牌（`ytk_…`）同样只存哈希。数据库或备份的副本里没有能直接拿去登录的令牌。OIDC SSO 会校验 ID token 签名与标准声明，SCIM 使用常量时间比较的静态 Bearer Token；详见 [SSO.md](SSO.md)。
 - **出站请求**：蓝湖和 Figma 的图片、接口代理不跟随跳转，每一跳都重新过白名单（https、443 端口、蓝湖或 Figma 自己的主机），最多三跳；蓝湖 Cookie 只发往 `lanhuapp.com`，Figma 令牌只发往接口本身。Webhook 与实现验证的截图 URL 默认不访问内网和回环地址（`WEBHOOK_ALLOW_PRIVATE=1` 才放开）；Webhook 不跟随跳转，截图 URL 只跟随同源跳转并流式读取，最多 8 MB。
 - **设计稿里的矢量**：图层的 SVG 标记在保存时按白名单重建（`server/src/services/svg-sanitize.ts`），只留绘图要用的元素和属性，不带脚本、事件、样式表和外部地址；生成代码时再重建一次，页面画出来时还会重建一次，所以在这之前存进库里的设计稿也是安全的。每个矢量的 `id` 带自己的前缀，不会和页面的元素重名。
 - **页面策略**：每个页面都带 `Content-Security-Policy`，只允许运行本站的脚本，不允许内联脚本、内联事件和 `eval`。`index.html` 里有同样一份 meta，不经服务端打开（从磁盘、静态托管）时也生效；这种页面可以连另一个地址的服务端，所以 meta 里的图片和请求来源是放宽的，服务端发出的响应头才收紧。图片只从本站、`data:`、`blob:`、导入来源的主机（蓝湖和 Figma 的图片域名，和两个代理的白名单一致——导入的设计稿把图片留在这些主机上，页面直接向它们加载，没登录的分享页访客也能看到）加载；用 S3 存储时自动加上桶的地址，自己的 CDN 用 `CSP_IMG_SOURCES` 追加。设计稿里指向其他网站的远程图片不会再让访客的浏览器去请求。页面唯一直接访问的外部地址是 Figma 的接口（粘贴 Figma 令牌导入时）。Figma `.fig` 文件的解析不生成、不执行代码（`src/kiwi-interpreter.js` 按 schema 读取）。

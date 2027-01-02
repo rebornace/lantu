@@ -44,6 +44,13 @@ export function usersRepo(db: Db) {
         .execute();
       return (await byId(input.id)) as UserRow;
     },
+    async updateProfile(id: string, patch: { name?: string; account?: string }) {
+      const update: { name?: string; account?: string } = {};
+      if (patch.name !== undefined) update.name = patch.name;
+      if (patch.account !== undefined) update.account = patch.account;
+      if (!Object.keys(update).length) return;
+      await db.updateTable("users").set(update).where("id", "=", id).execute();
+    },
     async setPassword(id: string, salt: string, hash: string, at: string) {
       await db
         .updateTable("users")
