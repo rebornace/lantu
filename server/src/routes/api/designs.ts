@@ -5,7 +5,6 @@ import { now } from "../../db";
 import { hasScope } from "../../services/access-tokens";
 import { SliceError } from "../../services/slices";
 import { BASE64_MAX_BYTES } from "../../services/files";
-import { VISUAL_MAX_IMAGE_BYTES } from "../../services/visual-check";
 import type { Context } from "../../context";
 import type { ProjectRow } from "../../types";
 import type { ApiShared } from "./shared";
@@ -92,24 +91,6 @@ export function apiDesignRoutes(app: FastifyInstance, ctx: Context, shared: ApiS
       .send(result.value.bytes);
   });
 
-  app.post<{ Params: { id: string; designId: string }; Body: Record<string, unknown> }>(
-    "/api/v1/projects/:id/designs/:designId/verify",
-    { bodyLimit: Math.ceil(VISUAL_MAX_IMAGE_BYTES * 1.4) + 262144 },
-    async (req, reply) => {
-      const found = await projectFor(req, reply, req.params.id);
-      if (!found) return;
-      const body = (req.body || {}) as Record<string, unknown>;
-      const result = await ctx.visualCheckService.compare(found.project, req.params.designId, {
-        boardIndex: body.boardIndex,
-        screenshotBase64: body.screenshotBase64,
-        screenshotUrl: body.screenshotUrl,
-        threshold: body.threshold,
-        tolerance: body.tolerance
-      });
-      if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
-      return reply.header("cache-control", "no-store").send({ check: result.value });
-    }
-  );
 
   app.get<{ Params: { id: string; designId: string } }>("/api/v1/projects/:id/designs/:designId", async (req, reply) => {
     const found = await projectFor(req, reply, req.params.id);

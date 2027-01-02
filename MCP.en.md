@@ -141,8 +141,12 @@ Each self-hosted instance serves its own `/mcp`; design data does not need to go
 | `get_design_context` | read | A compact, budgeted brief of one design for an agent: boards, text styles, real tokens, comments and prototype; returns `estimatedTokens`, `truncated` and full counts |
 | `get_design_changes` | read | Semantic design diff: board metadata, layer field changes, text styles and design token changes; defaults to the latest archived version versus the current design |
 | `render_design` | read | Render a design board to PNG (up to 8 MB, with `contentPath` and dimensions); works from the preview image without Chromium |
-| `compare_screenshot` | read | Implementation verification: compare an implementation screenshot (base64 or URL, up to 8 MB) with a board and return mismatch ratio, difference box, busiest regions and aspect-ratio match; `ok` requires both the threshold and aspect ratio to pass |
-| `export_design_tokens` | read | Export the account's real design tokens as DTCG / CSS variables / Tailwind theme / JSON, returning file name, MIME type and content (needs an account-level token) |
+| `compare_screenshot` | read | Implementation verification: compare an implementation screenshot (base64 or URL, up to 8 MB) with a board, save the baseline, screenshot, highlighted diff image and history record, and return mismatch ratio, difference box, busiest regions and aspect-ratio match; accepts optional `commit`, `branch` and `label`; `ok` requires both the threshold and aspect ratio to pass |
+| `list_verifications` | read | List a design's verification history newest first, filterable by board and paged, with results, commit metadata and image paths |
+| `get_verification` | read | Read one saved verification record, result and image paths |
+| `get_verification_image` | read | Read one verification image (`baseline`, `screenshot` or `diff`) as base64 PNG, up to 8 MB |
+| `export_design_tokens` | read | Export real design tokens as DTCG / CSS variables / Tailwind v3 / Tailwind v4 `@theme` / JSON, returning file name, MIME type and content; with `projectId` it exports only that project and project tokens work, without it an account-level token is needed |
+| `check_token_drift` | read | Token drift check: parse a repository token file (`dtcg` / `css` / `tailwind` / `tailwind4` / `json`) and compare it with the project's current real tokens, returning added, removed and changed tokens plus the fresh export |
 | `get_component_usage` | read | Component library coverage: confirmed components with usage sources and groups, mapped/unmapped counts, occurrence-weighted coverage and orphan code maps (needs an account-level token) |
 | `list_comments` | read | Project comments: all of them, or only those with a status (open / resolved / approved) or on one design; at most the newest N |
 | `get_components` | read | Confirmed component list |
@@ -205,8 +209,8 @@ When a tool fails, the first text block is the error message and the second is J
 
 - Start with `get_design_context` (with a `maxTokens` budget) for a compact brief; call `get_design` / `get_delivery` only when specific details are needed.
 - After a design changes, read only the semantic delta with `get_design_changes` (text, colours, layers, tokens) instead of reloading the whole payload.
-- To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly.
-- For design-system sync, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind / JSON) and check coverage with `get_component_usage`.
+- To verify an implementation, call `render_design` for the baseline and `compare_screenshot` with the implementation screenshot; it saves history that you can inspect with `list_verifications` and `get_verification_image`. CI can call `POST /api/v1/projects/:id/designs/:designId/verify` directly and use `ci/verify-implementation.yml` to comment on pull requests.
+- For design-system sync, export tokens with `export_design_tokens` (DTCG / CSS / Tailwind v3/v4 / JSON), compare a repository file with `check_token_drift`, and check coverage with `get_component_usage`; see `ci/token-drift.yml` for the automatic PR example.
 
 ## Security notes
 

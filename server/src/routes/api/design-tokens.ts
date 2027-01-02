@@ -1,0 +1,43 @@
+import type { FastifyInstance } from "fastify";
+import { fail } from "../../http";
+import { formatDesignTokens } from "../../services/token-formats";
+import { checkTokenDrift } from "../../services/token-drift";
+import type { Context } from "../../context";
+import type { ApiShared } from "./shared";
+
+/* Project design tokens: export the project's real tokens in a code-friendly format, and compare a token file
+   already in a repository with the current tokens to report drift. */
+
+export function apiDesignTokenRoutes(app: FastifyInstance, ctx: Context, shared: ApiShared) {
+  const { projectFor } = shared;
+
+  app.get<{ Params: { id: string }; Querystring: { format?: string; download?: string } }>("/api/v1/projects/:id/design-tokens/export", async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const resources = await ctx.resourceService.forUser(found.token.user_id, "", found.project.id);
+    const result = formatDesignTokens(resources.tokens, req.query.format || "dtcg", resources.projects, resources.generatedAt);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    if (String(req.query.download || "") === "1") {
+      return reply
+        .header("content-type", result.value.mime + "; charset=utf-8")
+        .header("content-disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(result.value.fileName))
+        .header("cache-control", "no-store")
+        .send(result.value.content);
+    }
+    return reply.header("cache-control", "no-store").send(result.value);
+  });
+
+  app.post<{ Params: { id: string }; Body: Record<string, unknown> }>(
+    "/api/v1/projects/:id/design-tokens/drift",
+    { bodyLimit: 5 * 1024 * 1024 + 262144 },
+    async (req, reply) => {
+    const found = await projectFor(req, reply, req.params.id);
+    if (!found) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const resources = await ctx.resourceService.forUser(found.token.user_id, "", found.project.id);
+    const result = checkTokenDrift(resources.tokens, body.format || "dtcg", body.content, resources.projects, resources.generatedAt);
+    if (!result.ok) return fail(reply, result.failure.status, result.failure.message, result.failure.code);
+    return reply.header("cache-control", "no-store").send(result.value);
+    }
+  );
+}

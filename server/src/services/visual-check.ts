@@ -11,6 +11,13 @@ import type { ProjectRow } from "../types";
 export type VisualFailure = { status: number; code: string; message: string };
 export type VisualResult<T> = ({ ok: true; value: T } | { ok: false; failure: VisualFailure });
 
+export interface VisualComparison {
+  check: Record<string, unknown>;
+  baselineBytes: Buffer;
+  screenshotBytes: Buffer;
+  diffBytes: Buffer;
+}
+
 export const VISUAL_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES = VISUAL_MAX_IMAGE_BYTES;
 const MAX_PIXELS = 25_000_000;
@@ -22,6 +29,34 @@ const RENDER_TIMEOUT_MS = 30000;
 
 function refused<T = never>(status: number, code: string, message: string): VisualResult<T> {
   return { ok: false, failure: { status, code, message } };
+}
+
+function drawBorder(buffer: Buffer, width: number, height: number, x: number, y: number, w: number, h: number, color: [number, number, number], thickness = 1): void {
+  const left = Math.max(0, Math.min(width - 1, Math.floor(x)));
+  const top = Math.max(0, Math.min(height - 1, Math.floor(y)));
+  const right = Math.max(left, Math.min(width - 1, Math.ceil(x + w) - 1));
+  const bottom = Math.max(top, Math.min(height - 1, Math.ceil(y + h) - 1));
+  const put = (px: number, py: number) => {
+    const at = (py * width + px) * 3;
+    buffer[at] = color[0];
+    buffer[at + 1] = color[1];
+    buffer[at + 2] = color[2];
+  };
+  for (let t = 0; t < thickness; t += 1) {
+    const y0 = Math.min(height - 1, top + t);
+    const y1 = Math.max(0, bottom - t);
+    const x0 = Math.min(width - 1, left + t);
+    const x1 = Math.max(0, right - t);
+    if (x0 > x1 || y0 > y1) break;
+    for (let px = x0; px <= x1; px += 1) {
+      put(px, y0);
+      put(px, y1);
+    }
+    for (let py = y0; py <= y1; py += 1) {
+      put(x0, py);
+      put(x1, py);
+    }
+  }
 }
 
 function decodeBase64(raw: unknown): Buffer | null {
@@ -170,7 +205,7 @@ export function createVisualCheckService(deps: {
     screenshotUrl?: unknown;
     threshold?: unknown;
     tolerance?: unknown;
-  }): Promise<VisualResult<Record<string, unknown>>> {
+  }): Promise<VisualResult<VisualComparison>> {
     const screenshot = await screenshotBytes(input);
     if (!screenshot.ok) return screenshot;
     const baseline = await renderBoard(project, rawDesignId, input.boardIndex);
@@ -225,6 +260,7 @@ export function createVisualCheckService(deps: {
       return refused(422, "render_failed", "图片像素格式不一致，无法比较");
     }
     const totalPixels = width * height;
+    const overlay = Buffer.alloc(expected);
     let diffPixels = 0;
     let minX = width;
     let minY = height;
@@ -238,7 +274,16 @@ export function createVisualCheckService(deps: {
         const dr = Math.abs(baseRaw[p] - shotRaw[p]);
         const dg = Math.abs(baseRaw[p + 1] - shotRaw[p + 1]);
         const db = Math.abs(baseRaw[p + 2] - shotRaw[p + 2]);
-        if (Math.max(dr, dg, db) <= tolerance) continue;
+        if (Math.max(dr, dg, db) <= tolerance) {
+          const gray = Math.round((shotRaw[p] * 0.299 + shotRaw[p + 1] * 0.587 + shotRaw[p + 2] * 0.114) * 0.3 + 150);
+          overlay[p] = gray;
+          overlay[p + 1] = gray;
+          overlay[p + 2] = gray;
+          continue;
+        }
+        overlay[p] = 255;
+        overlay[p + 1] = 45;
+        overlay[p + 2] = 70;
         diffPixels += 1;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -271,32 +316,48 @@ export function createVisualCheckService(deps: {
       .sort((a, b) => b.diffPixels - a.diffPixels)
       .slice(0, 20);
     const aspectMatched = Math.abs(shotW / shotH - width / height) <= Math.max(0.02, (width / height) * 0.05);
+    const differenceBox = maxX >= 0 ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null;
+    if (differenceBox) drawBorder(overlay, width, height, differenceBox.x, differenceBox.y, differenceBox.w, differenceBox.h, [255, 170, 0], 2);
+    regions.slice(0, 5).forEach((region) => {
+      drawBorder(overlay, width, height, region.x, region.y, region.w, region.h, [40, 120, 255], 1);
+    });
+    let diffBytes: Buffer;
+    try {
+      diffBytes = await sharp(overlay, { raw: { width, height, channels: 3 } }).png({ compressionLevel: 6 }).toBuffer();
+    } catch (error) {
+      return refused(422, "diff_failed", "无法生成差异高亮图");
+    }
     return {
       ok: true,
       value: {
-        algorithm: ALGORITHM,
-        ok: diffRatio <= threshold && aspectMatched,
-        diffRatio: Math.round(diffRatio * 100000) / 100000,
-        matchRatio: Math.round((1 - diffRatio) * 100000) / 100000,
-        diffPixels,
-        totalPixels,
-        threshold,
-        tolerance,
-        dimensions: {
-          width,
-          height,
-          design: { width, height },
-          screenshot: { width: shotW, height: shotH },
-          aspectMatched
+        check: {
+          algorithm: ALGORITHM,
+          ok: diffRatio <= threshold && aspectMatched,
+          diffRatio: Math.round(diffRatio * 100000) / 100000,
+          matchRatio: Math.round((1 - diffRatio) * 100000) / 100000,
+          diffPixels,
+          totalPixels,
+          threshold,
+          tolerance,
+          dimensions: {
+            width,
+            height,
+            design: { width, height },
+            screenshot: { width: shotW, height: shotH },
+            aspectMatched
+          },
+          baseline: {
+            boardIndex: baseline.value.boardIndex,
+            boardName: baseline.value.boardName,
+            sourceKind: baseline.value.sourceKind,
+            renderMode: baseline.value.renderMode
+          },
+          differenceBox,
+          regions
         },
-        baseline: {
-          boardIndex: baseline.value.boardIndex,
-          boardName: baseline.value.boardName,
-          sourceKind: baseline.value.sourceKind,
-          renderMode: baseline.value.renderMode
-        },
-        differenceBox: maxX >= 0 ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null,
-        regions
+        baselineBytes: baseline.value.bytes,
+        screenshotBytes: screenshot.value,
+        diffBytes
       }
     };
   }

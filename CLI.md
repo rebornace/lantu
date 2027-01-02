@@ -164,7 +164,9 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | 彻底删除（账号级 Token，需 manage 权限，不可恢复） |
 | GET | `/api/v1/search?q=` | 搜索项目名和设计稿的名、画板、图层、文字、颜色；项目 Token 搜所属项目，账号级 Token 搜全部 |
 | GET | `/api/v1/resources` | 团队资源：颜色、字体、圆角、阴影（账号级 Token） |
-| GET | `/api/v1/resources/export` | 导出设计 token（`format=dtcg|css|tailwind|json`，`download=1` 直接下载文件；账号级 Token） |
+| GET | `/api/v1/resources/export` | 导出设计 token（`format=dtcg|css|tailwind|tailwind4|json`，`download=1` 直接下载文件；账号级 Token） |
+| GET | `/api/v1/projects/:id/design-tokens/export` | 项目级导出设计 token（支持项目 Token；`format=dtcg|css|tailwind|tailwind4|json`，`download=1` 直接下载） |
+| POST | `/api/v1/projects/:id/design-tokens/drift` | Token 漂移检测：提交仓库里的 token 文件 `{ format, content }`，返回新增/删除/改值与最新导出 |
 | GET | `/api/v1/components` | 组件库：候选（含 ignored / confirmed）、团队分组、统计与项目（账号级 Token；`teamId` 过滤团队，`q` 按名称或 key 过滤，`limit`/`offset` 分页，默认 50、最大 200，带 `total` 与 `hasMore`） |
 | GET | `/api/v1/components/preview/:key` | 组件候选真实像素预览 PNG；`as=base64` 返回 JSON |
 | POST | `/api/v1/components/feedback` | 忽略 / 恢复组件候选（只影响本人；需 write 权限） |
@@ -201,7 +203,10 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/projects/:id/designs/:designId/context` | Agent 精简设计上下文（`maxTokens`、`resources`、`boardIndex`） |
 | GET | `/api/v1/projects/:id/designs/:designId/changes` | 设计稿语义 diff（`from`、`to`、`limit`） |
 | GET | `/api/v1/projects/:id/designs/:designId/render` | 画板渲染为 PNG；`as=base64` 返回 JSON |
-| POST | `/api/v1/projects/:id/designs/:designId/verify` | 实现截图与设计稿画板对比验证（返回差异比例、区域与宽高比检查） |
+| POST | `/api/v1/projects/:id/designs/:designId/verify` | 实现截图与设计稿画板对比验证，保存验证记录与差异高亮图（返回差异比例、区域与宽高比检查） |
+| GET | `/api/v1/projects/:id/designs/:designId/verifications` | 实现验证历史（新的在前，可按 `boardIndex` 过滤，`limit`/`offset` 分页） |
+| GET | `/api/v1/projects/:id/verifications/:verificationId` | 单次验证记录、结果与图片路径 |
+| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | 验证图片：`baseline`、`screenshot` 或 `diff`；`as=base64` 返回 JSON（最大 8 MB） |
 | GET | `/api/v1/projects/:id/audit` | 项目访问审计（需 manage 权限且为项目管理员），可按 `actor`、`kind`、`from`、`to` 与分页过滤 |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | 交付用标注 JSON，含 `checklist`（颜色/字体/切图/标注缺口） |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | 交付 ZIP（含 `checklist.json`），`files=1` / `assets=1` 可选 |

@@ -234,6 +234,13 @@ function textLayer(name, content, color) {
     });
     await new Promise((resolve) => urlServer.close(resolve));
     urlServer = null;
+    const sameId = sameCheck.json && sameCheck.json.check && sameCheck.json.check.id;
+    const history = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/verifications?limit=2", accountToken);
+    const historyPage2 = await request("GET", "/api/v1/projects/agent-proj/designs/demo-design/verifications?limit=2&offset=2", accountToken);
+    const detail = sameId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + sameId, accountToken) : null;
+    const diffImage = sameId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + sameId + "/images/diff", accountToken) : null;
+    const diffBase64 = sameId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + sameId + "/images/diff?as=base64", accountToken) : null;
+    const badImageKind = sameId ? await request("GET", "/api/v1/projects/agent-proj/verifications/" + sameId + "/images/nope", accountToken) : null;
     results.verify = {
       renderStatus: rendered.status,
       renderType: String(rendered.headers["content-type"] || ""),
@@ -247,7 +254,36 @@ function textLayer(name, content, color) {
       large: { status: largeCheck.status, bytes: largePng.length, ok: largeCheck.json && largeCheck.json.check && largeCheck.json.check.ok },
       url: urlCheck.json && urlCheck.json.check,
       hugeUrlStatus: hugeUrlCheck.status,
-      hugeUrlCode: hugeUrlCheck.json && hugeUrlCheck.json.error && hugeUrlCheck.json.error.code
+      hugeUrlCode: hugeUrlCheck.json && hugeUrlCheck.json.error && hugeUrlCheck.json.error.code,
+      sameId,
+      sameMeta: sameCheck.json && sameCheck.json.check && {
+        id: sameCheck.json.check.id,
+        images: sameCheck.json.check.images,
+        designName: sameCheck.json.check.designName,
+        boardName: sameCheck.json.check.boardName,
+        createdBy: sameCheck.json.check.createdBy,
+        createdAt: sameCheck.json.check.createdAt
+      },
+      history: {
+        status: history.status,
+        count: history.json && history.json.verifications && history.json.verifications.length,
+        total: history.json && history.json.total,
+        hasMore: history.json && history.json.hasMore
+      },
+      historyPage2: {
+        status: historyPage2.status,
+        count: historyPage2.json && historyPage2.json.verifications && historyPage2.json.verifications.length,
+        hasMore: historyPage2.json && historyPage2.json.hasMore
+      },
+      detail: detail && { status: detail.status, id: detail.json && detail.json.verification && detail.json.verification.id, ok: detail.json && detail.json.verification && detail.json.verification.ok },
+      diff: {
+        status: diffImage && diffImage.status,
+        type: diffImage && String(diffImage.headers["content-type"] || ""),
+        png: diffImage && diffImage.buffer.subarray(0, 4).toString("hex") === "89504e47",
+        base64Status: diffBase64 && diffBase64.status,
+        base64Prefix: String(diffBase64 && diffBase64.json && diffBase64.json.contentBase64 || "").slice(0, 8),
+        badKind: badImageKind && badImageKind.status
+      }
     };
 
     /* ---- token exports ---- */
@@ -320,6 +356,9 @@ function textLayer(name, content, color) {
     const mcpCompare = await mcpTool(accountToken, "compare_screenshot", { designId: "demo-design", screenshotBase64: greenPng.toString("base64") });
     const mcpTokens = await mcpTool(accountToken, "export_design_tokens", { format: "css" });
     const mcpUsage = await mcpTool(accountToken, "get_component_usage", {});
+    const mcpHistory = await mcpTool(accountToken, "list_verifications", { designId: "demo-design", limit: 2 });
+    const mcpVerification = sameId ? await mcpTool(accountToken, "get_verification", { verificationId: sameId }) : null;
+    const mcpDiff = sameId ? await mcpTool(accountToken, "get_verification_image", { verificationId: sameId, kind: "diff" }) : null;
     const mcpError = await mcpTool(accountToken, "get_design_context", { designId: "missing-design" });
     results.mcp = {
       context: mcpContext.isError ? mcpContext.text : mcpContext.data && mcpContext.data.context && mcpContext.data.context.design.id,
@@ -328,6 +367,18 @@ function textLayer(name, content, color) {
       compare: mcpCompare.isError ? mcpCompare.text : mcpCompare.data && mcpCompare.data,
       tokens: mcpTokens.isError ? mcpTokens.text : { format: mcpTokens.data && mcpTokens.data.format, hasColor: String(mcpTokens.data && mcpTokens.data.content || "").includes("--color-1:") },
       usage: mcpUsage.isError ? mcpUsage.text : mcpUsage.data && mcpUsage.data.summary,
+      history: mcpHistory.isError ? mcpHistory.text : {
+        count: mcpHistory.data && mcpHistory.data.verifications && mcpHistory.data.verifications.length,
+        total: mcpHistory.data && mcpHistory.data.total
+      },
+      verification: mcpVerification && (mcpVerification.isError ? mcpVerification.text : {
+        id: mcpVerification.data && mcpVerification.data.verification && mcpVerification.data.verification.id,
+        ok: mcpVerification.data && mcpVerification.data.verification && mcpVerification.data.verification.ok
+      }),
+      diff: mcpDiff && (mcpDiff.isError ? mcpDiff.text : {
+        mime: mcpDiff.data && mcpDiff.data.mime,
+        prefix: String(mcpDiff.data && mcpDiff.data.contentBase64 || "").slice(0, 8)
+      }),
       error: { isError: mcpError.isError, text: mcpError.text }
     };
 
@@ -372,7 +423,20 @@ function textLayer(name, content, color) {
         results.verify.aspect.diffRatio === 0 && results.verify.aspect.dimensions.aspectMatched === false &&
         results.verify.large.status === 200 && results.verify.large.bytes > 2 * 1024 * 1024 && results.verify.large.ok === false &&
         results.verify.hugeUrlStatus === 413 && results.verify.hugeUrlCode === "screenshot_too_large" &&
-        results.verify.url && results.verify.url.ok === false && results.verify.url.diffRatio >= 0.99,
+        results.verify.url && results.verify.url.ok === false && results.verify.url.diffRatio >= 0.99 &&
+        results.verify.sameId && results.verify.sameMeta && results.verify.sameMeta.id === results.verify.sameId &&
+        results.verify.sameMeta.designName === "Agent 设计稿" && results.verify.sameMeta.boardName === "首页" &&
+        results.verify.sameMeta.createdBy && results.verify.sameMeta.createdBy.name === "Agent 测试" &&
+        results.verify.sameMeta.images && results.verify.sameMeta.images.diff && results.verify.sameMeta.images.diff.path.includes("/images/diff") &&
+        results.verify.sameMeta.createdAt &&
+        results.verify.history.status === 200 && results.verify.history.count === 2 &&
+        results.verify.history.total >= 5 && results.verify.history.hasMore === true &&
+        results.verify.historyPage2.status === 200 && results.verify.historyPage2.count === 2 &&
+        results.verify.detail && results.verify.detail.status === 200 &&
+        results.verify.detail.id === results.verify.sameId && results.verify.detail.ok === true &&
+        results.verify.diff.status === 200 && results.verify.diff.type.includes("image/png") &&
+        results.verify.diff.png === true && results.verify.diff.base64Status === 200 &&
+        results.verify.diff.base64Prefix === "iVBORw0K" && results.verify.diff.badKind === 400,
       tokenExports: results.tokens.dtcg.status === 200 && results.tokens.dtcg.fileName === "lantu-tokens.dtcg.json" &&
         results.tokens.dtcg.keys.includes("color") && results.tokens.dtcg.keys.includes("typography") &&
         results.tokens.dtcg.firstColor && results.tokens.dtcg.firstColor.$type === "color" &&
@@ -408,8 +472,12 @@ function textLayer(name, content, color) {
       mcpTools: results.mcp.context === "demo-design" && results.mcp.changes === true &&
         results.mcp.render && results.mcp.render.width === 40 && results.mcp.render.bytes > 100 &&
         results.mcp.compare && results.mcp.compare.ok === false && results.mcp.compare.diffRatio >= 0.99 &&
+        results.mcp.compare.id && results.mcp.compare.images && results.mcp.compare.images.diff &&
         results.mcp.tokens && results.mcp.tokens.format === "css" && results.mcp.tokens.hasColor === true &&
         results.mcp.usage && results.mcp.usage.mapped >= 1 && results.mcp.usage.unmapped === 0 &&
+        results.mcp.history && results.mcp.history.count === 2 && results.mcp.history.total >= 5 &&
+        results.mcp.verification && results.mcp.verification.id === results.verify.sameId && results.mcp.verification.ok === true &&
+        results.mcp.diff && results.mcp.diff.mime === "image/png" && results.mcp.diff.prefix === "iVBORw0K" &&
         results.mcp.error.isError === true && results.mcp.error.text.includes("设计稿不存在")
     };
     results.ok = Object.keys(results.checks).every((key) => results.checks[key]);

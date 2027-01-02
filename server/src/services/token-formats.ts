@@ -3,7 +3,7 @@ import { tokensCss, type DesignTokens, type TokenColor } from "./design-tokens";
 /* Design token exports for agents and codebases: W3C Design Tokens (DTCG), CSS variables, a Tailwind theme
    extension and plain JSON. Names are deterministic: rank by real usage count, then value. */
 
-export type TokenFormat = "dtcg" | "css" | "tailwind" | "json";
+export type TokenFormat = "dtcg" | "css" | "tailwind" | "tailwind4" | "json";
 
 export type TokenExportFailure = { status: number; code: string; message: string };
 export type TokenExportResult = ({ ok: true; value: TokenExport } | { ok: false; failure: TokenExportFailure });
@@ -51,7 +51,7 @@ function colorComponents(hex: string, alpha: number): ColorValue {
   };
 }
 
-function parseCssColor(raw: string): { hex: string; alpha: number } | null {
+export function parseCssColor(raw: string): { hex: string; alpha: number } | null {
   const value = raw.trim();
   if (!value) return null;
   const rgba = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(value);
@@ -222,15 +222,43 @@ function tailwind(tokens: DesignTokens): string {
   ].join("\n");
 }
 
+function tailwind4(tokens: DesignTokens): string {
+  const lines: string[] = ["@theme {"];
+  tokens.colors.forEach((row, index) => {
+    lines.push("  --color-lantu-color-" + (index + 1) + ": " + colorValue(row) + ";");
+  });
+  tokens.radii.forEach((row, index) => {
+    lines.push("  --radius-lantu-radius-" + (index + 1) + ": " + row.value + ";");
+  });
+  tokens.shadows.forEach((row, index) => {
+    lines.push("  --shadow-lantu-shadow-" + (index + 1) + ": " + row.value + ";");
+  });
+  const families: string[] = [];
+  tokens.typography.forEach((row) => { if (families.indexOf(row.family) < 0) families.push(row.family); });
+  families.forEach((family, index) => {
+    lines.push('  --font-lantu-font-' + (index + 1) + ': "' + family.replace(/"/g, "") + '";');
+  });
+  tokens.typography.forEach((row, index) => {
+    const key = "--text-lantu-text-" + (index + 1);
+    lines.push("  " + key + ": " + row.size + "px;");
+    if (row.lineHeight > 0) lines.push("  " + key + "--line-height: " + row.lineHeight + "px;");
+    if (row.weight) lines.push("  " + key + "--font-weight: " + row.weight + ";");
+    if (row.letterSpacing) lines.push("  " + key + "--letter-spacing: " + row.letterSpacing + "px;");
+  });
+  lines.push("}", "");
+  return lines.join("\n");
+}
+
 export function formatDesignTokens(tokens: DesignTokens, rawFormat: unknown, projects: Array<{ id: string; name: string; teamId: string }>, generatedAt: string): TokenExportResult {
   const format = String(rawFormat || "dtcg").toLowerCase();
-  if (format !== "dtcg" && format !== "css" && format !== "tailwind" && format !== "json") {
-    return { ok: false, failure: { status: 400, code: "bad_format", message: "format 只能是 dtcg、css、tailwind 或 json" } };
+  if (format !== "dtcg" && format !== "css" && format !== "tailwind" && format !== "tailwind4" && format !== "json") {
+    return { ok: false, failure: { status: 400, code: "bad_format", message: "format 只能是 dtcg、css、tailwind、tailwind4 或 json" } };
   }
   const files: Record<TokenFormat, { fileName: string; mime: string }> = {
     dtcg: { fileName: "lantu-tokens.dtcg.json", mime: "application/json" },
     css: { fileName: "lantu-tokens.css", mime: "text/css" },
     tailwind: { fileName: "tailwind.config.cjs", mime: "text/javascript" },
+    tailwind4: { fileName: "lantu-theme.css", mime: "text/css" },
     json: { fileName: "lantu-tokens.json", mime: "application/json" }
   };
   const content = format === "dtcg"
@@ -239,7 +267,9 @@ export function formatDesignTokens(tokens: DesignTokens, rawFormat: unknown, pro
       ? tokensCss(tokens)
       : format === "tailwind"
         ? tailwind(tokens)
-        : JSON.stringify(compactTokens(tokens), null, 2) + "\n";
+        : format === "tailwind4"
+          ? tailwind4(tokens)
+          : JSON.stringify(compactTokens(tokens), null, 2) + "\n";
   return {
     ok: true,
     value: {

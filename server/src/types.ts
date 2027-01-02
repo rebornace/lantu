@@ -142,6 +142,7 @@ export interface Database {
   access_tokens: AccessTokenRow;
   webhooks: WebhookRow;
   webhook_deliveries: WebhookDeliveryRow;
+  verifications: VerificationRow;
   component_snapshots: ComponentSnapshotRow;
   component_feedback: ComponentFeedbackRow;
   component_shared_confirmations: ComponentSharedConfirmationRow;
@@ -341,6 +342,41 @@ export interface ShareRow {
   watermark: number;
   visits: number;
   last_visit_at: string | null;
+}
+
+export interface VerificationRow {
+  id: string;
+  project_id: string;
+  design_id: string;
+  design_name: string;
+  board_index: number;
+  board_name: string;
+  created_at: string;
+  created_by: string | null;
+  source: string;
+  commit_sha: string | null;
+  branch: string | null;
+  label: string | null;
+  ok: number;
+  diff_ratio: number;
+  match_ratio: number;
+  diff_pixels: number;
+  total_pixels: number;
+  width: number;
+  height: number;
+  screenshot_width: number;
+  screenshot_height: number;
+  aspect_matched: number;
+  threshold: number;
+  tolerance: number;
+  algorithm: string;
+  result_json: string;
+  screenshot_key: string;
+  baseline_key: string;
+  diff_key: string;
+  screenshot_bytes: number;
+  baseline_bytes: number;
+  diff_bytes: number;
 }
 
 export interface AccessTokenRow {

@@ -104,6 +104,8 @@
     "test:repo-hygiene": "node --no-warnings test/repo-hygiene-test.js",
     "test:mcp": "node --no-warnings test/mcp-test.js",
     "test:agent-tools": "node --no-warnings test/agent-tools-test.js",
+    "test:design-system": "node --no-warnings test/design-system-test.js",
+    "test:visual-verify": "node --no-warnings test/visual-verify-test.js",
     "test:cli": "node --no-warnings test/cli-test.js",
     "test:kiwi-safe": "node --no-warnings test/kiwi-safe-test.js"
   },

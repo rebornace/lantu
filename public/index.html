@@ -718,6 +718,7 @@
           <button class="pj-iconbtn" id="pjSearchBtn" type="button" aria-label="搜索设计稿" title="搜索设计稿"><svg width="22" height="22"><use href="#pj-search"/></svg></button>
           <button class="pj-iconbtn pj-hide-sm" type="button" data-pj-action="notify" aria-label="消息通知"><svg width="22" height="22"><use href="#pj-bell"/></svg><span class="pj-dot"></span></button>
           <button class="pj-iconbtn pj-hide-sm" id="pjDeliveryBtn" type="button" aria-label="交付看板" title="交付看板"><svg width="22" height="22"><use href="#pj-check"/></svg></button>
+          <button class="pj-iconbtn pj-hide-sm" id="pjVerifyBtn" type="button" aria-label="实现验证" title="实现验证"><svg width="22" height="22"><use href="#pj-image"/></svg></button>
           <button class="pj-spec-btn" id="pjSpecBtn" type="button" aria-pressed="false" title="标注模式（I）"><svg width="17" height="17"><use href="#pj-ruler"/></svg><span>标注</span></button>
           <button class="pj-iconbtn" id="pjMoreBtn" type="button" aria-label="更多操作" aria-haspopup="true"><svg width="22" height="22"><use href="#pj-more"/></svg></button>
           <button class="pj-share" id="pjShare" type="button">分享</button>
@@ -1050,6 +1051,7 @@
         <button type="button" data-pj-menu="resource"><svg width="18" height="18"><use href="#pj-grid"/></svg><span>资源库</span></button>
         <div class="pj-menu-divider"></div>
         <button type="button" data-pj-menu="delivery"><svg width="18" height="18"><use href="#pj-check"/></svg><span>交付看板</span></button>
+        <button type="button" data-pj-menu="verify"><svg width="18" height="18"><use href="#pj-image"/></svg><span>实现验证</span></button>
         <button type="button" data-pj-menu="copy"><svg width="18" height="18"><use href="#pj-copy"/></svg><span>复制项目</span></button>
         <button type="button" data-pj-menu="settings"><svg width="18" height="18"><use href="#pj-settings"/></svg><span>项目设置</span></button>
       </div>
@@ -1290,6 +1292,48 @@
           </div>
           <div class="pj-res-body" id="pjResBody"></div>
           <div class="pj-res-foot" id="pjResFoot"></div>
+        </div>
+      </div>
+
+      <div class="pj-dialog pj-verify-dialog" id="pjVerifyDialog" hidden>
+        <div class="pj-dialog-card" role="dialog" aria-modal="true" aria-labelledby="pjVerifyTitle">
+          <div class="pj-dialog-head">
+            <div>
+              <b id="pjVerifyTitle">实现验证</b>
+              <p class="pj-dialog-sub">上传实现截图，与设计稿画板做像素对比；每次结果和差异图会保存在服务端。</p>
+            </div>
+            <button class="pj-dialog-close" type="button" id="pjVerifyClose" aria-label="关闭"><svg width="20" height="20"><use href="#pj-close"/></svg></button>
+          </div>
+          <div class="pj-verify-body">
+            <div class="pj-verify-toolbar">
+              <label class="pj-verify-field"><span>设计稿 / 画板</span><select id="pjVerifyBoard"></select></label>
+              <label class="pj-verify-field pj-verify-num"><span>阈值</span><input id="pjVerifyThreshold" type="number" min="0" max="1" step="0.001" value="0.02"></label>
+              <label class="pj-verify-field pj-verify-num"><span>色差容差</span><input id="pjVerifyTolerance" type="number" min="0" max="255" step="1" value="24"></label>
+            </div>
+            <div class="pj-verify-source">
+              <label class="pj-verify-drop" id="pjVerifyDrop">
+                <input id="pjVerifyFile" type="file" accept="image/png,image/jpeg,image/webp">
+                <b>选择实现截图</b>
+                <em id="pjVerifyFileName">PNG / JPG / WebP，最大 8 MB；也可以填写截图地址</em>
+              </label>
+              <input id="pjVerifyUrl" type="url" placeholder="或填写截图 URL（可选）" aria-label="截图地址">
+            </div>
+            <div class="pj-verify-error" id="pjVerifyError" hidden></div>
+            <div class="pj-verify-actions">
+              <span id="pjVerifyHint">对比后会生成差异高亮图并保存历史。</span>
+              <button type="button" id="pjVerifyRun" class="pj-btn pj-btn-primary">开始验证</button>
+            </div>
+            <div class="pj-verify-result" id="pjVerifyResult" hidden>
+              <div class="pj-verify-summary" id="pjVerifySummary"></div>
+              <div class="pj-verify-panes">
+                <figure><figcaption>设计基线</figcaption><div class="pj-verify-pane"><img id="pjVerifyBaseline" alt="设计基线"></div></figure>
+                <figure><figcaption>实现截图</figcaption><div class="pj-verify-pane"><img id="pjVerifyShot" alt="实现截图"></div></figure>
+                <figure><figcaption>差异高亮</figcaption><div class="pj-verify-pane"><img id="pjVerifyDiff" alt="差异高亮"></div></figure>
+              </div>
+            </div>
+            <div class="pj-verify-history-head"><b>验证历史</b><span id="pjVerifyHistoryMeta"></span></div>
+            <div class="pj-verify-history" id="pjVerifyHistory"></div>
+          </div>
         </div>
       </div>
 

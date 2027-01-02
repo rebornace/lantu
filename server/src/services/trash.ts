@@ -11,7 +11,7 @@ import { purgeExpiredProjects, purgeProject, TRASH_RETENTION_DAYS } from "./proj
 export type TrashFailure = { status: number; code: string; message: string };
 export type TrashResult<T> = ({ ok: true; value: T } | { ok: false; failure: TrashFailure });
 
-export function createTrashService(deps: Pick<Context, "projects" | "files" | "storage" | "events">) {
+export function createTrashService(deps: Pick<Context, "projects" | "files" | "verifications" | "storage" | "events">) {
   function daysLeft(deletedAt: string | null): number {
     if (!deletedAt) return TRASH_RETENTION_DAYS;
     const gone = Date.now() - new Date(deletedAt).getTime();

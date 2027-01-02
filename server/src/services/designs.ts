@@ -6,6 +6,7 @@ import type { projectsRepo, teamsRepo } from "../repositories/projects";
 import type { eventsRepo } from "../repositories/collab";
 import type { createNotifier } from "./notifier";
 import type { createWebhookService } from "./webhooks";
+import type { StorageDriver } from "../storage";
 
 /* One design, saved, deleted, restored and versioned once for every way in: the page, the v1 API, the plugins and,
    through the API, the CLI and MCP. Validation, archiving, notifications, webhooks and audit all happen here. */
@@ -35,6 +36,7 @@ export function createDesignService(deps: {
   events: Pick<ReturnType<typeof eventsRepo>, "record">;
   notifier: Pick<ReturnType<typeof createNotifier>, "notify">;
   webhook: Pick<ReturnType<typeof createWebhookService>, "emit">;
+  storage: Pick<StorageDriver, "remove">;
 }) {
   async function accessFor(actorId: string, projectId: string, level: "read" | "write"): Promise<DesignResult<Access>> {
     if (!actorId) return refused(401, "unauthorized", "需要先登录");
@@ -221,11 +223,18 @@ export function createDesignService(deps: {
   }): Promise<DesignResult<{ ok: true; removed: boolean }>> {
     const access = await accessFor(input.actorId, input.projectId, "write");
     if (!access.ok) return access;
-    const removed = await deps.designs.remove(access.value.project.id, decodeURIComponent(input.rawDesignId));
-    if (removed) {
+    const result = await deps.designs.remove(access.value.project.id, decodeURIComponent(input.rawDesignId));
+    if (result.removed) {
+      for (const key of result.verificationKeys) {
+        try {
+          await deps.storage.remove(key);
+        } catch (error) {
+          /* A missing verification image must not undo deleting the design. */
+        }
+      }
       await deps.events.record(input.actorId, "design.deleted", { project: access.value.project.id }, now(), access.value.project.id, input.meta);
     }
-    return { ok: true, value: { ok: true, removed } };
+    return { ok: true, value: { ok: true, removed: result.removed } };
   }
 
   async function restore(input: {

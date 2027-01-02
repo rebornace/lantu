@@ -12,6 +12,7 @@ import { notificationsRepo } from "./repositories/notifications";
 import { tokensRepo } from "./repositories/tokens";
 import { webhooksRepo } from "./repositories/webhooks";
 import { oauthClientsRepo } from "./repositories/oauth";
+import { verificationsRepo } from "./repositories/verifications";
 import { createNotifier } from "./services/notifier";
 import { createSliceService } from "./services/slices";
 import { createRenderer } from "./services/renderer";
@@ -35,6 +36,7 @@ import { createResourceService, type ResourceService } from "./services/resource
 import { createUploadSpool, type UploadSpool } from "./services/upload-spool";
 import { createAgentContextService, type AgentContextService } from "./services/agent-context";
 import { createVisualCheckService, type VisualCheckService } from "./services/visual-check";
+import { createVerificationService, type VerificationService } from "./services/verifications";
 
 export interface Context {
   config: Config;
@@ -76,6 +78,8 @@ export interface Context {
   resourceService: ResourceService;
   agentContextService: AgentContextService;
   visualCheckService: VisualCheckService;
+  verifications: ReturnType<typeof verificationsRepo>;
+  verificationService: VerificationService;
   slices: ReturnType<typeof createSliceService>;
   renderer: ReturnType<typeof createRenderer>;
   notifier: ReturnType<typeof createNotifier>;
@@ -91,8 +95,11 @@ export async function createContext(): Promise<Context> {
   const auth = createAuth({ config, users, sessions, teams, events });
   const notifications = notificationsRepo(db);
   const designs = designsRepo(db);
+  const verifications = verificationsRepo(db);
   const components = componentsRepo(db);
   const renderer = createRenderer({ port: config.port });
+  const storage = createStorage(config.storage);
+  const uploads = createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes });
   const webhooks = webhooksRepo(db);
   const projects = projectsRepo(db);
   const notifier = createNotifier(notifications);
@@ -130,7 +137,7 @@ export async function createContext(): Promise<Context> {
       });
     }
   });
-  const designService = createDesignService({ projects, teams, designs, events, notifier, webhook });
+  const designService = createDesignService({ projects, teams, designs, events, notifier, webhook, storage });
   const projectWebhookService = createProjectWebhookService({ webhook, events });
   const comments = commentsRepo(db);
   const commentService = createCommentService({ comments, users, events, teams, projects, notifier, webhook });
@@ -140,9 +147,7 @@ export async function createContext(): Promise<Context> {
     projects, teams, designs, files, events, teamFor: (userId) => auth.teamFor(userId)
   });
   const folderService = createFolderService({ teams, projects, events });
-  const storage = createStorage(config.storage);
-  const trashService = createTrashService({ projects, files, storage, events });
-  const uploads = createUploadSpool({ dir: config.uploadTmpDir, maxBytes: config.maxUploadBytes });
+  const trashService = createTrashService({ projects, files, verifications, storage, events });
   const fileService = createFileService({ files, projects, events, storage, uploads, webhook, config });
   const searchService = createSearchService({ projects, designs });
   const resourceService = createResourceService({ projects, designs });
@@ -152,6 +157,7 @@ export async function createContext(): Promise<Context> {
   const slices = createSliceService({ designs, dataDir: config.dataDir, renderer });
   const agentContextService = createAgentContextService({ designs, comments });
   const visualCheckService = createVisualCheckService({ designs, slices });
+  const verificationService = createVerificationService({ designs, visualCheckService, repo: verifications, storage, uploads });
   const componentService = createComponentService({ projects, designs, components, teams, events, renderer, slices });
   const projectMemberService = createProjectMemberService({ projects, teams, users, events });
   const shareService = createShareService({ projects, shares, files, comments, designs, storage, events });
@@ -167,6 +173,7 @@ export async function createContext(): Promise<Context> {
     projects,
     files,
     designs,
+    verifications,
     components,
     comments,
     shares,
@@ -195,6 +202,7 @@ export async function createContext(): Promise<Context> {
     resourceService,
     agentContextService,
     visualCheckService,
+    verificationService,
     slices,
     renderer,
     notifier,

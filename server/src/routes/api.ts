@@ -12,6 +12,8 @@ import { apiProjectSettingsRoutes } from "./api/project-settings";
 import { apiDesignRoutes } from "./api/designs";
 import { apiCommentRoutes } from "./api/comments";
 import { apiFileRoutes } from "./api/files";
+import { apiVerificationRoutes } from "./api/verifications";
+import { apiDesignTokenRoutes } from "./api/design-tokens";
 import { apiMcpRoutes } from "./api/mcp";
 
 /* The v1 API of the server, for the CLI, CI, OAuth clients and MCP. Access tokens are hashed in the database; the
@@ -29,6 +31,8 @@ export function apiRoutes(app: FastifyInstance, ctx: Context) {
   apiTeamRoutes(app, ctx, shared);
   apiProjectSettingsRoutes(app, ctx, shared);
   apiDesignRoutes(app, ctx, shared);
+  apiVerificationRoutes(app, ctx, shared);
+  apiDesignTokenRoutes(app, ctx, shared);
   apiCommentRoutes(app, ctx, shared);
   apiFileRoutes(app, ctx, shared);
   apiMcpRoutes(app, ctx, shared);

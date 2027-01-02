@@ -8,12 +8,14 @@ export const TRASH_RETENTION_DAYS = 30;
    cascade, then delete the objects. The safe order matters because storage keys
    live in rows that disappear with the project. */
 export async function purgeProject(
-  ctx: Pick<Context, "projects" | "files" | "storage" | "events">,
+  ctx: Pick<Context, "projects" | "files" | "verifications" | "storage" | "events">,
   project: Pick<ProjectRow, "id" | "name" | "team_id">,
   actorId: string | null,
   kind = "project.purged"
 ): Promise<number | null> {
-  const keys = await ctx.files.storageKeysForProject(project.id);
+  const fileKeys = await ctx.files.storageKeysForProject(project.id);
+  const verificationKeys = await ctx.verifications.storageKeysForProject(project.id);
+  const keys = [...new Set([...fileKeys, ...verificationKeys])];
   const purged = await ctx.projects.purge(project.id);
   /* Another cleanup (bin visit, timer or a second click) already removed this
      project. Do not record a duplicate audit event or claim its blobs again. */
@@ -36,7 +38,7 @@ export async function purgeProject(
   return removedBlobs;
 }
 
-export async function purgeExpiredProjects(ctx: Pick<Context, "projects" | "files" | "storage" | "events">): Promise<Array<{ id: string; name: string; blobs: number }>> {
+export async function purgeExpiredProjects(ctx: Pick<Context, "projects" | "files" | "verifications" | "storage" | "events">): Promise<Array<{ id: string; name: string; blobs: number }>> {
   const cutoff = new Date(Date.now() - TRASH_RETENTION_DAYS * 86_400_000).toISOString();
   const rows = await ctx.projects.expiredDeleted(cutoff);
   const removed: Array<{ id: string; name: string; blobs: number }> = [];

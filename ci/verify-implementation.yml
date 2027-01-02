@@ -1,18 +1,24 @@
 # Copy this file to .github/workflows/lantu-verify.yml in the frontend repo.
 #
-# Captures a screenshot of the running implementation and asks Lantu to compare
-# it with a design board. The preview app should already be reachable at
-# PREVIEW_URL (dev server started in an earlier step, or a deployed preview).
+# Captures a screenshot of the running implementation, asks Lantu to compare it
+# with a design board (saving the baseline, screenshot and highlighted diff),
+# comments the result on the pull request and fails the job when the match is
+# outside the threshold or the aspect ratio differs.
+#
+# The preview app should already be reachable at PREVIEW_URL (dev server started
+# in an earlier step, or a deployed preview).
 #
 # Repository secrets:
 #   LANTU_BASE       e.g. https://design.example.com
 #   LANTU_TOKEN      project token with read scope (ytk_...)
 #   LANTU_PROJECT    project id
 #   LANTU_DESIGN     design id
-#   PREVIEW_URL      page to screenshot (optional if passed as an input)
+#   PREVIEW_URL      page to screenshot (workflow_dispatch can also pass it)
 #
-# Optional repository variable:
+# Optional repository variables:
 #   VIEWPORT         browser viewport size, default 390,844 (mobile design)
+#   LANTU_DESIGN     fallback design id for pull_request runs
+#   PREVIEW_URL      fallback preview URL for pull_request runs
 
 name: Lantu visual verification
 
@@ -25,14 +31,22 @@ on:
         default: ""
       preview_url:
         description: Implementation page URL
-        required: true
+        required: false
+        default: ""
       board:
         description: Design board index
         required: false
         default: "0"
+      pr:
+        description: Pull request number to comment on (optional)
+        required: false
+        default: ""
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   verify:
@@ -51,27 +65,48 @@ jobs:
 
       - name: Screenshot implementation
         env:
-          PREVIEW_URL: ${{ inputs.preview_url || secrets.PREVIEW_URL }}
+          PREVIEW_URL: ${{ inputs.preview_url || vars.PREVIEW_URL || secrets.PREVIEW_URL }}
           VIEWPORT: ${{ vars.VIEWPORT || '390,844' }}
         run: |
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "Set a preview URL (workflow input, vars.PREVIEW_URL or secrets.PREVIEW_URL)."
+            exit 1
+          fi
           npx playwright screenshot --viewport-size="$VIEWPORT" --wait-for-timeout=1000 "$PREVIEW_URL" implementation.png
 
       - name: Compare with the design in Lantu
         env:
           LANTU_BASE: ${{ secrets.LANTU_BASE }}
           LANTU_TOKEN: ${{ secrets.LANTU_TOKEN }}
-          LANTU_PROJECT: ${{ secrets.LANTU_PROJECT }}
-          LANTU_DESIGN: ${{ inputs.design || secrets.LANTU_DESIGN }}
+          LANTU_PROJECT: ${{ vars.LANTU_PROJECT || secrets.LANTU_PROJECT }}
+          LANTU_DESIGN: ${{ inputs.design || vars.LANTU_DESIGN || secrets.LANTU_DESIGN }}
           BOARD: ${{ inputs.board }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          LABEL: ${{ github.event.pull_request.number && format('PR #{0}', github.event.pull_request.number) || format('run #{0}', github.run_number) }}
         run: |
           node - <<'NODE'
           const fs = require("fs");
           const base = String(process.env.LANTU_BASE || "").replace(/\/+$/, "");
-          const project = process.env.LANTU_PROJECT;
-          const design = process.env.LANTU_DESIGN;
+          const token = String(process.env.LANTU_TOKEN || "");
+          const project = String(process.env.LANTU_PROJECT || "");
+          const design = String(process.env.LANTU_DESIGN || "");
           const board = Number(process.env.BOARD || 0);
-          if (!base || !process.env.LANTU_TOKEN || !project || !design) {
-            console.error("Set LANTU_BASE, LANTU_TOKEN, LANTU_PROJECT and LANTU_DESIGN (secret or input).");
+          const markdown = (lines) => lines.join("\n") + "\n";
+          const writeError = (message) => {
+            fs.writeFileSync("lantu-verify.md", markdown([
+              "<!-- lantu-verification -->",
+              "## 蓝兔实现验证：未能完成",
+              "",
+              "```text",
+              String(message).slice(0, 2000),
+              "```"
+            ]));
+          };
+          if (!base || !token || !project || !design) {
+            const message = "Set LANTU_BASE, LANTU_TOKEN, LANTU_PROJECT and LANTU_DESIGN (secret, variable or input).";
+            console.error(message);
+            writeError(message);
             process.exit(2);
           }
           (async () => {
@@ -81,27 +116,112 @@ jobs:
               {
                 method: "POST",
                 headers: {
-                  authorization: `Bearer ${process.env.LANTU_TOKEN}`,
+                  authorization: `Bearer ${token}`,
                   "content-type": "application/json"
                 },
-                body: JSON.stringify({ boardIndex: board, screenshotBase64, threshold: 0.02 })
+                body: JSON.stringify({
+                  boardIndex: board,
+                  screenshotBase64,
+                  threshold: 0.02,
+                  commit: process.env.COMMIT || "",
+                  branch: process.env.BRANCH || "",
+                  label: process.env.LABEL || ""
+                })
               }
             );
             const payload = await response.json().catch(() => null);
             if (!response.ok) {
-              console.error(payload && payload.error ? payload.error : `HTTP ${response.status}`);
-              process.exit(1);
+              const error = payload && payload.error ? JSON.stringify(payload.error) : `HTTP ${response.status}`;
+              console.error(error);
+              writeError(error);
+              process.exitCode = 1;
+              return;
             }
             const check = payload.check;
             fs.writeFileSync("lantu-verify.json", JSON.stringify(check, null, 2));
+            if (check.images && check.images.diff && check.images.diff.path) {
+              try {
+                const image = await fetch(base + check.images.diff.path, {
+                  headers: { authorization: `Bearer ${token}` }
+                });
+                if (image.ok) fs.writeFileSync("lantu-diff.png", Buffer.from(await image.arrayBuffer()));
+              } catch (error) {
+                console.warn("Could not download diff image:", error && error.message || error);
+              }
+            }
+            const percent = (value) => `${(Number(value || 0) * 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}%`;
+            const dimensions = check.dimensions || {};
+            const projectUrl = `${base}/#/item/project/stage?pid=${encodeURIComponent(project)}`;
+            const lines = [
+              "<!-- lantu-verification -->",
+              `## 蓝兔实现验证：${check.ok ? "✅ 通过" : "❌ 未通过"}`,
+              "",
+              "| 指标 | 结果 |",
+              "| --- | --- |",
+              `| 差异比例 | ${percent(check.diffRatio)}（阈值 ${percent(check.threshold)}，容差 ${check.tolerance}） |`,
+              `| 匹配比例 | ${percent(check.matchRatio)} |`,
+              `| 差异像素 | ${check.diffPixels} / ${check.totalPixels} |`,
+              `| 画板尺寸 | ${dimensions.width || "?"} × ${dimensions.height || "?"} |`,
+              `| 截图尺寸 | ${(dimensions.screenshot && dimensions.screenshot.width) || "?"} × ${(dimensions.screenshot && dimensions.screenshot.height) || "?"} |`,
+              `| 宽高比 | ${dimensions.aspectMatched ? "一致" : "不一致"} |`,
+              `| 画板 | ${(check.baseline && check.baseline.boardName) || `#${board}`} (#${board}) |`,
+              `| 记录 | \`${check.id || ""}\` |`
+            ];
+            if (check.commit) lines.push(`| 提交 | \`${String(check.commit).slice(0, 12)}\`${check.branch ? ` (${check.branch})` : ""} |`);
+            lines.push("");
+            lines.push(`- 设计稿：\`${design}\` · [在蓝兔打开项目](${projectUrl})`);
+            if (check.differenceBox) {
+              lines.push(`- 差异范围：x=${check.differenceBox.x}, y=${check.differenceBox.y}, ${check.differenceBox.w}×${check.differenceBox.h}`);
+            }
+            lines.push("- 差异高亮图：本次运行的 \`lantu-diff.png\` artifact（也可在蓝兔项目页的「实现验证」中查看历史与差异图）");
+            if (!check.ok) lines.push("- 请修复差异后重新运行；阈值或画板由设计交付要求决定。");
+            fs.writeFileSync("lantu-verify.md", markdown(lines));
             console.log(JSON.stringify({
               ok: check.ok,
+              id: check.id,
               diffRatio: check.diffRatio,
-              aspectMatched: check.dimensions && check.dimensions.aspectMatched,
+              aspectMatched: dimensions.aspectMatched,
               differenceBox: check.differenceBox,
               regions: (check.regions || []).slice(0, 5)
             }, null, 2));
-            if (!check.ok) process.exit(1);
+          })().catch((error) => {
+            console.error(error);
+            writeError(String(error && error.message || error));
+            process.exitCode = 1;
+          });
+          NODE
+
+      - name: Comment on pull request
+        if: always() && (github.event_name == 'pull_request' || inputs.pr != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          if [ ! -f lantu-verify.md ]; then exit 0; fi
+          node - <<'NODE'
+          const fs = require("fs");
+          const repo = process.env.GITHUB_REPOSITORY;
+          const issue = String(process.env.PR_NUMBER || "");
+          const token = process.env.GH_TOKEN;
+          if (!repo || !issue || !token) process.exit(0);
+          (async () => {
+            const headers = {
+              authorization: `Bearer ${token}`,
+              accept: "application/vnd.github+json",
+              "content-type": "application/json",
+              "user-agent": "lantu-visual-verification"
+            };
+            const endpoint = `https://api.github.com/repos/${repo}/issues/${issue}/comments`;
+            const body = fs.readFileSync("lantu-verify.md", "utf8");
+            const list = await fetch(endpoint + "?per_page=100", { headers });
+            if (!list.ok) throw new Error(`GitHub API ${list.status}: ${await list.text()}`);
+            const comments = await list.json();
+            const existing = Array.isArray(comments) && comments.find((item) => typeof item.body === "string" && item.body.includes("<!-- lantu-verification -->"));
+            const response = existing
+              ? await fetch(`${endpoint}/${existing.id}`, { method: "PATCH", headers, body: JSON.stringify({ body }) })
+              : await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ body }) });
+            if (!response.ok) throw new Error(`GitHub API ${response.status}: ${await response.text()}`);
+            console.log(existing ? "Updated pull request comment" : "Created pull request comment");
           })().catch((error) => {
             console.error(error);
             process.exit(1);
@@ -113,6 +233,25 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lantu-visual-check
+          if-no-files-found: ignore
           path: |
             implementation.png
+            lantu-diff.png
             lantu-verify.json
+            lantu-verify.md
+
+      - name: Enforce visual match
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require("fs");
+          if (!fs.existsSync("lantu-verify.json")) {
+            console.error("Verification result is missing.");
+            process.exit(1);
+          }
+          const check = JSON.parse(fs.readFileSync("lantu-verify.json", "utf8"));
+          if (!check.ok) {
+            console.error(`Visual verification failed: ${(Number(check.diffRatio || 0) * 100).toFixed(2)}% pixels differ.`);
+            process.exit(1);
+          }
+          NODE

@@ -133,29 +133,45 @@ https://jenkins.example.com/generic-webhook-trigger/invoke?token=<token>
 
 Pipeline 会执行 `lantu pull`，检查 manifest，并归档 `design-export/**`。
 
-## 4. 实现验证（GitHub Action）
+## 4. 实现验证与 PR 评论（GitHub Action）
 
-`ci/verify-implementation.yml` 演示了「构建/预览 → 截图 → 蓝兔对比设计稿 → 失败则阻断」的闭环。复制到前端仓库的 `.github/workflows/lantu-verify.yml`，准备：
+`ci/verify-implementation.yml` 演示了「构建/预览 → 截图 → 蓝兔对比设计稿并保存记录 → PR 评论 → 失败则阻断」的闭环。复制到前端仓库的 `.github/workflows/lantu-verify.yml`，准备：
 
-| Secret | 值 |
+| Secret / 变量 | 值 |
 |---|---|
 | `LANTU_BASE` | `https://design.example.com` |
 | `LANTU_TOKEN` | 只读项目 Token（`ytk_...`） |
-| `LANTU_PROJECT` | 项目 id |
-| `LANTU_DESIGN` | 设计稿 id |
+| `LANTU_PROJECT` | 项目 id（Secret 或变量） |
+| `LANTU_DESIGN` | 设计稿 id（Secret 或变量） |
+| `PREVIEW_URL` | 要实现验证的预览页地址（Secret/变量，或 `workflow_dispatch` 输入） |
+| `VIEWPORT` | 可选，默认 `390,844` |
 
-工作流会安装 Playwright Chromium，对 `preview_url`（`workflow_dispatch` 输入）截图，然后调用 `POST /api/v1/projects/:id/designs/:designId/verify` 上传截图；阈值默认 `0.02`，并检查宽高比。`check.ok` 为假时任务失败；无论成功失败都会上传 `implementation.png` 与 `lantu-verify.json` 作为 artifact。也可以通过 `board` 输入指定画板，用仓库变量 `VIEWPORT` 调整视口（默认 `390,844`）。
+工作流在 `pull_request`（opened / synchronize / reopened）或手动触发时运行：安装 Playwright Chromium，对预览页截图，然后调用 `POST /api/v1/projects/:id/designs/:designId/verify` 上传截图，并带上提交、分支和 PR 标签。蓝兔会保存基线、截图和差异高亮图（每个设计稿保留最近 50 条），工作流下载 `lantu-diff.png` 并上传 artifact；同一 PR 下会用同一条评论更新结果（差异比例、尺寸、宽高比、差异范围、设计稿链接）。`check.ok` 为假时任务失败。差异高亮图在本次运行的 `lantu-diff.png` artifact 中，也可以在蓝兔项目页的「实现验证」里查看历史与图片。
 
-需要同步设计 token 时，用账号级 Token 在 CI 中导出：
+手动触发可填写 `design`、`preview_url`、`board` 和 `pr`；`board` 默认 `0`。PR 来自 fork 时拿不到仓库 Secret，需要改为同仓库分支或自行提供只读 Token。
+
+## 5. Token 漂移检测与自动 PR（GitHub Action）
+
+`ci/token-drift.yml` 演示「拉取当前设计 token → 对比仓库文件 → 自动生成更新 PR」。复制到前端仓库的 `.github/workflows/lantu-token-drift.yml`，准备同一组 Secret（`LANTU_BASE`、`LANTU_TOKEN`、`LANTU_PROJECT`），可选仓库变量：
+
+| 变量 / 输入 | 默认 | 说明 |
+|---|---|---|
+| `format` | `css` | `dtcg`、`css`、`tailwind`、`tailwind4` 或 `json` |
+| `token_path` | `lantu-tokens.css` | 仓库里的 token 文件路径 |
+| `branch` | `lantu/design-tokens` | 自动创建的 PR 分支 |
+
+工作流调用 `GET /api/v1/projects/:id/design-tokens/export`（项目 Token 即可）获取当前 token，再用 `POST /api/v1/projects/:id/design-tokens/drift` 对比仓库旧文件，输出新增 / 删除 / 改值报告；如果文件有变化，会强制更新 `lantu/design-tokens` 分支并创建或更新 PR。没有变化时不创建 PR，仍上传 `lantu-token-drift.json` / `.md` artifact。需要给 `GITHUB_TOKEN` 写 Contents 和 Pull requests 的权限（工作流已声明）。可以在工作流里取消注释 `schedule` 定时检查。
+
+也可以手动导出某个项目的 token（可用项目 Token，`format` 支持 `dtcg`、`css`、`tailwind`、`tailwind4`、`json`）：
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
-  "$LANTU_BASE/api/v1/resources/export?format=css&download=1" -o lantu-tokens.css
+  "$LANTU_BASE/api/v1/projects/$LANTU_PROJECT/design-tokens/export?format=css&download=1" -o lantu-tokens.css
 ```
 
-`format` 可选 `dtcg`、`css`、`tailwind` 或 `json`；不加 `download=1` 时返回包含 `content`、`fileName`、`totals` 等字段的 JSON。
+账号级 Token 调 `/api/v1/resources/export?format=...&download=1` 可导出全部可访问项目。
 
-## 5. 安全建议
+## 6. 安全建议
 
 - CI Token 用只读/下载权限，不要给 `write`；
 - `GITHUB_TOKEN` 只放在 relay，不要放进 Lantu；
@@ -164,7 +180,7 @@ curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
 - 定期轮换 Token / relay secret；
 - 不要把 `design-export` 里的评论/标注内容提交到公开仓库。
 
-## 6. 本地测试
+## 7. 本地测试
 
 ```bash
 node test/ci-relay-test.js

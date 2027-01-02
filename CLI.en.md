@@ -164,7 +164,9 @@ Authorization: Bearer ytk_xxx
 | DELETE | `/api/v1/trash/:id` | Remove for good (account-level token with manage scope; cannot be undone) |
 | GET | `/api/v1/search?q=` | Project names and designs by name, board, layer, text and colour; a project token searches its project, an account-level token all of them |
 | GET | `/api/v1/resources` | Team resources: colours, fonts, corner radii, shadows (account-level token) |
-| GET | `/api/v1/resources/export` | Export design tokens (`format=dtcg|css|tailwind|json`; `download=1` returns the file directly; account-level token) |
+| GET | `/api/v1/resources/export` | Export design tokens (`format=dtcg|css|tailwind|tailwind4|json`; `download=1` returns the file directly; account-level token) |
+| GET | `/api/v1/projects/:id/design-tokens/export` | Project-scoped design token export (project tokens work; `format=dtcg|css|tailwind|tailwind4|json`; `download=1` returns the file directly) |
+| POST | `/api/v1/projects/:id/design-tokens/drift` | Token drift check: submit a repository token file `{ format, content }`, get added/removed/changed tokens and the fresh export |
 | GET | `/api/v1/components` | Component library: candidates (with ignored / confirmed), team groups, stats and projects (account-level token; `teamId` filters the team, `q` filters by name or key, `limit`/`offset` page, default 50, maximum 200, with `total` and `hasMore`) |
 | GET | `/api/v1/components/preview/:key` | Real pixel preview of a candidate as PNG; `as=base64` returns JSON |
 | POST | `/api/v1/components/feedback` | Ignore / restore a candidate in your own view (write scope) |
@@ -201,7 +203,10 @@ Authorization: Bearer ytk_xxx
 | GET | `/api/v1/projects/:id/designs/:designId/context` | Compact agent design context (`maxTokens`, `resources`, `boardIndex`) |
 | GET | `/api/v1/projects/:id/designs/:designId/changes` | Semantic design diff (`from`, `to`, `limit`) |
 | GET | `/api/v1/projects/:id/designs/:designId/render` | Render a board to PNG; `as=base64` returns JSON |
-| POST | `/api/v1/projects/:id/designs/:designId/verify` | Compare an implementation screenshot with a board (returns mismatch ratio, regions and aspect-ratio check) |
+| POST | `/api/v1/projects/:id/designs/:designId/verify` | Compare an implementation screenshot with a board and save the record and highlighted diff (returns mismatch ratio, regions and aspect-ratio check) |
+| GET | `/api/v1/projects/:id/designs/:designId/verifications` | Implementation verification history (newest first, filterable by `boardIndex`, paged with `limit`/`offset`) |
+| GET | `/api/v1/projects/:id/verifications/:verificationId` | One verification record, result and image paths |
+| GET | `/api/v1/projects/:id/verifications/:verificationId/images/:kind` | Verification image: `baseline`, `screenshot` or `diff`; `as=base64` returns JSON (up to 8 MB) |
 | GET | `/api/v1/projects/:id/audit` | Project audit (needs manage scope and a project manager role), filterable by `actor`, `kind`, `from`, `to` and paging |
 | GET | `/api/v1/projects/:id/designs/:designId/delivery` | Delivery annotation JSON, including `checklist` (gaps in colors/fonts/slices/annotations) |
 | GET | `/api/v1/projects/:id/designs/:designId/package` | Delivery ZIP (including `checklist.json`), with optional `files=1` / `assets=1` |

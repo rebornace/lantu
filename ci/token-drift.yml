@@ -1,0 +1,197 @@
+# Copy this file to .github/workflows/lantu-token-drift.yml in the frontend repo.
+#
+# Fetches the project's current design tokens from Lantu, compares the repository
+# token file with them (reporting added, removed and changed tokens) and, when
+# the file changed, pushes a branch and opens or updates a pull request.
+#
+# Repository secrets:
+#   LANTU_BASE       e.g. https://design.example.com
+#   LANTU_TOKEN      project token with read scope (ytk_...)
+#   LANTU_PROJECT    project id
+#
+# Optional repository variables / workflow inputs:
+#   format            dtcg, css, tailwind, tailwind4 or json (default css)
+#   token_path        token file in the repo (default lantu-tokens.css)
+#   branch            PR branch name (default lantu/design-tokens)
+
+name: Lantu token drift
+
+on:
+  workflow_dispatch:
+    inputs:
+      format:
+        description: Token format
+        type: choice
+        required: false
+        default: css
+        options: [css, dtcg, tailwind, tailwind4, json]
+      token_path:
+        description: Path of the token file in the repository
+        required: false
+        default: ""
+  # Uncomment to check for design token drift on a schedule.
+  # schedule:
+  #   - cron: "0 3 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch tokens and build drift report
+        env:
+          LANTU_BASE: ${{ secrets.LANTU_BASE }}
+          LANTU_TOKEN: ${{ secrets.LANTU_TOKEN }}
+          LANTU_PROJECT: ${{ vars.LANTU_PROJECT || secrets.LANTU_PROJECT }}
+          FORMAT: ${{ inputs.format || vars.LANTU_TOKEN_FORMAT || 'css' }}
+          TOKEN_PATH: ${{ inputs.token_path || vars.LANTU_TOKEN_PATH || 'lantu-tokens.css' }}
+        run: |
+          node - <<'NODE'
+          const fs = require("fs");
+          const path = require("path");
+          const base = String(process.env.LANTU_BASE || "").replace(/\/+$/, "");
+          const token = String(process.env.LANTU_TOKEN || "");
+          const project = String(process.env.LANTU_PROJECT || "");
+          const format = String(process.env.FORMAT || "css");
+          const target = path.resolve(process.cwd(), String(process.env.TOKEN_PATH || "lantu-tokens.css"));
+          const root = process.cwd().endsWith(path.sep) ? process.cwd() : process.cwd() + path.sep;
+          if (!target.startsWith(root)) throw new Error("token_path must stay inside the repository");
+          if (!base || !token || !project) throw new Error("Set LANTU_BASE, LANTU_TOKEN and LANTU_PROJECT.");
+          const headers = { authorization: `Bearer ${token}` };
+          (async () => {
+            const exportRes = await fetch(
+              `${base}/api/v1/projects/${encodeURIComponent(project)}/design-tokens/export?format=${encodeURIComponent(format)}`,
+              { headers }
+            );
+            const exported = await exportRes.json().catch(() => null);
+            if (!exportRes.ok) throw new Error(`Token export failed: ${JSON.stringify(exported && exported.error || exported)}`);
+            const oldContent = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
+            let report = null;
+            if (oldContent.trim()) {
+              const driftRes = await fetch(
+                `${base}/api/v1/projects/${encodeURIComponent(project)}/design-tokens/drift`,
+                {
+                  method: "POST",
+                  headers: { ...headers, "content-type": "application/json" },
+                  body: JSON.stringify({ format, content: oldContent })
+                }
+              );
+              const drift = await driftRes.json().catch(() => null);
+              if (driftRes.ok) report = drift;
+              else console.warn("Drift report failed:", drift && drift.error || driftRes.status);
+            }
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, exported.content);
+            const summary = report ? report.summary : { added: 0, removed: 0, changed: 0, baseline: 0, current: 0 };
+            const payload = {
+              format,
+              fileName: exported.fileName,
+              tokenPath: path.relative(process.cwd(), target),
+              drifted: report ? report.drifted : !oldContent.trim(),
+              summary,
+              changes: report ? report.changes : null,
+              generatedAt: exported.generatedAt
+            };
+            fs.writeFileSync("lantu-token-drift.json", JSON.stringify(payload, null, 2));
+            const lines = [
+              "<!-- lantu-token-drift -->",
+              "## 蓝兔设计 Token 同步",
+              ""
+            ];
+            if (!oldContent.trim()) {
+              lines.push(`仓库里原来没有 \`${payload.tokenPath}\`，已按当前设计稿生成（格式 \`${format}\`）。`);
+            } else if (report && report.drifted) {
+              lines.push(`检测到 token 漂移（格式 \`${format}\`）：新增 ${summary.added}，删除 ${summary.removed}，改值 ${summary.changed}。`);
+            } else if (report) {
+              lines.push("当前 token 与设计稿一致。");
+            } else {
+              lines.push("未能生成漂移报告，已写入最新导出。");
+            }
+            if (report && report.drifted) {
+              const cell = (value) => "`" + String(value == null ? "" : value).replace(/`/g, "'").replace(/\|/g, "\\|").slice(0, 120) + "`";
+              const sections = [
+                ["改值", report.changes.changed, (item) => `| 改值 | ${item.category} | ${cell(item.name)} | ${cell(item.from)} | ${cell(item.to)} |`],
+                ["新增", report.changes.added, (item) => `| 新增 | ${item.category} | ${cell(item.name)} | — | ${cell(item.value)} |`],
+                ["删除", report.changes.removed, (item) => `| 删除 | ${item.category} | ${cell(item.name)} | ${cell(item.value)} | — |`]
+              ];
+              const rows = [];
+              for (const [, items, render] of sections) {
+                for (const item of items.slice(0, 40)) rows.push(render(item));
+              }
+              if (rows.length) {
+                lines.push("", "| 变化 | 类别 | Token | 之前 | 现在 |", "| --- | --- | --- | --- | --- |", ...rows);
+                const total = summary.added + summary.removed + summary.changed;
+                if (total > rows.length) lines.push("", `仅列出前 ${rows.length} 项，共 ${total} 项；完整内容见 \`lantu-token-drift.json\` artifact。`);
+              }
+              lines.push("");
+              lines.push(`重新生成的 \`${payload.tokenPath}\` 已在本次 PR 中。`);
+            }
+            fs.writeFileSync("lantu-token-drift.md", lines.join("\n") + "\n");
+            console.log(JSON.stringify(payload, null, 2));
+          })().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Detect drift
+        id: drift
+        env:
+          TOKEN_PATH: ${{ inputs.token_path || vars.LANTU_TOKEN_PATH || 'lantu-tokens.css' }}
+        run: |
+          if [ -n "$(git status --porcelain -- "$TOKEN_PATH")" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update pull request
+        if: steps.drift.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LANTU_BASE: ${{ secrets.LANTU_BASE }}
+          FORMAT: ${{ inputs.format || vars.LANTU_TOKEN_FORMAT || 'css' }}
+          TOKEN_PATH: ${{ inputs.token_path || vars.LANTU_TOKEN_PATH || 'lantu-tokens.css' }}
+          BRANCH: ${{ vars.LANTU_TOKEN_BRANCH || 'lantu/design-tokens' }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+          git config user.name "lantu-token-bot"
+          git config user.email "lantu-token-bot@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add "$TOKEN_PATH"
+          git commit -m "Update design tokens from Lantu"
+          git push --force origin "$BRANCH"
+          cp lantu-token-drift.md pr-body.md
+          {
+            echo
+            echo "由 [蓝兔](${LANTU_BASE}) 自动生成；格式 \`${FORMAT}\`，文件 \`${TOKEN_PATH}\`。"
+          } >> pr-body.md
+          EXISTING=$(gh pr list --head "$BRANCH" --base "$BASE_BRANCH" --json number --jq '.[0].number')
+          if [ -n "$EXISTING" ]; then
+            gh pr comment "$EXISTING" --body-file pr-body.md
+          else
+            gh pr create --base "$BASE_BRANCH" --head "$BRANCH" --title "Update design tokens from Lantu" --body-file pr-body.md
+          fi
+
+      - name: Upload drift report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantu-token-drift
+          if-no-files-found: ignore
+          path: |
+            lantu-token-drift.json
+            lantu-token-drift.md

@@ -21,9 +21,9 @@ export function createResourceService(deps: {
     expiresAt: number;
   }>();
 
-  async function forUser(user: string, teamId = "") {
+  async function forUser(user: string, teamId = "", projectId = "") {
     const allRows = await deps.projects.listLiteForUser(user);
-    const rows = teamId ? allRows.filter((row) => row.team_id === teamId) : allRows;
+    const rows = allRows.filter((row) => (!teamId || row.team_id === teamId) && (!projectId || row.id === projectId));
     const projects = rows.map((row) => ({ id: row.id, name: row.name, teamId: row.team_id }));
     const revisions = await deps.designs.revisionsForProjects(rows.map((row) => row.id));
     const key = projects.map((row) => row.id + ":" + row.name).sort().join("|") + "#" +

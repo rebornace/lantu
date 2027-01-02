@@ -491,10 +491,22 @@ export function designsRepo(db: Db) {
       };
     },
 
-    async remove(projectId: string, designId: string): Promise<boolean> {
-      /* Comments and archived copies are keyed by design id but have no FK.
-         Removing a design must not leave orphaned threads in delivery counts. */
+    async remove(projectId: string, designId: string): Promise<{ removed: boolean; verificationKeys: string[] }> {
+      /* Comments, archived copies and verification records are keyed by design id but have no FK.
+         Removing a design must not leave orphaned threads or verification images behind. */
       return db.transaction().execute(async (trx) => {
+        const verificationRows = await trx
+          .selectFrom("verifications")
+          .where("project_id", "=", projectId)
+          .where("design_id", "=", designId)
+          .select(["baseline_key", "screenshot_key", "diff_key"])
+          .execute();
+        const verificationKeys = verificationRows.flatMap((row) => [row.baseline_key, row.screenshot_key, row.diff_key]).filter(Boolean);
+        await trx
+          .deleteFrom("verifications")
+          .where("project_id", "=", projectId)
+          .where("design_id", "=", designId)
+          .execute();
         await trx
           .deleteFrom("comments")
           .where("project_id", "=", projectId)
@@ -510,7 +522,7 @@ export function designsRepo(db: Db) {
           .where("project_id", "=", projectId)
           .where("id", "=", designId)
           .executeTakeFirst();
-        return Number(result?.numDeletedRows || 0) > 0;
+        return { removed: Number(result?.numDeletedRows || 0) > 0, verificationKeys };
       });
     }
   };

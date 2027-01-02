@@ -342,7 +342,7 @@ const TOOLS = [
   {
     name: "compare_screenshot",
     title: "Compare implementation screenshot",
-    description: "Compare an implementation screenshot with a design board and return mismatch ratio, difference box, busiest diff regions and whether the aspect ratio matched. Give screenshotBase64 (up to 8 MB) or screenshotUrl. The check passes only when both the mismatch threshold and aspect ratio match. Read-only; no model is called.",
+    description: "Compare an implementation screenshot with a design board, save the verification with its baseline, screenshot and highlighted diff image, and return mismatch ratio, difference box, busiest diff regions and whether the aspect ratio matched. Give screenshotBase64 (up to 8 MB) or screenshotUrl. The check passes only when both the mismatch threshold and aspect ratio match. Requires read scope; no model is called.",
     inputSchema: {
       type: "object",
       properties: {
@@ -352,9 +352,58 @@ const TOOLS = [
         screenshotBase64: { type: "string", description: "Implementation screenshot bytes in base64 (data URL prefix allowed); give this or screenshotUrl." },
         screenshotUrl: { type: "string", description: "URL for the server to fetch the screenshot from; private addresses follow WEBHOOK_ALLOW_PRIVATE." },
         threshold: { type: "number", minimum: 0, maximum: 1, description: "Allowed ratio of differing pixels; default 0.02." },
-        tolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel colour tolerance; default 24." }
+        tolerance: { type: "number", minimum: 0, maximum: 255, description: "Per-channel colour tolerance; default 24." },
+        commit: { type: "string", description: "Optional Git commit SHA or revision to attach to the record." },
+        branch: { type: "string", description: "Optional branch name to attach to the record." },
+        label: { type: "string", description: "Optional label for this run." }
       },
       required: ["designId"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "list_verifications",
+    title: "List implementation verifications",
+    description: "List saved visual verification records for a design, newest first, optionally filtered by board. Returns mismatch ratios, dimensions, commit/branch metadata and image paths.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        designId: { type: "string", description: "Design id from list_designs." },
+        boardIndex: { type: "integer", minimum: 0, description: "Only this board's checks." },
+        limit: { type: "integer", minimum: 1, maximum: 100, description: "Page size; default 20." },
+        offset: { type: "integer", minimum: 0, description: "Rows to skip; default 0." }
+      },
+      required: ["designId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_verification",
+    title: "Get an implementation verification",
+    description: "Read one saved verification record with its check result, metadata and image paths.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        verificationId: { type: "string", description: "Verification id from compare_screenshot or list_verifications." }
+      },
+      required: ["verificationId"]
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "get_verification_image",
+    title: "Read a verification image",
+    description: "Read one saved verification image (baseline, screenshot or diff) as base64 PNG, up to 8 MB, plus metadata.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        verificationId: { type: "string", description: "Verification id from compare_screenshot or list_verifications." },
+        kind: { type: "string", enum: ["baseline", "screenshot", "diff"], description: "Which image to read; default diff." }
+      },
+      required: ["verificationId"]
     },
     annotations: { readOnlyHint: true }
   },
@@ -692,13 +741,29 @@ const TOOLS = [
   {
     name: "export_design_tokens",
     title: "Export design tokens",
-    description: "Export the account's real design tokens as W3C Design Tokens (dtcg), CSS variables, a Tailwind theme extension or plain JSON. Needs an account-level token.",
+    description: "Export real design tokens as W3C Design Tokens (dtcg), CSS variables, a Tailwind v3 config (tailwind), a Tailwind v4 @theme stylesheet (tailwind4) or plain JSON. With projectId it exports only that project (project tokens work); without it, it exports all accessible projects and needs an account-level token.",
     inputSchema: {
       type: "object",
       properties: {
-        format: { type: "string", enum: ["dtcg", "css", "tailwind", "json"], description: "Output format; default dtcg." },
-        teamId: { type: "string", description: "Only this team's projects; leave out for all accessible projects." }
+        format: { type: "string", enum: ["dtcg", "css", "tailwind", "tailwind4", "json"], description: "Output format; default dtcg." },
+        teamId: { type: "string", description: "Only this team's projects; leave out for all accessible projects." },
+        projectId: { type: "string", description: "Only this project; defaults to the token's project when one is set." }
       }
+    },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: "check_token_drift",
+    title: "Check design token drift",
+    description: "Compare a token file already in a repository with the project's current real tokens. Parses dtcg, css, tailwind, tailwind4 or json and reports added, removed and changed tokens plus the freshly generated file content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectId: { type: "string", description: "Project id; defaults to the token's project." },
+        format: { type: "string", enum: ["dtcg", "css", "tailwind", "tailwind4", "json"], description: "Format of the repository token file; default dtcg." },
+        content: { type: "string", description: "The repository token file content to compare (up to 5 MB)." }
+      },
+      required: ["content"]
     },
     annotations: { readOnlyHint: true }
   },
@@ -1848,11 +1913,32 @@ async function callTool(api, name, args) {
     const projectId = await resolveProjectId(api, input);
     const designId = requiredText(input.designId, "designId");
     const body = {};
-    for (const key of ["boardIndex", "screenshotBase64", "screenshotUrl", "threshold", "tolerance"]) {
+    for (const key of ["boardIndex", "screenshotBase64", "screenshotUrl", "threshold", "tolerance", "commit", "commitSha", "branch", "label"]) {
       if (input[key] !== undefined && input[key] !== null && input[key] !== "") body[key] = input[key];
     }
     const payload = await api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/verify", { method: "POST", body });
     return payload.check;
+  }
+  if (name === "list_verifications") {
+    const projectId = await resolveProjectId(api, input);
+    const designId = requiredText(input.designId, "designId");
+    const params = new URLSearchParams();
+    for (const key of ["boardIndex", "limit", "offset"]) {
+      if (input[key] !== undefined && input[key] !== null && input[key] !== "") params.set(key, String(input[key]));
+    }
+    const query = params.toString();
+    return api.request(projectPrefix(projectId) + "/designs/" + encode(designId) + "/verifications" + (query ? "?" + query : ""));
+  }
+  if (name === "get_verification") {
+    const projectId = await resolveProjectId(api, input);
+    const verificationId = requiredText(input.verificationId, "verificationId");
+    return api.request(projectPrefix(projectId) + "/verifications/" + encode(verificationId));
+  }
+  if (name === "get_verification_image") {
+    const projectId = await resolveProjectId(api, input);
+    const verificationId = requiredText(input.verificationId, "verificationId");
+    const kind = ["baseline", "screenshot", "diff"].includes(String(input.kind || "")) ? String(input.kind) : "diff";
+    return api.request(projectPrefix(projectId) + "/verifications/" + encode(verificationId) + "/images/" + encode(kind) + "?as=base64");
   }
   if (name === "list_comments") {
     const projectId = await resolveProjectId(api, input);
@@ -2001,9 +2087,22 @@ async function callTool(api, name, args) {
   if (name === "export_design_tokens") {
     const query = new URLSearchParams();
     if (input.format !== undefined) query.set("format", String(input.format));
+    const projectId = String(input.projectId || api.defaultProject || "").trim();
+    if (projectId) {
+      const text = query.toString();
+      return api.request(projectPrefix(projectId) + "/design-tokens/export" + (text ? "?" + text : ""));
+    }
     if (input.teamId !== undefined) query.set("teamId", String(input.teamId));
     const text = query.toString();
     return api.request("/api/v1/resources/export" + (text ? "?" + text : ""));
+  }
+  if (name === "check_token_drift") {
+    const projectId = await resolveProjectId(api, input);
+    const body = {
+      format: input.format === undefined ? "dtcg" : String(input.format),
+      content: String(input.content == null ? "" : input.content)
+    };
+    return api.request(projectPrefix(projectId) + "/design-tokens/drift", { method: "POST", body });
   }
   if (name === "get_component_usage") {
     const query = new URLSearchParams();
@@ -2372,7 +2471,7 @@ async function handleRpc(api, message) {
           protocolVersion: requested || "2024-11-05",
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "lantu", version: SERVER_VERSION },
-          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verify an implementation against a board, export_design_tokens turns real tokens into DTCG/CSS/Tailwind/JSON and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
+          instructions: "Lantu design handoff tools. Start with list_projects or get_project_overview, then list_designs, get_design_summary, get_design_context, get_delivery or get_design; get_design_changes shows semantic diffs between versions, render_design and compare_screenshot verifies an implementation against a board and saves history (list_verifications, get_verification, get_verification_image), export_design_tokens turns real tokens into DTCG/CSS/Tailwind v3/v4/JSON, check_token_drift compares a repository token file with current tokens, and get_component_usage reports component coverage. search finds projects and designs. Write tools (import_design, create_comment, create_slice_job, copy_project) take write scope; changing or deleting a project or managing its members takes manage (leaving a project yourself takes write). Making a project, folders, the trash, search across projects and team resources take an account-level token, which also works for everything a project token does. The component library is available through list_component_library, get_component_preview, component confirmation and grouping tools, and the component code map tools. list_notifications and mark_notifications_read show and clear the account's inbox. Teams are managed through list_teams, team members, groups, invitations, join links, join requests, the access matrix and audit; changing a team also takes team scope and the caller's role in the team decides what they may do."
         }
       };
     }

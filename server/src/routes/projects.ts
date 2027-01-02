@@ -4,6 +4,7 @@ import { bearerToken, decodeHeader, fail, publicComment, publicEvent, publicFile
 import type { Context } from "../context";
 import type { ProjectRow } from "../types";
 import { parseProjectCanvas } from "../services/projects";
+import { VISUAL_MAX_IMAGE_BYTES } from "../services/visual-check";
 
 export function projectRoutes(app: FastifyInstance, ctx: Context) {
   const { auth, config, projects, components, files, comments, shares, events, slices, renderer, teams } = ctx;
@@ -775,6 +776,78 @@ export function projectRoutes(app: FastifyInstance, ctx: Context) {
       });
       if (!result.ok) return designFailure(reply, result.failure);
       return reply.send(result.value);
+    }
+  );
+
+  /* Implementation verification in the page: the same service as the v1 API, authorized by the signed-in person
+     instead of API token scopes. Viewers can read history and images; submitting a check needs write access. */
+  function verificationFailure(reply: Parameters<typeof fail>[0], failure: { status: number; code: string; message: string }) {
+    return fail(reply, failure.status, failure.message, failure.code);
+  }
+
+  app.post<{ Params: { id: string; designId: string }; Body: Record<string, unknown> }>(
+    "/api/projects/:id/designs/:designId/verifications",
+    { bodyLimit: Math.ceil(VISUAL_MAX_IMAGE_BYTES * 1.4) + 262144 },
+    async (req, reply) => {
+      const user = await currentUser(req);
+      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+      const found = await projectFor(user.id, req.params.id, "write");
+      if (!found.project) return projectFailure(reply, found.status);
+      const body = (req.body || {}) as Record<string, unknown>;
+      const result = await ctx.verificationService.verify(found.project, req.params.designId, body, { id: user.id, name: user.name }, "web");
+      if (!result.ok) return verificationFailure(reply, result.failure);
+      return reply.header("cache-control", "no-store").send({ check: result.value });
+    }
+  );
+
+  app.get<{ Params: { id: string; designId: string }; Querystring: { boardIndex?: string; limit?: string; offset?: string } }>(
+    "/api/projects/:id/designs/:designId/verifications",
+    async (req, reply) => {
+      const user = await currentUser(req);
+      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+      const found = await projectFor(user.id, req.params.id, "read");
+      if (!found.project) return projectFailure(reply, found.status);
+      const boardIndex = req.query.boardIndex === undefined || req.query.boardIndex === "" ? undefined : Number(req.query.boardIndex);
+      if (boardIndex !== undefined && (!Number.isInteger(boardIndex) || boardIndex < 0)) {
+        return fail(reply, 400, "boardIndex 必须是非负整数", "bad_board");
+      }
+      const result = await ctx.verificationService.list(found.project.id, {
+        designId: decodeURIComponent(req.params.designId),
+        boardIndex,
+        limit: req.query.limit,
+        offset: req.query.offset
+      });
+      if (!result.ok) return verificationFailure(reply, result.failure);
+      return reply.header("cache-control", "no-store").send(result.value);
+    }
+  );
+
+  app.get<{ Params: { id: string; verificationId: string } }>("/api/projects/:id/verifications/:verificationId", async (req, reply) => {
+    const user = await currentUser(req);
+    if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+    const found = await projectFor(user.id, req.params.id, "read");
+    if (!found.project) return projectFailure(reply, found.status);
+    const result = await ctx.verificationService.get(found.project.id, decodeURIComponent(req.params.verificationId));
+    if (!result.ok) return verificationFailure(reply, result.failure);
+    return reply.header("cache-control", "no-store").send({ verification: result.value });
+  });
+
+  app.get<{ Params: { id: string; verificationId: string; kind: string }; Querystring: { as?: string } }>(
+    "/api/projects/:id/verifications/:verificationId/images/:kind",
+    async (req, reply) => {
+      const user = await currentUser(req);
+      if (!user) return fail(reply, 401, "需要先登录", "unauthorized");
+      const found = await projectFor(user.id, req.params.id, "read");
+      if (!found.project) return projectFailure(reply, found.status);
+      const verificationId = decodeURIComponent(req.params.verificationId);
+      if (req.query.as === "base64") {
+        const result = await ctx.verificationService.base64(found.project.id, verificationId, req.params.kind);
+        if (!result.ok) return verificationFailure(reply, result.failure);
+        return reply.header("cache-control", "no-store").send(result.value);
+      }
+      const info = await ctx.verificationService.imageInfo(found.project.id, verificationId, req.params.kind);
+      if (!info.ok) return verificationFailure(reply, info.failure);
+      return ctx.verificationService.send(reply, info.value);
     }
   );
 }

@@ -133,29 +133,45 @@ Copy `ci/Jenkinsfile` into the repository and configure:
 
 The pipeline runs `lantu pull`, checks the manifest, and archives `design-export/**`.
 
-## 4. Visual verification (GitHub Action)
+## 4. Visual verification with PR comments (GitHub Action)
 
-`ci/verify-implementation.yml` demonstrates the loop “build/preview → screenshot → compare with the design in Lantu → block on failure”. Copy it to `.github/workflows/lantu-verify.yml` in the frontend repository and prepare:
+`ci/verify-implementation.yml` demonstrates the loop “build/preview → screenshot → compare in Lantu and save the record → comment on the PR → block on failure”. Copy it to `.github/workflows/lantu-verify.yml` in the frontend repository and prepare:
 
-| Secret | Value |
+| Secret / variable | Value |
 |---|---|
 | `LANTU_BASE` | `https://design.example.com` |
 | `LANTU_TOKEN` | read-only project token (`ytk_...`) |
-| `LANTU_PROJECT` | project id |
-| `LANTU_DESIGN` | design id |
+| `LANTU_PROJECT` | project id (secret or variable) |
+| `LANTU_DESIGN` | design id (secret or variable) |
+| `PREVIEW_URL` | reachable preview page (secret/variable, or `workflow_dispatch` input) |
+| `VIEWPORT` | optional, default `390,844` |
 
-The workflow installs Playwright Chromium, screenshots `preview_url` (a `workflow_dispatch` input), then calls `POST /api/v1/projects/:id/designs/:designId/verify` with the screenshot; the default threshold is `0.02` and the aspect ratio is checked too. The job fails when `check.ok` is false; either way it uploads `implementation.png` and `lantu-verify.json` as artifacts. Use the `board` input to pick a board and the repository variable `VIEWPORT` to change the viewport (default `390,844`).
+The workflow runs on `pull_request` (opened / synchronize / reopened) or by hand: it installs Playwright Chromium, screenshots the preview page, then calls `POST /api/v1/projects/:id/designs/:designId/verify` with the screenshot plus commit, branch and PR label. Lantu saves the baseline, screenshot and highlighted diff image (the newest 50 per design); the workflow downloads `lantu-diff.png` as an artifact and creates or updates a single PR comment with the mismatch ratio, dimensions, aspect ratio, difference box and a project link. The job fails when `check.ok` is false. The highlighted diff is available as the `lantu-diff.png` artifact and in the project page's “实现验证” (Visual verification) history.
 
-To sync design tokens in CI, export them with an account-level token:
+Manual runs accept `design`, `preview_url`, `board` and `pr`; `board` defaults to `0`. Pull requests from forks cannot read repository secrets, so use same-repo branches or provide your own read token.
+
+## 5. Token drift detection and automatic PR (GitHub Action)
+
+`ci/token-drift.yml` demonstrates “fetch current design tokens → compare with the repository file → open an update PR”. Copy it to `.github/workflows/lantu-token-drift.yml` in the frontend repo with the same secrets (`LANTU_BASE`, `LANTU_TOKEN`, `LANTU_PROJECT`) and optional variables:
+
+| Variable / input | Default | Notes |
+|---|---|---|
+| `format` | `css` | `dtcg`, `css`, `tailwind`, `tailwind4` or `json` |
+| `token_path` | `lantu-tokens.css` | token file path in the repo |
+| `branch` | `lantu/design-tokens` | branch used for the update PR |
+
+The workflow calls `GET /api/v1/projects/:id/design-tokens/export` (a project token works) for current tokens, then `POST /api/v1/projects/:id/design-tokens/drift` to compare the old repository file and report added / removed / changed tokens. When the file changes it force-updates the `lantu/design-tokens` branch and opens or updates a pull request; with no drift it creates no PR but still uploads the `lantu-token-drift.json` / `.md` artifacts. `GITHUB_TOKEN` needs Contents and Pull requests write permission, which the workflow declares. Uncomment `schedule` in the workflow to check periodically.
+
+You can also export one project's tokens by hand (project tokens work; formats `dtcg`, `css`, `tailwind`, `tailwind4`, `json`):
 
 ```bash
 curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
-  "$LANTU_BASE/api/v1/resources/export?format=css&download=1" -o lantu-tokens.css
+  "$LANTU_BASE/api/v1/projects/$LANTU_PROJECT/design-tokens/export?format=css&download=1" -o lantu-tokens.css
 ```
 
-`format` accepts `dtcg`, `css`, `tailwind` or `json`; without `download=1` the response is JSON with `content`, `fileName`, `totals` and more.
+An account-level token can call `/api/v1/resources/export?format=...&download=1` to export all accessible projects.
 
-## 5. Security tips
+## 6. Security tips
 
 - Use a read-only/download CI token; do not grant `write`;
 - Keep `GITHUB_TOKEN` only in the relay, never in Lantu;
@@ -164,7 +180,7 @@ curl -fsSL -H "Authorization: Bearer $LANTU_TOKEN" \
 - Rotate tokens / relay secrets regularly;
 - Do not commit comments/annotations from `design-export` to public repositories.
 
-## 6. Local tests
+## 7. Local tests
 
 ```bash
 node test/ci-relay-test.js

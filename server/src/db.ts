@@ -435,6 +435,48 @@ const migrations: Migration[] = [
       await db.schema.createIndex("idx_access_tokens_user").on("access_tokens").columns(["user_id"]).execute();
       await db.schema.createIndex("idx_access_tokens_project").on("access_tokens").columns(["project_id"]).execute();
     }
+  },
+  {
+    id: "002_verification_runs",
+    async up(db) {
+      await db.schema
+        .createTable("verifications")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("project_id", "text", (c) => c.notNull().references("projects.id").onDelete("cascade"))
+        .addColumn("design_id", "text", (c) => c.notNull())
+        .addColumn("design_name", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("board_index", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("board_name", "text", (c) => c.notNull().defaultTo(""))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("created_by", "text", (c) => c.references("users.id").onDelete("set null"))
+        .addColumn("source", "text", (c) => c.notNull().defaultTo("api"))
+        .addColumn("commit_sha", "text")
+        .addColumn("branch", "text")
+        .addColumn("label", "text")
+        .addColumn("ok", "integer", (c) => c.notNull())
+        .addColumn("diff_ratio", "real", (c) => c.notNull())
+        .addColumn("match_ratio", "real", (c) => c.notNull())
+        .addColumn("diff_pixels", "integer", (c) => c.notNull())
+        .addColumn("total_pixels", "integer", (c) => c.notNull())
+        .addColumn("width", "integer", (c) => c.notNull())
+        .addColumn("height", "integer", (c) => c.notNull())
+        .addColumn("screenshot_width", "integer", (c) => c.notNull())
+        .addColumn("screenshot_height", "integer", (c) => c.notNull())
+        .addColumn("aspect_matched", "integer", (c) => c.notNull())
+        .addColumn("threshold", "real", (c) => c.notNull())
+        .addColumn("tolerance", "integer", (c) => c.notNull())
+        .addColumn("algorithm", "text", (c) => c.notNull().defaultTo("pixel-v1"))
+        .addColumn("result_json", "text", (c) => c.notNull())
+        .addColumn("screenshot_key", "text", (c) => c.notNull())
+        .addColumn("baseline_key", "text", (c) => c.notNull())
+        .addColumn("diff_key", "text", (c) => c.notNull())
+        .addColumn("screenshot_bytes", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("baseline_bytes", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("diff_bytes", "integer", (c) => c.notNull().defaultTo(0))
+        .execute();
+      await db.schema.createIndex("idx_verifications_project_created").on("verifications").columns(["project_id", "created_at"]).execute();
+      await db.schema.createIndex("idx_verifications_design").on("verifications").columns(["project_id", "design_id", "created_at"]).execute();
+    }
   }
 ];
 

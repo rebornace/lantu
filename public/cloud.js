@@ -1098,6 +1098,38 @@
     if (typeof fn === "function") state.listeners.push(fn);
   }
 
+  /* Implementation verification in the project page: the legacy page routes use the
+     signed-in session and the same service as the v1 API. Images are fetched as blobs
+     so the Authorization header works even when the session lives in localStorage. */
+  async function verifyDesign(pid, designId, body) {
+    if (!state.online) throw new Error("连接服务端并登录后才能实现验证");
+    return request("/api/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/verifications", {
+      method: "POST",
+      body: body || {}
+    });
+  }
+
+  async function listVerifications(pid, designId, options) {
+    if (!state.online) throw new Error("连接服务端并登录后才能查看验证记录");
+    options = options || {};
+    var query = new URLSearchParams();
+    ["boardIndex", "limit", "offset"].forEach(function (key) {
+      if (options[key] !== undefined && options[key] !== null && options[key] !== "") query.set(key, String(options[key]));
+    });
+    var text = query.toString();
+    return request("/api/projects/" + encodeURIComponent(pid) + "/designs/" + encodeURIComponent(designId) + "/verifications" + (text ? "?" + text : ""));
+  }
+
+  async function getVerification(pid, verificationId) {
+    if (!state.online) throw new Error("连接服务端并登录后才能查看验证记录");
+    return request("/api/projects/" + encodeURIComponent(pid) + "/verifications/" + encodeURIComponent(verificationId));
+  }
+
+  async function verificationImage(pid, verificationId, kind) {
+    if (!state.online) throw new Error("连接服务端并登录后才能读取验证图片");
+    return requestBlob("/api/projects/" + encodeURIComponent(pid) + "/verifications/" + encodeURIComponent(verificationId) + "/images/" + encodeURIComponent(kind || "diff"));
+  }
+
   window.YTCloud = {
     status: status,
     probe: probe,
@@ -1145,6 +1177,10 @@
     listVersions: listVersions,
     getVersion: getVersion,
     restoreVersion: restoreVersion,
+    verifyDesign: verifyDesign,
+    listVerifications: listVerifications,
+    getVerification: getVerification,
+    verificationImage: verificationImage,
     openEvents: openEvents,
     closeEvents: closeEvents,
     eventsState: eventsState,

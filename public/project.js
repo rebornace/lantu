@@ -198,6 +198,19 @@
     codeLayout: "auto",
     codeUnit: "px",
     codeStyle: "css",
+    verify: {
+      designId: "",
+      boardIndex: 0,
+      fileData: "",
+      fileName: "",
+      busy: false,
+      result: null,
+      history: [],
+      historyTotal: 0,
+      historyLoading: false,
+      historyError: "",
+      objectUrls: []
+    },
     /* the file on show in the editor, whether the next drawing follows the selected layer into its file, and whether to scroll to its lines */
     codeTab: "markup",
     codeTabFollow: false,
@@ -10626,6 +10639,331 @@
     if ($("pjDeliveryBoard")) $("pjDeliveryBoard").hidden = true;
   }
 
+  /* ------------------------- implementation verification ------------------------- */
+
+  function verifyOptions() {
+    var options = [];
+    var designs = state.designs || {};
+    Object.keys(designs).forEach(function (designId) {
+      var design = designs[designId];
+      if (!design || !Array.isArray(design.artboards)) return;
+      design.artboards.forEach(function (board, index) {
+        options.push({
+          designId: designId,
+          designName: design.name || designId,
+          boardIndex: index,
+          boardName: (board && board.name) || ("画板 " + (index + 1))
+        });
+      });
+    });
+    return options;
+  }
+
+  function verifyDefaultSelection() {
+    if (state.specMode) {
+      var designId = specDesignId();
+      var screen = specScreen();
+      if (designId) return { designId: designId, boardIndex: Number(screen && screen.getAttribute("data-artboard")) || 0 };
+    }
+    var board = activeBoard();
+    if (board && board.designId) return { designId: board.designId, boardIndex: Number(board.artIndex) || 0 };
+    var options = verifyOptions();
+    return options.length ? { designId: options[0].designId, boardIndex: options[0].boardIndex } : { designId: "", boardIndex: 0 };
+  }
+
+  function verifyPercent(value) {
+    var number = Number(value);
+    if (!isFinite(number)) return "—";
+    return (number * 100).toFixed(number && number < 0.0001 ? 4 : 2).replace(/0+$/, "").replace(/\.$/, "") + "%";
+  }
+
+  function verifyTime(value) {
+    if (!value) return "";
+    var date = new Date(value);
+    return isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+  }
+
+  function setVerifyError(message) {
+    var box = $("pjVerifyError");
+    if (!box) return;
+    box.textContent = message || "";
+    box.hidden = !message;
+  }
+
+  function verifySetHint(message) {
+    if ($("pjVerifyHint")) $("pjVerifyHint").textContent = message || "对比后会生成差异高亮图并保存历史。";
+  }
+
+  function revokeVerifyImages() {
+    (state.verify.objectUrls || []).forEach(function (url) {
+      try { URL.revokeObjectURL(url); } catch (error) { /* ignore */ }
+    });
+    state.verify.objectUrls = [];
+  }
+
+  function renderVerifyPicker() {
+    var select = $("pjVerifyBoard");
+    if (!select) return;
+    var options = verifyOptions();
+    if (!options.length) {
+      select.innerHTML = '<option value="">当前项目还没有设计稿</option>';
+      select.disabled = true;
+      if ($("pjVerifyRun")) $("pjVerifyRun").disabled = true;
+      return;
+    }
+    select.disabled = false;
+    if ($("pjVerifyRun")) $("pjVerifyRun").disabled = false;
+    var found = options.some(function (option) {
+      return option.designId === state.verify.designId && option.boardIndex === state.verify.boardIndex;
+    });
+    if (!found) {
+      state.verify.designId = options[0].designId;
+      state.verify.boardIndex = options[0].boardIndex;
+    }
+    select.innerHTML = options.map(function (option) {
+      var value = option.designId + "::" + option.boardIndex;
+      var selected = option.designId === state.verify.designId && option.boardIndex === state.verify.boardIndex ? " selected" : "";
+      return '<option value="' + esc(value) + '"' + selected + ">" + esc(option.designName) + " / " + esc(option.boardName) + "</option>";
+    }).join("");
+  }
+
+  function renderVerifySummary(result) {
+    var summary = $("pjVerifySummary");
+    if (!summary) return;
+    var chips = [];
+    chips.push('<span class="pj-verify-chip ' + (result.ok ? "is-ok" : "is-bad") + '">' + (result.ok ? "通过" : "未通过") + "</span>");
+    chips.push('<span class="pj-verify-chip">差异 ' + verifyPercent(result.diffRatio) + "</span>");
+    chips.push('<span class="pj-verify-chip">匹配 ' + verifyPercent(result.matchRatio) + "</span>");
+    if (result.dimensions) {
+      chips.push('<span class="pj-verify-chip">' + Number(result.dimensions.width || 0) + " × " + Number(result.dimensions.height || 0) + "</span>");
+      chips.push('<span class="pj-verify-chip">' + (result.dimensions.aspectMatched ? "宽高比一致" : "宽高比不一致") + "</span>");
+    }
+    chips.push('<span class="pj-verify-chip">阈值 ' + verifyPercent(result.threshold) + " · 容差 " + Number(result.tolerance || 0) + "</span>");
+    if (result.createdAt) chips.push('<span class="pj-verify-chip">' + esc(verifyTime(result.createdAt)) + "</span>");
+    if (result.commit) chips.push('<span class="pj-verify-chip">提交 ' + esc(String(result.commit).slice(0, 10)) + "</span>");
+    if (result.label) chips.push('<span class="pj-verify-chip">' + esc(result.label) + "</span>");
+    summary.innerHTML = chips.join("");
+  }
+
+  async function loadVerifyImage(imageId, verificationId, kind, expectedId) {
+    var image = $(imageId);
+    if (!image) return;
+    image.removeAttribute("src");
+    try {
+      var blob = await window.YTCloud.verificationImage(state.pid, verificationId, kind);
+      if (!state.verify.result || state.verify.result.id !== expectedId) return;
+      if (!blob.type || blob.type.indexOf("image/") !== 0) blob = new Blob([blob], { type: "image/png" });
+      var url = URL.createObjectURL(blob);
+      state.verify.objectUrls.push(url);
+      image.src = url;
+    } catch (error) {
+      /* keep an empty frame when the image cannot be loaded */
+    }
+  }
+
+  function showVerifyResult(result) {
+    state.verify.result = result || null;
+    var box = $("pjVerifyResult");
+    if (!box) return;
+    revokeVerifyImages();
+    if (!result) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    renderVerifySummary(result);
+    if (result.id) {
+      loadVerifyImage("pjVerifyBaseline", result.id, "baseline", result.id);
+      loadVerifyImage("pjVerifyShot", result.id, "screenshot", result.id);
+      loadVerifyImage("pjVerifyDiff", result.id, "diff", result.id);
+    }
+  }
+
+  function renderVerifyHistory() {
+    var body = $("pjVerifyHistory");
+    if (!body) return;
+    var meta = $("pjVerifyHistoryMeta");
+    if (state.verify.historyLoading) {
+      if (meta) meta.textContent = "";
+      body.innerHTML = '<div class="pj-verify-empty">正在读取验证历史…</div>';
+      return;
+    }
+    if (state.verify.historyError) {
+      if (meta) meta.textContent = "";
+      body.innerHTML = '<div class="pj-verify-empty">' + esc(state.verify.historyError) + "</div>";
+      return;
+    }
+    var rows = state.verify.history || [];
+    if (meta) meta.textContent = rows.length ? "共 " + state.verify.historyTotal + " 条" : "";
+    if (!rows.length) {
+      body.innerHTML = '<div class="pj-verify-empty">还没有验证记录。上传截图并开始验证后，结果会保存在这里。</div>';
+      return;
+    }
+    body.innerHTML = rows.map(function (row) {
+      var active = state.verify.result && state.verify.result.id === row.id ? " is-active" : "";
+      var boardLabel = row.boardName || ("画板 " + (Number(row.boardIndex) + 1));
+      var details = [verifyTime(row.createdAt), "差异 " + verifyPercent(row.diffRatio), "阈值 " + verifyPercent(row.threshold)];
+      if (row.dimensions) details.push(Number(row.dimensions.width || 0) + "×" + Number(row.dimensions.height || 0));
+      if (row.commit) details.push("提交 " + String(row.commit).slice(0, 10));
+      if (row.label) details.push(row.label);
+      return '<div class="pj-verify-row' + active + '" data-verify-id="' + esc(row.id) + '">' +
+        '<div class="pj-verify-row-main">' +
+        '<div class="pj-verify-row-title"><span class="pj-verify-badge ' + (row.ok ? "is-ok" : "is-bad") + '">' + (row.ok ? "通过" : "未通过") + "</span>" +
+        "<span>" + esc(row.designName || "") + " / " + esc(boardLabel) + "</span></div>" +
+        '<div class="pj-verify-row-meta">' + esc(details.filter(Boolean).join(" · ")) + "</div>" +
+        "</div>" +
+        '<div class="pj-verify-row-side"><span>查看</span></div>' +
+        "</div>";
+    }).join("");
+  }
+
+  async function loadVerifyHistory() {
+    var designId = state.verify.designId;
+    if (!designId) {
+      state.verify.history = [];
+      state.verify.historyTotal = 0;
+      state.verify.historyLoading = false;
+      state.verify.historyError = "";
+      renderVerifyHistory();
+      return;
+    }
+    state.verify.historyLoading = true;
+    state.verify.historyError = "";
+    renderVerifyHistory();
+    try {
+      var payload = await window.YTCloud.listVerifications(state.pid, designId, { limit: 50 });
+      if (state.verify.designId !== designId) return;
+      state.verify.history = (payload && payload.verifications) || [];
+      state.verify.historyTotal = Number(payload && payload.total) || state.verify.history.length;
+      state.verify.historyLoading = false;
+      renderVerifyHistory();
+    } catch (error) {
+      if (state.verify.designId !== designId) return;
+      state.verify.historyLoading = false;
+      state.verify.historyError = "读取验证历史失败：" + ((error && error.message) || error);
+      renderVerifyHistory();
+    }
+  }
+
+  function openVerifyDialog() {
+    if (!window.YTCloud || !window.YTCloud.status || !window.YTCloud.status().online) {
+      toast("连接服务端并登录后才能实现验证");
+      return;
+    }
+    closeMenus();
+    revokeVerifyImages();
+    var wanted = verifyDefaultSelection();
+    state.verify.designId = wanted.designId;
+    state.verify.boardIndex = wanted.boardIndex;
+    state.verify.fileData = "";
+    state.verify.fileName = "";
+    state.verify.busy = false;
+    state.verify.result = null;
+    state.verify.history = [];
+    state.verify.historyTotal = 0;
+    state.verify.historyLoading = false;
+    state.verify.historyError = "";
+    setVerifyError("");
+    verifySetHint("");
+    if ($("pjVerifyFile")) $("pjVerifyFile").value = "";
+    if ($("pjVerifyUrl")) $("pjVerifyUrl").value = "";
+    if ($("pjVerifyFileName")) $("pjVerifyFileName").textContent = "PNG / JPG / WebP，最大 8 MB；也可以填写截图地址";
+    if ($("pjVerifyThreshold")) $("pjVerifyThreshold").value = "0.02";
+    if ($("pjVerifyTolerance")) $("pjVerifyTolerance").value = "24";
+    if ($("pjVerifyRun")) {
+      $("pjVerifyRun").disabled = false;
+      $("pjVerifyRun").textContent = "开始验证";
+    }
+    showVerifyResult(null);
+    renderVerifyPicker();
+    renderVerifyHistory();
+    $("pjVerifyDialog").hidden = false;
+    loadVerifyHistory();
+  }
+
+  function closeVerifyDialog() {
+    if ($("pjVerifyDialog")) $("pjVerifyDialog").hidden = true;
+    revokeVerifyImages();
+  }
+
+  function readVerifyFile(file) {
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      state.verify.fileData = "";
+      state.verify.fileName = "";
+      setVerifyError("截图超过 8 MB，请压缩后再试");
+      if ($("pjVerifyFileName")) $("pjVerifyFileName").textContent = "PNG / JPG / WebP，最大 8 MB；也可以填写截图地址";
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      state.verify.fileData = String(reader.result || "");
+      state.verify.fileName = file.name || "screenshot.png";
+      if ($("pjVerifyUrl")) $("pjVerifyUrl").value = "";
+      if ($("pjVerifyFileName")) $("pjVerifyFileName").textContent = state.verify.fileName + " · " + Math.max(1, Math.round(file.size / 1024)) + " KB";
+      setVerifyError("");
+    };
+    reader.onerror = function () {
+      setVerifyError("读取截图文件失败");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function runVerify() {
+    if (state.verify.busy) return;
+    var designId = state.verify.designId;
+    if (!designId) {
+      setVerifyError("请选择设计稿和画板");
+      return;
+    }
+    var url = (($("pjVerifyUrl") && $("pjVerifyUrl").value) || "").trim();
+    if (!state.verify.fileData && !url) {
+      setVerifyError("请选择截图文件或填写截图 URL");
+      return;
+    }
+    var threshold = Number(($("pjVerifyThreshold") && $("pjVerifyThreshold").value) || "0.02");
+    if (!isFinite(threshold) || threshold < 0 || threshold > 1) {
+      setVerifyError("阈值必须在 0 到 1 之间");
+      return;
+    }
+    var tolerance = Number(($("pjVerifyTolerance") && $("pjVerifyTolerance").value) || "24");
+    if (!isFinite(tolerance) || tolerance < 0 || tolerance > 255) {
+      setVerifyError("色差容差必须在 0 到 255 之间");
+      return;
+    }
+    var body = {
+      boardIndex: state.verify.boardIndex,
+      threshold: threshold,
+      tolerance: tolerance
+    };
+    if (state.verify.fileData) body.screenshotBase64 = state.verify.fileData;
+    else body.screenshotUrl = url;
+    state.verify.busy = true;
+    setVerifyError("");
+    if ($("pjVerifyRun")) {
+      $("pjVerifyRun").disabled = true;
+      $("pjVerifyRun").textContent = "正在对比…";
+    }
+    verifySetHint("正在渲染设计基线并对比截图…");
+    try {
+      var payload = await window.YTCloud.verifyDesign(state.pid, designId, body);
+      var check = payload && payload.check;
+      if (!check) throw new Error("服务端没有返回验证结果");
+      showVerifyResult(check);
+      await loadVerifyHistory();
+      toast(check.ok ? "实现验证通过" : "实现验证未通过");
+    } catch (error) {
+      setVerifyError("验证失败：" + ((error && error.message) || error));
+    } finally {
+      state.verify.busy = false;
+      if ($("pjVerifyRun")) {
+        $("pjVerifyRun").disabled = false;
+        $("pjVerifyRun").textContent = "开始验证";
+      }
+      verifySetHint("");
+    }
+  }
+
   function deliveryBoardMarkdown(rows) {
     var lines = ["# 交付看板 · " + ((state.project && state.project.name) || "当前项目"), ""];
     rows.forEach(function (row) {
@@ -14406,6 +14744,70 @@
         if (event.target === $("pjDeliveryFix")) closeDeliveryFix();
       });
     }
+    if ($("pjVerifyBtn")) $("pjVerifyBtn").addEventListener("click", openVerifyDialog);
+    if ($("pjVerifyClose")) $("pjVerifyClose").addEventListener("click", closeVerifyDialog);
+    if ($("pjVerifyDialog")) {
+      $("pjVerifyDialog").addEventListener("click", function (event) {
+        if (event.target === $("pjVerifyDialog")) closeVerifyDialog();
+      });
+    }
+    if ($("pjVerifyBoard")) {
+      $("pjVerifyBoard").addEventListener("change", function () {
+        var value = String(this.value || "");
+        var split = value.lastIndexOf("::");
+        if (split > 0) {
+          state.verify.designId = value.slice(0, split);
+          state.verify.boardIndex = Number(value.slice(split + 2)) || 0;
+          showVerifyResult(null);
+          loadVerifyHistory();
+        }
+      });
+    }
+    if ($("pjVerifyFile")) {
+      $("pjVerifyFile").addEventListener("change", function () {
+        readVerifyFile(this.files && this.files[0]);
+      });
+    }
+    if ($("pjVerifyUrl")) {
+      $("pjVerifyUrl").addEventListener("input", function () {
+        if (this.value.trim() && state.verify.fileData) {
+          state.verify.fileData = "";
+          state.verify.fileName = "";
+          if ($("pjVerifyFile")) $("pjVerifyFile").value = "";
+          if ($("pjVerifyFileName")) $("pjVerifyFileName").textContent = "PNG / JPG / WebP，最大 8 MB；也可以填写截图地址";
+        }
+      });
+    }
+    if ($("pjVerifyDrop")) {
+      var verifyDrop = $("pjVerifyDrop");
+      ["dragenter", "dragover"].forEach(function (name) {
+        verifyDrop.addEventListener(name, function (event) {
+          event.preventDefault();
+          verifyDrop.classList.add("is-drag");
+        });
+      });
+      ["dragleave", "dragend"].forEach(function (name) {
+        verifyDrop.addEventListener(name, function () { verifyDrop.classList.remove("is-drag"); });
+      });
+      verifyDrop.addEventListener("drop", function (event) {
+        event.preventDefault();
+        verifyDrop.classList.remove("is-drag");
+        var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+        if (file) readVerifyFile(file);
+      });
+    }
+    if ($("pjVerifyRun")) $("pjVerifyRun").addEventListener("click", runVerify);
+    if ($("pjVerifyHistory")) {
+      $("pjVerifyHistory").addEventListener("click", function (event) {
+        var row = event.target.closest("[data-verify-id]");
+        if (!row) return;
+        var id = row.getAttribute("data-verify-id");
+        var item = (state.verify.history || []).filter(function (entry) { return entry.id === id; })[0];
+        if (!item) return;
+        showVerifyResult(item);
+        renderVerifyHistory();
+      });
+    }
     if ($("pjResClose")) $("pjResClose").addEventListener("click", closeResourceLibrary);
     if ($("pjResourceDialog")) {
       $("pjResourceDialog").addEventListener("click", function (event) {
@@ -15097,6 +15499,10 @@
         closeMenus();
         if (item === "delivery") {
           openDeliveryBoard();
+          return;
+        }
+        if (item === "verify") {
+          openVerifyDialog();
           return;
         }
         if (item === "resource") {
@@ -16698,6 +17104,10 @@
           closePrototypeDemo();
           return;
         }
+        if ($("pjVerifyDialog") && !$("pjVerifyDialog").hidden) {
+          closeVerifyDialog();
+          return;
+        }
         if (!$("pjSpMoreMenu").hidden || !$("pjShortcutsPop").hidden || !$("pjSpecSettingsPop").hidden || !$("pjEyedropperPop").hidden) {
           $("pjSpMoreMenu").hidden = true;
           $("pjShortcutsPop").hidden = true;
@@ -17060,6 +17470,15 @@
       window.YTCloud.recordProjectVisit(pid).catch(function () { /* local mode */ });
     }
 
+    if ($("pjVerifyDialog")) {
+      closeVerifyDialog();
+      state.verify.designId = "";
+      state.verify.fileData = "";
+      state.verify.result = null;
+      state.verify.history = [];
+      state.verify.historyLoading = false;
+      state.verify.historyError = "";
+    }
     if ($("pjUploadDialog")) {
       $("pjUploadDialog").hidden = true;
       if ($("pjFileOver")) $("pjFileOver").hidden = true;
@@ -17352,6 +17771,7 @@
     if ($("pjContext")) closeBoardContext();
     closeMenus();
     closeShare();
+    closeVerifyDialog();
     closeCommentPop();
     closeTreeDrawer();
     document.title = "开始使用 - 蓝兔";
